@@ -26,9 +26,11 @@ def long_hold(bench: Linux) -> Found:
     if size < 0.5:
         raise NotChecked("LOW_MEMORY", f"only {free:.1f} GB are free on the card")
     card.longest_s = 0.0
-    big, small = Cells(card, size), Cells(card, 0.27)
-    job = Product(card, *exact_matrices(2048, 16_777_216, np.random.default_rng(1)))
+    things: list = []       # everything that holds memory on the card, from the moment it does
     try:
+        things.append(big := Cells(card, size))
+        things.append(small := Cells(card, 0.27))
+        things.append(job := Product(card, *exact_matrices(2048, 16_777_216, np.random.default_rng(1))))
         for cells in (big, small):
             cells.fill(3, False, go_on)
         start, flipped = time.perf_counter(), False
@@ -46,7 +48,7 @@ def long_hold(bench: Linux) -> Found:
                                f"{cells.gb:.1f} of {total:.1f} GB, held for {seconds:g} s while the card worked")
         return Found(measured(small), measured(big))
     finally:
-        for thing in (big, small, job):
+        for thing in things:
             thing.close()
 
 

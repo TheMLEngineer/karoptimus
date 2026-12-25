@@ -273,8 +273,10 @@ def driver_restarts(bench: Linux) -> Found:
             late += not answers_in_time(work, limit_s)
         return Measurement([metric("device_lost", late + xid_count(bench), "count")], 1,
                            f"{times} questions with {limit_s:g} s to answer, and the driver's own error lines")
-    plant = measured(withheld, 1)
-    never.set()
-    real = measured(ask, 20)
-    buffer.destroy()
-    return Found(plant, real)
+    try:
+        plant = measured(withheld, 1)
+        never.set()
+        return Found(plant, measured(ask, 20))
+    finally:
+        never.set()
+        buffer.destroy()

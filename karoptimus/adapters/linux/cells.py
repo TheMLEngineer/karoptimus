@@ -35,8 +35,13 @@ class Cells:
     """Slabs of 256 MiB, seen through windows of 128 MiB. All are filled before the first one is checked."""
 
     def __init__(self, card: Card, gb: float):
-        self.card, self.slabs = card, [card.buffer(SLAB) for _ in range(max(1, int(gb * 1e9) // SLAB))]
-        self.counter = card.buffer(4)
+        self.card, self.slabs, self.counter = card, [], card.buffer(4)
+        try:
+            for _ in range(max(1, int(gb * 1e9) // SLAB)):
+                self.slabs.append(card.buffer(SLAB))
+        except BaseException:       # a card that says no halfway must get the first half back
+            self.close()
+            raise
         self.gb = len(self.slabs) * SLAB / 1e9
 
     def _windows(self):
