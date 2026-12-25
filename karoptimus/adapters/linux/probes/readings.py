@@ -162,14 +162,14 @@ def new_errors(bench: Linux) -> Found:
                  measured(lines, f"{len(lines)} new kernel lines and all PCIe counters in {seconds:.0f} s"))
 
 
-def clock_skew_s() -> float:
+def clock_skew_s(timeout_s: float = 5) -> float:
     """Against the Date header of two large sites. The one that agrees better counts, a stored page may be old."""
     import httpx
     skews = []
     for url in ("https://www.cloudflare.com/cdn-cgi/trace", "https://www.google.com/generate_204"):
         try:
             before = time.time()
-            answer = httpx.get(url, timeout=5)
+            answer = httpx.get(url, timeout=timeout_s)
             middle = (before + time.time()) / 2
             skews.append(abs(middle - parsedate_to_datetime(answer.headers["date"]).timestamp() - 0.5))
         except (httpx.HTTPError, KeyError, ValueError):
@@ -181,7 +181,8 @@ def clock_skew_s() -> float:
 
 @probe("SYS-06")
 def what_changed(bench: Linux) -> Found:
-    now, before, skew = bench.versions(), bench.run.history.last_versions(), clock_skew_s()
+    now, before = bench.versions(), bench.run.history.last_versions()
+    skew = clock_skew_s(1 if bench.run.level == "PULSE" else 5)
     clock = metric("clock_skew_abs_s", skew, "s", 1)
     if before is None:
         raise NotChecked("NO_BASELINE", "no earlier run to compare with", [clock])

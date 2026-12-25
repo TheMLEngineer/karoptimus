@@ -72,7 +72,7 @@ def live(tmp_path, *test_ids, shorter=1.0):
     machine.shorter = shorter
     try:
         replay = runner.run(machine, "L2_PART", "Processor", only=list(test_ids),
-                            history=History(tmp_path / "history.json")).replay
+                            history=History(tmp_path / "pulse.db")).replay
     finally:
         machine.close()
     assert replay.difference is None

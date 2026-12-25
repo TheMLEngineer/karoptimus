@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from karoptimus import __version__
+from karoptimus.engine import pulse
 from karoptimus.engine.judge import exit_code, judge
 from karoptimus.engine.recorder import MEASUREMENTS, TELEMETRY, Filter, ended_utc, run_bytes
 from karoptimus.registry.load import CatalogError, loop_hz_for, metric_names, read_catalog
@@ -22,7 +23,10 @@ SCHEMA_VERSION = "1.0"
 CATALOG = "tests_catalog.yaml"
 MANIFEST, REPORT, VERDICT = "manifest.json", "report.json", "verdict.json"
 TELEMETRY_GZ = TELEMETRY + ".gz"
-ORDER = (MANIFEST, CATALOG, MEASUREMENTS, TELEMETRY, REPORT, VERDICT)    # report.html comes in a later version
+BEFORE = "before.json"        # what Pulse knew about the days before. Only its bundles have it
+ORDER = (MANIFEST, CATALOG, BEFORE, MEASUREMENTS, TELEMETRY, REPORT, VERDICT)
+OPTIONAL = {BEFORE}
+ALWAYS = tuple(name for name in ORDER if name not in OPTIONAL)
 MAX_BYTES = 200_000_000
 GZIP_FROM = 1_000_000    # from this many bytes on, the telemetry is packed with gzip, and never below
 _GZIP_HEAD = b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\xff"    # no name, no time, no system: always these ten bytes
@@ -93,7 +97,8 @@ def _telemetry(files: dict[str, bytes]) -> bytes:
 
 
 def _order(names) -> tuple[str, ...]:
-    return tuple(TELEMETRY_GZ if name == TELEMETRY and TELEMETRY_GZ in names else name for name in ORDER)
+    return tuple(TELEMETRY_GZ if name == TELEMETRY and TELEMETRY_GZ in names else name for name in ORDER
+                 if name not in OPTIONAL or name in names)
 
 
 def _pack(files: dict[str, bytes]) -> bytes:
@@ -121,7 +126,7 @@ def _report(files: dict[str, bytes], catalog: dict, lines: list, telemetry: list
     tests = {test["id"]: test for test in catalog["tests"]}
     caught = {fault["class"]: fault["caught"] for fault in verdict["detector_proof"]}
     log = TELEMETRY_GZ if TELEMETRY_GZ in files else TELEMETRY
-    return {
+    report = {
         "schema_version": SCHEMA_VERSION,
         "run": {"id": telemetry[0]["run_id"], "started_utc": telemetry[0]["t_utc"], "ended_utc": ended_utc(telemetry),
                 "level": given["level"], "front_end": given["front_end"], "app_version": given["app_version"],
@@ -138,8 +143,12 @@ def _report(files: dict[str, bytes], catalog: dict, lines: list, telemetry: list
                                catalog["reason_codes"]) for result in verdict["tests"]],
         "telemetry": {"file": log, "sha256": sha256(files[log]), "lines": len(telemetry),
                       "loop_hz": given["loop_hz"]},
-        "files": [{"path": name, "sha256": sha256(files[name])} for name in (CATALOG, MEASUREMENTS, VERDICT)],
+        "files": [{"path": name, "sha256": sha256(files[name])} for name in _order(files)
+                  if name not in (MANIFEST, REPORT, TELEMETRY, TELEMETRY_GZ)],
     }
+    if BEFORE in files:
+        report["pulse_diff"] = pulse.compare(pulse.check(read_json(files[BEFORE])), report["tests"])
+    return report
 
 
 def _report_test(result: dict, test: dict, real: dict, telemetry: list, reason_codes: dict) -> dict:
@@ -171,13 +180,15 @@ def _without_private_words(machine: dict, catalog: dict) -> dict:
 
 
 def build(folder: Path, catalog_bytes: bytes, machine: dict, level: str, front_end: str = "cli",
-          loop_hz: float | None = None, strict: bool = False) -> bytes:
+          loop_hz: float | None = None, strict: bool = False, before: dict | None = None) -> bytes:
     """Judges a recorded run and packs everything a stranger needs to judge it again."""
     catalog = read_catalog(catalog_bytes)
     telemetry_bytes, measurement_bytes = run_bytes(folder)
     telemetry, lines = read_lines("telemetry", telemetry_bytes), read_lines("measurement", measurement_bytes)
     verdict = judge(catalog, lines, _events(telemetry))
     files = {CATALOG: catalog_bytes, MEASUREMENTS: measurement_bytes, VERDICT: canonical(verdict)}
+    if before is not None:
+        files[BEFORE] = canonical(pulse.check(before))
     if len(telemetry_bytes) < GZIP_FROM:
         files[TELEMETRY] = telemetry_bytes
     else:

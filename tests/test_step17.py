@@ -310,7 +310,7 @@ def test_a_kernel_that_gets_ready_for_errors_reports_none():
 
 
 def test_a_frozen_run_is_seen_by_the_next_one(tmp_path):
-    path = tmp_path / "history.json"
+    path = tmp_path / "pulse.db"
     first = History(path)
     assert first.before is None
     first.mark("GPU-04")
@@ -325,7 +325,7 @@ def bench_with(history, on_card=25):
 
 
 def test_thirty_clean_starts_are_needed_but_one_bad_one_is_enough(tmp_path):
-    history = History(tmp_path / "history.json")
+    history = History(tmp_path / "pulse.db")
     with pytest.raises(past.NotChecked, match="1 of 30"):
         past.after_a_restart(bench_with(history))
     history.starts = {str(number): True for number in range(29)}
@@ -333,7 +333,7 @@ def test_thirty_clean_starts_are_needed_but_one_bad_one_is_enough(tmp_path):
     history.starts = {}
     assert past.after_a_restart(bench_with(history, on_card=0)).real.metrics[0]["value"] == 1
     history.add("2026-12-25T00:00:00Z", True, {}, {})
-    assert History(tmp_path / "history.json").starts == {"this": False}
+    assert History(tmp_path / "pulse.db").starts == {"this": False}
 
 
 # ---- The optional helper ----

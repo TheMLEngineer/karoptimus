@@ -12,13 +12,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from karoptimus.adapters.base import Found, Measurement, NotChecked, RealMachine, Stopped
-from karoptimus.engine import bundle, faults
+from karoptimus.engine import bundle, faults, pulse
 from karoptimus.engine.history import History
 from karoptimus.engine.judge import judge, judge_test
 from karoptimus.engine.recorder import Recorder, read_run
 from karoptimus.engine.telemetry import Sidecar
 from karoptimus.engine.watchdog import Watchdog
 from karoptimus.registry import load as registry
+
+PULSE_WORK_S = pulse.BUDGET_S - 3      # the rest is for closing, judging and packing
 
 
 class RawValueMissing(RuntimeError):
@@ -39,9 +41,16 @@ class Run:
     say: Callable[[str], None] = lambda text: None      # for a person who has to do something by hand
     values: dict[str, float] = field(default_factory=dict)      # for the history, if the run is clean
     seen: dict[str, dict] = field(default_factory=dict)         # test: its real metrics by name
+    facts: dict = field(default_factory=dict)                   # for Pulse: what isn't a number, such as the chip
+    until: float | None = None                                  # time.monotonic() when a short run has to be over
 
     def go_on(self) -> None:
-        """Every test asks this at least ten times a second. It raises when the run has to end."""
+        """Every test asks this at least ten times a second. It raises when the test or the run has to end."""
+        self.look()
+        if self.until is not None and time.monotonic() > self.until:
+            raise NotChecked("USER_SKIPPED", f"the {pulse.BUDGET_S:.0f} s of Pulse were over")
+
+    def look(self) -> None:
         self.sidecar.check()
         if self.watchdog.look():
             raise Stopped(self.watchdog.reason)
@@ -60,6 +69,7 @@ def run(machine: RealMachine, level: str, part: str | None = None, only: list[st
         model: Path | None = None, download: bool = False, history: History | None = None,
         say: Callable[[str], None] = lambda text: None,
         plant_all: Callable[[], list[faults.PlantedFault]] = faults.plant_all) -> Finished:
+    begun = time.monotonic()
     catalog, history = registry.installed(), history or History()
     test_ids = machine.order(only or registry.ids_for_level(catalog, level, part, machine.has_graphics()))
     period_s = 1 / registry.loop_hz_for(catalog, level)
@@ -77,7 +87,8 @@ def run(machine: RealMachine, level: str, part: str | None = None, only: list[st
                 tier = catalog["levels"][level].get("drive_floor", "light")
                 watchdog = Watchdog(catalog["watchdog"], drive_tier=tier)
                 with Sidecar(recorder, watchdog, machine.sources(), period_s) as sidecar:
-                    shared = Run(catalog, level, sidecar, watchdog, history, model, download, say=say)
+                    shared = Run(catalog, level, sidecar, watchdog, history, model, download, say=say,
+                                 until=begun + PULSE_WORK_S if level == pulse.PULSE else None)
                     machine.attach(shared)
                     _all_tests(machine, shared, recorder, test_ids, say)
             else:       # a detector that sleeps must not judge anything
@@ -86,8 +97,10 @@ def run(machine: RealMachine, level: str, part: str | None = None, only: list[st
                     recorder.measure("real", test_id, [], reason_code="PLANT_MISSED", adapter=machine.name)
             recorder.end()
             history.mark("", ended=True)
+        before = pulse.known(history.runs, shared.facts.get("model"), versions,
+                             shared.facts.get("temp0_answer")) if shared and level == pulse.PULSE else None
         data = bundle.build(folder, registry.installed_bytes(), {**machine.describe(), "id": history.machine_id},
-                            level, strict=strict)
+                            level, strict=strict, before=before)
         started_utc = read_run(folder)[0][0]["t_utc"]
     replay = bundle.replay(data)
     if replay.difference is not None:
@@ -95,7 +108,11 @@ def run(machine: RealMachine, level: str, part: str | None = None, only: list[st
     if shared:
         clean = replay.report["run"]["exit_code"] in (0, 1) and not any(
             test["status"] == "FAIL" for test in replay.report["tests"])
-        history.add(started_utc, clean, shared.values, versions)
+        if before:
+            shared.facts |= {"drift": pulse.drift(replay.report["pulse_diff"]), "updated": bool(before["changed"])}
+            if isinstance(speed := shared.seen.get("AI-01", {}).get("tok_s"), int | float):
+                shared.values["pulse_tok_s"] = speed
+        history.add(started_utc, clean, shared.values, versions, level, shared.facts)
     return Finished(data, replay)
 
 
@@ -109,9 +126,9 @@ def _all_tests(machine: RealMachine, shared: Run, recorder: Recorder, test_ids: 
         shared.history.mark(test_id)
         recorder.begin(test_id)
         try:
-            shared.go_on()
+            shared.look()
             _one_test(machine, shared, recorder, tests[test_id])
-            shared.go_on()
+            shared.look()
         except Stopped:
             shared.watchdog.record_stop(recorder, _without_a_line(recorder, test_ids[place:]), running=test_id)
             return
@@ -133,6 +150,7 @@ def _one_test(machine: RealMachine, shared: Run, recorder: Recorder, test: dict)
             raise NotChecked(cell.split(":")[1])
         if test["plant"]["fault_class"] == "STALL" and machine.speed_must_wait():
             raise NotChecked("ON_BATTERY", "speed is judged only on mains and without a power saver")
+        shared.go_on()
         begun = time.monotonic()
         found = machine.probe(test_id)
         # A test says how long it looked. It can't have looked longer than it ran, and several may share one look.

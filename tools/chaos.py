@@ -86,7 +86,7 @@ class Chaos:
     def __init__(self, folder: Path):
         self.folder, self.found = folder, []
         folder.mkdir(parents=True, exist_ok=True)
-        self.history = folder / "history.json"
+        self.history = folder / "pulse.db"
 
     def look(self, name: str, what: str, expect: dict[str, str], ids: list[str], layers: int | None = None,
              named: tuple[str, object] | None = None) -> None:

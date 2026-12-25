@@ -112,13 +112,13 @@ def test_the_zip_is_reproducible(demo_bundle):
     files = unpack(demo_bundle)
     assert bundle._pack(files) == demo_bundle
     with zipfile.ZipFile(io.BytesIO(demo_bundle)) as archive:
-        assert archive.namelist() == list(bundle.ORDER)
+        assert archive.namelist() == list(bundle.ALWAYS)
         assert {info.date_time for info in archive.infolist()} == {(1980, 1, 1, 0, 0, 0)}
 
 
 def test_the_zip_writer_gives_the_same_bytes_on_every_system():
     """A fixed hash. It would change if a Python version or a system wrote the zip in another way."""
-    files = {name: name.encode() for name in bundle.ORDER}
+    files = {name: name.encode() for name in bundle.ALWAYS}
     assert bundle.sha256(bundle._pack(files)) == "10edc8f772a255e8b7b0882dc6d6e9665cb0288037f8e07dce71b7f289c708bf"
 
 
@@ -150,7 +150,7 @@ def test_one_changed_byte_is_refused_wherever_it_is(demo_bundle):
 
 def test_a_changed_file_is_refused_by_its_hash(demo_bundle):
     """The zip around it is made anew, so that only the SHA-256 in the manifest can notice."""
-    for name in bundle.ORDER[1:]:
+    for name in bundle.ALWAYS[1:]:
         files = unpack(demo_bundle)
         files[name] = files[name][:-2] + b" " + files[name][-2:]
         with pytest.raises(BundleError, match=f"SHA-256 of {name}"):
@@ -320,7 +320,7 @@ def build_from(files: dict[str, bytes], folder, level: str = "L4_BURN_IN") -> by
 def test_a_large_log_is_packed_and_replays_identically(large_run, tmp_path):
     data = build_from(large_run, tmp_path)
     files = unpack(data)
-    assert list(files) == [name if name != "telemetry.jsonl" else "telemetry.jsonl.gz" for name in bundle.ORDER]
+    assert list(files) == [name if name != "telemetry.jsonl" else "telemetry.jsonl.gz" for name in bundle.ALWAYS]
     assert len(files["telemetry.jsonl.gz"]) < len(large_run["telemetry.jsonl"]) / 10
     assert gzip.decompress(files["telemetry.jsonl.gz"]) == large_run["telemetry.jsonl"]     # any gzip tool can read it
     result = replay(data)

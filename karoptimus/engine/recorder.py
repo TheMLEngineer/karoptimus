@@ -115,7 +115,7 @@ def _to_disk(file) -> None:
     os.fsync(file.fileno())
 
 
-def _utc_now() -> str:
+def utc_now() -> str:
     return datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
@@ -123,7 +123,7 @@ class Recorder:
     """Every line gets its number, its time and its place on the disk under one lock."""
 
     def __init__(self, folder: Path, run_id: str, metric_names: Iterable[str], private: Iterable[str] | None = None,
-                 clock: Callable[[], int] = time.monotonic_ns, utc: Callable[[], str] = _utc_now):
+                 clock: Callable[[], int] = time.monotonic_ns, utc: Callable[[], str] = utc_now):
         self.folder, self.run_id = Path(folder), run_id
         self.folder.mkdir(parents=True, exist_ok=True)
         self._filter = Filter(metric_names, private)

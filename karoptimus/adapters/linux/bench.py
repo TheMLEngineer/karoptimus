@@ -65,7 +65,10 @@ class Linux:
         self.link_errors_before = self.link_errors()
         self.brakes_before = self.sensors.processor_brakes()
         self.fans_before = self.sensors.fans()
-        self.boot = text(Path("/proc/sys/kernel/random/boot_id")) or ""
+        self.boot = self.boot_id()
+
+    def boot_id(self) -> str:
+        return text(Path("/proc/sys/kernel/random/boot_id")) or ""
 
     def sources(self) -> list:
         return [*self.sensors.sources(), *([card_source(self.nvidia)] if self.nvidia else [])]

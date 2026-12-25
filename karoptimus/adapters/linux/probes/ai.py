@@ -1,5 +1,6 @@
 """Tests with a real language model on the card."""
 
+import hashlib
 import statistics
 from dataclasses import replace
 
@@ -22,6 +23,9 @@ def the_right_chip(bench: Linux) -> Found:
     if headroom is None and bench.nvidia:       # VRAM-01 isn't part of this run. The model is loaded, so ask the rest
         headroom = bench.nvidia.memory_gb()[0]
     chosen = bench.card().name
+    bench.run.facts |= {"model": bench.model_name(), "chip": chip, "layers_on_card": on_card}
+    if bench.run.level == "PULSE":
+        bench.run.history.start(bench.boot, on_card == layers and chip == chosen)
 
     def measured(share: float, fits: bool, coverage: str) -> Measurement:
         return Measurement([metric("layers_on_card_ratio", share / layers, "ratio", 3),
@@ -43,6 +47,8 @@ def shares(machine: roofline.Machine, flash_attn: bool) -> list[dict]:
 @probe("AI-01")
 def the_forecast(bench: Linux, tokens: int = 256) -> Found:
     """t0 comes from this machine's best runs. On the first day it's measured with one text and used on another."""
+    if bench.run.level == "PULSE":
+        tokens = 96
     engine, header, go_on = bench.engine(), bench.header(), bench.run.go_on
     gb_s = bench.run.values.get("vram_gb_s") or bench.card().copy_gb_s()
     flash, before = engine.flash_attn, len(engine.words(OTHER))
@@ -73,10 +79,14 @@ def the_forecast(bench: Linux, tokens: int = 256) -> Found:
 
 @probe("AI-02")
 def always_the_same(bench: Linux, runs: int = 20, tokens: int = 64) -> Found:
+    if bench.run.level == "PULSE":
+        runs, tokens = 3, 32
     header = bench.header()
     name = next(name for name in ("output_norm.weight", *header.tensors) if name in header.tensors)
     right = {(answer.tokens, answer.logprobs) for answer in
              (bench.engine().write(PROMPT, tokens, bench.run.go_on) for _ in range(runs))}
+    if len(said := {answer for answer, _ in right}) == 1:       # Pulse compares it with the answer of other days
+        bench.run.facts["temp0_answer"] = hashlib.sha256(repr(*said).encode()).hexdigest()[:16]
 
     def measured(outputs: set, count: int) -> Measurement:
         return Measurement([metric("distinct_outputs", len(outputs), "count"), metric("runs", count, "count")], 3,

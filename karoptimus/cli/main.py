@@ -8,15 +8,17 @@ import contextlib
 import os
 import sys
 import tempfile
+import time
 import uuid
 from pathlib import Path
 
 from karoptimus import __version__
 from karoptimus.adapters import mock_replay
-from karoptimus.engine import bundle, downloader, faults, matcher, runner, setup
+from karoptimus.engine import autostart, bundle, downloader, faults, matcher, pulse, runner, setup
 from karoptimus.engine.gguf_meta import read_header
+from karoptimus.engine.history import History
 from karoptimus.engine.judge import judge
-from karoptimus.engine.recorder import Recorder
+from karoptimus.engine.recorder import Recorder, utc_now
 from karoptimus.karo import chat, context, egress, tts
 from karoptimus.registry import load as registry
 from karoptimus.registry.help import installed_help
@@ -115,20 +117,15 @@ def this_machine():
 
 def run(arguments: argparse.Namespace) -> int:
     _not_as_root()
-    out = Path(arguments.bundle) if arguments.bundle else None
-    if out and out.exists() and not arguments.force:
-        raise FileExistsError(f"{out.name} exists already. Choose another name, or add --force")
+    out = _free_name(arguments)
     level = LEVELS[arguments.level]
     if (level == "L2_PART") != bool(arguments.part):
         raise ValueError("--part belongs to --level l2, and l2 needs it")
     machine = this_machine()
     try:
         done = runner.run(machine, level, _part(arguments.part), strict=arguments.strict, model=arguments.model,
-                          download=arguments.download_ref_model,
-                          say=lambda text: print(text, file=sys.stderr, flush=True))
-        if out:         # before anything is closed: a driver that crashes while closing must not cost the result
-            out.parent.mkdir(parents=True, exist_ok=True)
-            out.write_bytes(done.data)
+                          download=arguments.download_ref_model, say=_to_stderr)
+        _write(out, done.data)
     finally:
         machine.close()
     report = done.replay.report
@@ -139,6 +136,84 @@ def run(arguments: argparse.Namespace) -> int:
     _say(arguments, "\n".join([*rows, "", top["line"], f"Status {top['status']}, AI setup {top['ai_setup']}",
                                *([f"Written: {out.name}"] if out else [])]), report)
     return report["run"]["exit_code"]
+
+
+def run_pulse(arguments: argparse.Namespace) -> int:
+    """Exit code as with run. A drift is no FAIL: it counts as 1 with --strict only."""
+    if arguments.action:
+        done = autostart.install() if arguments.action == "install-autostart" else autostart.uninstall()
+        word = "Written" if arguments.action == "install-autostart" else "Removed"
+        _say(arguments, "\n".join([f"{word}: {path}" for path in done] or ["There was nothing to remove."]),
+             {"action": arguments.action, "files": [path.name for path in done]})
+        return 0
+    _not_as_root()
+    out = _free_name(arguments)
+    begun, history = time.monotonic(), History()
+    if arguments.accept:
+        history.add(utc_now(), False, {}, {}, pulse.PULSE, {"accept": True})
+    machine = this_machine()
+    try:
+        if arguments.once_per_start and not history.claim(machine.boot_id()):
+            _say(arguments, "This start has its Pulse already.", {"skipped": "this start has its Pulse already"})
+            return 0
+        done = runner.run(machine, pulse.PULSE, strict=arguments.strict, model=arguments.model, history=history,
+                          say=_to_stderr)
+        _write(out, done.data)
+    finally:
+        machine.close()
+    seconds = time.monotonic() - begun
+    rows = done.replay.report["pulse_diff"]
+    drifted = pulse.drift(rows)
+    starts = sum(run["level"] == pulse.PULSE and run["clean"] for run in history.runs)
+    parts = pulse.retest(drifted, pulse.was_hot(done.replay.telemetry))
+    code = done.replay.report["run"]["exit_code"]
+    code = 1 if code == 0 and drifted and arguments.strict else code
+    retested = []
+    if arguments.auto_retest and code < 2:
+        for part in parts:
+            retested.append(_retest(part, out, arguments))
+            code = max(code, retested[-1]["exit_code"])
+    told = [done.replay.report["verdict"]["line"], *pulse.lines(rows, drifted, starts),
+            f"Drift: {', '.join(drifted) if drifted else 'none'}. Done in {seconds:.1f} s."]
+    if parts and not retested:
+        told += [f"To look closer: karoptimus run --level l2 --part {part.lower()}" for part in parts]
+    told += [f"{again['part']}: {again['line']}" for again in retested]
+    _say(arguments, "\n".join(told), {"report": done.replay.report, "drift": drifted, "starts_on_record": starts,
+                                      "seconds": round(seconds, 1), "retest": parts, "retested": retested})
+    return code
+
+
+def _retest(part: str, out: Path | None, arguments: argparse.Namespace) -> dict:
+    """One part alone, with a new machine object, so that nothing of the Pulse is still loaded."""
+    machine = this_machine()
+    try:
+        done = runner.run(machine, "L2_PART", _part(part), strict=arguments.strict, model=arguments.model,
+                          say=_to_stderr)
+        target = out.with_name(f"{out.stem}_{part.lower()}{out.suffix}") if out else None
+        _write(target, done.data)
+    finally:
+        machine.close()
+    report = done.replay.report
+    return {"part": part, "line": report["verdict"]["line"], "exit_code": report["run"]["exit_code"],
+            "bundle": target.name if target else None}
+
+
+def _to_stderr(text: str) -> None:
+    print(text, file=sys.stderr, flush=True)
+
+
+def _free_name(arguments: argparse.Namespace) -> Path | None:
+    out = Path(arguments.bundle) if arguments.bundle else None
+    if out and out.exists() and not arguments.force:
+        raise FileExistsError(f"{out.name} exists already. Choose another name, or add --force")
+    return out
+
+
+def _write(out: Path | None, data: bytes) -> None:
+    """Before anything is closed: a driver that crashes while closing must not cost the result."""
+    if out:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_bytes(data)
 
 
 def _opened(name: str) -> bundle.Replay:
@@ -201,8 +276,7 @@ def set_up(arguments: argparse.Namespace) -> int:
                 wanted = setup.order(installed_models(), found.match["candidates"])
             choices = [setup.Choice(model["id"], _getter(model, files.folder(), guard, arguments.download, loader,
                                                          arguments.context, kind)) for model in wanted]
-        done = setup.set_up(choices, matcher.memory(report).machine,
-                            lambda text: print(text, file=sys.stderr, flush=True))
+        done = setup.set_up(choices, matcher.memory(report).machine, _to_stderr)
     _say(arguments, "\n".join(done.lines()), done.document())
     return 0 if done.outcome == "ready" else 1
 
@@ -320,6 +394,16 @@ def _parser() -> argparse.ArgumentParser:
     live.add_argument("--force", action="store_true", help="replace the file if it exists")
     live.add_argument("--model", type=Path, help="a GGUF model for the AI tests")
     live.add_argument("--download-ref-model", action="store_true", help="fetch the small reference model once")
+    beat = command("pulse", run_pulse, "30 seconds: is this machine as good as on its best day?")
+    beat.add_argument("action", nargs="?", choices=("install-autostart", "uninstall-autostart"),
+                      help="run Pulse after every start from now on, or stop that. Needs no root")
+    beat.add_argument("--strict", action="store_true", help="a NOTE or a drift counts as exit code 1")
+    beat.add_argument("--bundle", help="the zip file to write, for replay")
+    beat.add_argument("--force", action="store_true", help="replace the file if it exists")
+    beat.add_argument("--model", type=Path, help="a GGUF model for the AI tests")
+    beat.add_argument("--auto-retest", action="store_true", help="after a drift, test the parts that could explain it")
+    beat.add_argument("--accept", action="store_true", help="forget the best day: from now on it counts anew")
+    beat.add_argument("--once-per-start", action="store_true", help="do nothing if this start has its Pulse already")
     fits = command("match", match, "which AI fits this machine, from a bundle of a run")
     fits.add_argument("--report", required=True, help="the bundle of a run, such as run.zip")
     fits.add_argument("--own", type=Path, help="your own GGUF file. Only its header is read")

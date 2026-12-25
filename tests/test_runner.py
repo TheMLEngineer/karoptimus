@@ -66,7 +66,7 @@ GOOD = {"CPU-02": Found(count("mismatches", 1), count("mismatches", 0)),
 @pytest.fixture
 def go(tmp_path):
     def start(machine, only=("CPU-02", "CPU-03"), **more):
-        history = History(tmp_path / "history.json")
+        history = History(tmp_path / "pulse.db")
         return runner.run(machine, "L2_PART", "Processor", only=list(only), history=history, **more).replay, history
     return start
 
@@ -159,15 +159,16 @@ def test_a_damaged_drive_forbids_all_writes(go, warning, allowed):
 
 
 def test_the_history_keeps_only_clean_runs_as_reference(tmp_path):
-    history = History(tmp_path / "deep/history.json")
+    history = History(tmp_path / "deep/pulse.db")
     for clean, value in ((True, 10.0), (False, 99.0), (True, 12.0)):
         history.add("2026-12-25T00:00:00Z", clean, {"x": value}, {"driver": "1"})
-    again = History(tmp_path / "deep/history.json")
+    again = History(tmp_path / "deep/pulse.db")
     assert again.machine_id == history.machine_id
     assert again.reference("x") == 12.0 and again.reference("x", higher_is_better=False) == 10.0
     assert again.reference("y") is None
-    (tmp_path / "deep/history.json").write_text("{broken", encoding="utf-8")
-    assert History(tmp_path / "deep/history.json").runs == []
+    (tmp_path / "deep/pulse.db").write_text("{broken", encoding="utf-8")
+    assert History(tmp_path / "deep/pulse.db").runs == []
+    assert (tmp_path / "deep/pulse.db.broken-1").read_text(encoding="utf-8") == "{broken"
 
 
 def test_the_command_writes_a_bundle_that_replays(tmp_path, monkeypatch, capsys):
