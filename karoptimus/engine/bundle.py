@@ -13,10 +13,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from karoptimus import __version__
-from karoptimus.engine import pulse
+from karoptimus.engine import matcher, pulse
 from karoptimus.engine.judge import exit_code, judge
 from karoptimus.engine.recorder import MEASUREMENTS, TELEMETRY, Filter, ended_utc, run_bytes
+from karoptimus.registry.help import installed_help
 from karoptimus.registry.load import CatalogError, loop_hz_for, metric_names, read_catalog
+from karoptimus.registry.models import read_models
+from karoptimus.report import html
 from karoptimus.schemas.load import SchemaError, check, read_json, read_lines, write_json
 
 SCHEMA_VERSION = "1.0"
@@ -24,8 +27,10 @@ CATALOG = "tests_catalog.yaml"
 MANIFEST, REPORT, VERDICT = "manifest.json", "report.json", "verdict.json"
 TELEMETRY_GZ = TELEMETRY + ".gz"
 BEFORE = "before.json"        # what Pulse knew about the days before. Only its bundles have it
-ORDER = (MANIFEST, CATALOG, BEFORE, MEASUREMENTS, TELEMETRY, REPORT, VERDICT)
-OPTIONAL = {BEFORE}
+MODELS = "models_catalog.yaml"  # the list that the match was made from
+PAGE = "report.html"
+ORDER = (MANIFEST, CATALOG, MODELS, BEFORE, MEASUREMENTS, TELEMETRY, REPORT, PAGE, VERDICT)
+OPTIONAL = {MODELS, BEFORE, PAGE}
 ALWAYS = tuple(name for name in ORDER if name not in OPTIONAL)
 MAX_BYTES = 200_000_000
 GZIP_FROM = 1_000_000    # from this many bytes on, the telemetry is packed with gzip, and never below
@@ -45,6 +50,7 @@ class Replay:
     sha256: str                 # of the verdict that the replay reached
     catalog: bytes
     telemetry: list[dict] = field(default_factory=list)
+    page: bytes | None = None   # report.html, if the bundle has one
 
 
 def sha256(data: bytes) -> str:
@@ -148,7 +154,22 @@ def _report(files: dict[str, bytes], catalog: dict, lines: list, telemetry: list
     }
     if BEFORE in files:
         report["pulse_diff"] = pulse.compare(pulse.check(read_json(files[BEFORE])), report["tests"])
+    if MODELS in files:
+        report["match"] = _match(report, files[MODELS])
     return report
+
+
+def _match(report: dict, models: bytes) -> dict | None:
+    try:
+        return matcher.match(report, read_models(models)).match
+    except matcher.CannotMatch:
+        return None
+
+
+def _page(report: dict, telemetry: list, catalog: dict) -> bytes:
+    """Drawn from the report without the page itself, because no page can hold its own hash."""
+    others = [entry for entry in report["files"] if entry["path"] != PAGE]
+    return html.render({**report, "files": others}, telemetry, catalog, installed_help())
 
 
 def _report_test(result: dict, test: dict, real: dict, telemetry: list, reason_codes: dict) -> dict:
@@ -180,13 +201,16 @@ def _without_private_words(machine: dict, catalog: dict) -> dict:
 
 
 def build(folder: Path, catalog_bytes: bytes, machine: dict, level: str, front_end: str = "cli",
-          loop_hz: float | None = None, strict: bool = False, before: dict | None = None) -> bytes:
+          loop_hz: float | None = None, strict: bool = False, before: dict | None = None,
+          models: bytes | None = None, page: bool = False) -> bytes:
     """Judges a recorded run and packs everything a stranger needs to judge it again."""
     catalog = read_catalog(catalog_bytes)
     telemetry_bytes, measurement_bytes = run_bytes(folder)
     telemetry, lines = read_lines("telemetry", telemetry_bytes), read_lines("measurement", measurement_bytes)
     verdict = judge(catalog, lines, _events(telemetry))
     files = {CATALOG: catalog_bytes, MEASUREMENTS: measurement_bytes, VERDICT: canonical(verdict)}
+    if models is not None:
+        files[MODELS] = models
     if before is not None:
         files[BEFORE] = canonical(pulse.check(before))
     if len(telemetry_bytes) < GZIP_FROM:
@@ -198,6 +222,9 @@ def build(folder: Path, catalog_bytes: bytes, machine: dict, level: str, front_e
              "app_version": __version__,
              "loop_hz": loop_hz_for(catalog, level) if loop_hz is None else loop_hz, "strict": strict}
     report = _report(files, catalog, lines, telemetry, verdict, given)
+    if page:
+        files[PAGE] = _page(report, telemetry, catalog)
+        report = _report(files, catalog, lines, telemetry, verdict, given)
     check("report", report)
     files[REPORT] = (write_json(report, indent=1) + "\n").encode("utf-8")
     files[MANIFEST] = _manifest(files, __version__)
@@ -265,6 +292,11 @@ def replay(data: bytes) -> Replay:
         rebuilt = _report(files, catalog, lines, telemetry, verdict, given)
         if read_json(files[MANIFEST])["app_version"] != report["run"]["app_version"]:
             raise BundleError("manifest and report name different versions")
+        if PAGE in files and not html.is_safe(files[PAGE]):
+            raise BundleError("report.html would load or start something. Don't open it")
+        # Another version may draw another page. Then its hash has to do, and the check above.
+        redrawn = PAGE in files and report["run"]["app_version"] == __version__
+        page = _page(report, telemetry, catalog) if redrawn else None
     except BundleError:
         raise
     except (SchemaError, CatalogError, ValueError) as error:
@@ -274,7 +306,9 @@ def replay(data: bytes) -> Replay:
     if judged != files[VERDICT]:
         difference = first_difference(stored, verdict, VERDICT) or f"{VERDICT}: not in canonical form"
     difference = difference or first_difference(report, rebuilt, REPORT)
-    return Replay(difference, verdict, report, sha256(judged), files[CATALOG], telemetry)
+    if page is not None and page != files[PAGE]:
+        difference = difference or f"{PAGE}: this report draws another page"
+    return Replay(difference, verdict, report, sha256(judged), files[CATALOG], telemetry, files.get(PAGE))
 
 
 def first_difference(stored: object, again: object, where: str) -> str | None:

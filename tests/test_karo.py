@@ -301,6 +301,9 @@ def test_a_strange_engine_is_an_error():
 
 # ---- The conversation ----
 
+FACTS = ["No FAIL, but one note.", "NOTE COOL-03: A chip slowed itself down. First step: more air."]
+
+
 class Model:
     def __init__(self, *answers):
         self.answers, self.heard = list(answers), []
@@ -315,7 +318,7 @@ class Model:
 
 def test_the_model_hears_the_packet_and_the_last_turns(packet):
     model = Model(*[f"answer {number}" for number in range(8)])
-    karo = chat.Karo(model, packet)
+    karo = chat.Karo(model, packet, FACTS)
     for number in range(8):
         karo.ask(f"question {number}")
     last = model.heard[-1]
@@ -326,11 +329,20 @@ def test_the_model_hears_the_packet_and_the_last_turns(packet):
 
 def test_a_made_up_number_gets_a_warning(packet):
     heard = []
-    reply = chat.Karo(Model("It has 123456 fans."), packet).ask("How many?", heard.append)
+    reply = chat.Karo(Model("It has 123456 fans."), packet, FACTS).ask("How many?", heard.append)
     assert "123456" in reply.warning() and heard == ["It has 123456 fans."]
-    assert chat.Karo(Model("All fine."), packet).ask("So?").warning() is None
+    assert chat.Karo(Model("All fine."), packet, FACTS).ask("So?").warning() is None
     with pytest.raises(ValueError):
-        chat.Karo(Model(), packet).ask("  ")
+        chat.Karo(Model(), packet, FACTS).ask("  ")
+
+
+def test_a_finding_that_was_left_out_is_named(packet):
+    model = Model("All fine.", "COOL-03 slowed down.", "It has 32 GB.")
+    karo = chat.Karo(model, packet, FACTS)
+    assert "leaves out COOL-03" in karo.ask("Summarize my hardware").warning()
+    assert karo.ask("Explain any NOTE").not_mentioned == []
+    assert FACTS[0] in model.heard[0][-1]["content"] and FACTS[1] in model.heard[0][-1]["content"]
+    assert karo.ask("How much memory?").not_mentioned == [] and model.heard[2][-1]["content"] == "How much memory?"
 
 
 def test_the_facts_need_no_model(opened):

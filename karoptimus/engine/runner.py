@@ -19,7 +19,9 @@ from karoptimus.engine.recorder import Recorder, read_run
 from karoptimus.engine.telemetry import Sidecar
 from karoptimus.engine.watchdog import Watchdog
 from karoptimus.registry import load as registry
+from karoptimus.registry.models import installed_models_bytes
 
+MATCHED = ("L1_SMOKE", "L3_SOAK")       # the levels that measure everything a forecast needs
 PULSE_WORK_S = pulse.BUDGET_S - 3      # the rest is for closing, judging and packing
 
 
@@ -67,7 +69,7 @@ class Finished:
 
 def run(machine: RealMachine, level: str, part: str | None = None, only: list[str] | None = None, strict: bool = False,
         model: Path | None = None, download: bool = False, history: History | None = None,
-        say: Callable[[str], None] = lambda text: None,
+        say: Callable[[str], None] = lambda text: None, page: bool = False,
         plant_all: Callable[[], list[faults.PlantedFault]] = faults.plant_all) -> Finished:
     begun = time.monotonic()
     catalog, history = registry.installed(), history or History()
@@ -100,7 +102,8 @@ def run(machine: RealMachine, level: str, part: str | None = None, only: list[st
         before = pulse.known(history.runs, shared.facts.get("model"), versions,
                              shared.facts.get("temp0_answer")) if shared and level == pulse.PULSE else None
         data = bundle.build(folder, registry.installed_bytes(), {**machine.describe(), "id": history.machine_id},
-                            level, strict=strict, before=before)
+                            level, strict=strict, before=before,
+                            models=installed_models_bytes() if level in MATCHED else None, page=page)
         started_utc = read_run(folder)[0][0]["t_utc"]
     replay = bundle.replay(data)
     if replay.difference is not None:

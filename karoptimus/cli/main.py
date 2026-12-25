@@ -12,17 +12,18 @@ import time
 import uuid
 from pathlib import Path
 
-from karoptimus import __version__
+from karoptimus import __version__, sysprobe
 from karoptimus.adapters import mock_replay
 from karoptimus.engine import autostart, bundle, downloader, faults, matcher, pulse, runner, setup
 from karoptimus.engine.gguf_meta import read_header
-from karoptimus.engine.history import History
+from karoptimus.engine.history import History, default_path
 from karoptimus.engine.judge import judge
 from karoptimus.engine.recorder import Recorder, utc_now
 from karoptimus.karo import chat, context, egress, tts
 from karoptimus.registry import load as registry
 from karoptimus.registry.help import installed_help
 from karoptimus.registry.models import installed_models
+from karoptimus.report import html
 from karoptimus.schemas.load import write_json
 
 OWN_ERROR = 4
@@ -69,7 +70,7 @@ def demo(arguments: argparse.Namespace) -> int:
                              registry.ids_for_level(catalog, level))
             recorder.end()
         data = bundle.build(Path(folder), registry.installed_bytes(), mock_replay.MACHINE, level,
-                            strict=arguments.strict)
+                            strict=arguments.strict, page=arguments.html)
     out.write_bytes(data)
     result = bundle.replay(data)
     code = result.report["run"]["exit_code"]
@@ -94,6 +95,43 @@ def replay(arguments: argparse.Namespace) -> int:
          {"result": "IDENTICAL" if result.difference is None else "DIFFERENT", "difference": result.difference,
           "verdict_sha256": result.sha256, "verdict": result.verdict["verdict"], "installed_catalog": own_catalog})
     return 0 if result.difference is None else 1
+
+
+def report_page(arguments: argparse.Namespace) -> int:
+    """The page of a bundle. If the bundle has none, it's drawn now, from the same report."""
+    out = Path(arguments.out)
+    if out.exists() and not arguments.force:
+        raise FileExistsError(f"{out.name} exists already. Choose another name, or add --force")
+    opened = _opened(arguments.bundle)
+    page = opened.page or html.render(opened.report, opened.telemetry, registry.read_catalog(opened.catalog),
+                                      installed_help())
+    out.write_bytes(page)
+    code = opened.report["run"]["exit_code"]
+    if arguments.strict and code == 0 and opened.report["verdict"]["status"] == "NOTE":
+        code = 1
+    _say(arguments, f"Written: {out.name}, {len(page) / 1000:.0f} kB. It loads nothing.\n"
+                    f"{opened.report['verdict']['line']}",
+         {"page": out.name, "bytes": len(page), "sha256": bundle.sha256(page), "from_bundle": opened.page is not None,
+          "verdict": opened.report["verdict"]})
+    return code
+
+
+def probe_system(arguments: argparse.Namespace) -> int:
+    """Shows what the optional helper has told. It's never started from here, because it needs root."""
+    folder = default_path().parent
+    facts = sysprobe.stored(folder)
+    if facts is None:
+        how = f"sudo karoptimus-sysprobe > {folder / 'sysprobe.json'}"
+        _say(arguments, "The helper hasn't been run. Everything works without it, only the speed that your memory is "
+                        f"sold with stays unknown.\nIf you want it, look at karoptimus/sysprobe.py and run:\n{how}",
+             {"status": "PRIVILEGE", "facts": None})
+        return 0
+    lines = [f"{module.get('channel')}: {module.get('type')}, {module.get('mt_s')} MT/s"
+             for module in facts.get("memory", []) if isinstance(module, dict)]
+    if "processor_w" in facts:
+        lines.append(f"Processor: {facts['processor_w']} W during one second")
+    _say(arguments, "\n".join(lines), {"status": "OK", "facts": facts})
+    return 0
 
 
 def list_tests(arguments: argparse.Namespace) -> int:
@@ -124,7 +162,7 @@ def run(arguments: argparse.Namespace) -> int:
     machine = this_machine()
     try:
         done = runner.run(machine, level, _part(arguments.part), strict=arguments.strict, model=arguments.model,
-                          download=arguments.download_ref_model, say=_to_stderr)
+                          download=arguments.download_ref_model, say=_to_stderr, page=arguments.html)
         _write(out, done.data)
     finally:
         machine.close()
@@ -157,7 +195,7 @@ def run_pulse(arguments: argparse.Namespace) -> int:
             _say(arguments, "This start has its Pulse already.", {"skipped": "this start has its Pulse already"})
             return 0
         done = runner.run(machine, pulse.PULSE, strict=arguments.strict, model=arguments.model, history=history,
-                          say=_to_stderr)
+                          say=_to_stderr, page=arguments.html)
         _write(out, done.data)
     finally:
         machine.close()
@@ -286,6 +324,7 @@ def karo(arguments: argparse.Namespace) -> int:
     _not_as_root()
     opened = _opened(arguments.report)
     help_codes = installed_help()
+    facts = chat.plain_facts(opened.report, help_codes)
     if arguments.tts_out and arguments.tts in ("none", "spd-say"):
         raise ValueError("--tts-out needs a speech program that writes files: piper-cli, sherpa-cli or espeak-ng")
     from karoptimus.adapters.linux import models as files
@@ -300,7 +339,7 @@ def karo(arguments: argparse.Namespace) -> int:
             packet = context.packet(opened.report, opened.telemetry, catalog, help_codes,
                                     lambda text: len(loaded.engine.words(text)))
             tokens = len(loaded.engine.words(packet))
-            talk = chat.Karo(loaded.engine, packet, guard.go_on)
+            talk = chat.Karo(loaded.engine, packet, facts, guard.go_on)
             replies = []
             for question in [arguments.prompt] if arguments.prompt else _questions():
                 live = None if arguments.json else lambda piece: print(piece, end="", flush=True)
@@ -309,13 +348,13 @@ def karo(arguments: argparse.Namespace) -> int:
                 spoken = tts.speak(reply.text, arguments.tts, arguments.tts_out)
                 replies.append({"question": question, "answer": reply.text, "speech": spoken.told,
                                 "numbers_in_report": reply.numbers_in_report,
-                                "numbers_not_in_report": reply.numbers_not_in_report})
+                                "numbers_not_in_report": reply.numbers_not_in_report,
+                                "not_mentioned": reply.not_mentioned})
                 if not arguments.json:
                     print("\n" + (reply.warning() or "Every number in this answer stands in the report."))
         finally:
             loaded.close()
     proof = watcher.proof()
-    facts = chat.plain_facts(opened.report, help_codes)
     document = {"model": path.name, "packet_tokens": tokens, "replies": replies, "facts": facts,
                 "egress": proof.document()}
     _say(arguments, "\n".join(["", "Straight from the report:", *[f"- {fact}" for fact in facts], "",
@@ -383,14 +422,22 @@ def _parser() -> argparse.ArgumentParser:
     made_up = command("demo", demo, "write a bundle with made-up values, marked SYNTHETIC")
     made_up.add_argument("--out", required=True, help="the zip file to write")
     made_up.add_argument("--force", action="store_true", help="replace the file if it exists")
+    made_up.add_argument("--html", action="store_true", help="put report.html into the bundle")
     made_up.add_argument("--strict", action="store_true", help="a NOTE counts as exit code 1")
     command("replay", replay, "judge a bundle again and compare").add_argument("bundle", help="the bundle's zip file")
+    page = command("report", report_page, "write the page for people out of a bundle, as one HTML file")
+    page.add_argument("bundle", help="the bundle's zip file")
+    page.add_argument("--out", default="report.html", help="the HTML file to write")
+    page.add_argument("--force", action="store_true", help="replace the file if it exists")
+    page.add_argument("--strict", action="store_true", help="a NOTE counts as exit code 1")
+    command("sysprobe", probe_system, "what the optional helper has told about facts that only root may read")
     command("list", list_tests, "the 71 tests with their platforms")
     live = command("run", run, "test this machine")
     live.add_argument("--level", choices=LEVELS, default="l1", help="l1 takes minutes, l3 about 2 hours, l4 8 hours")
     live.add_argument("--part", help="with l2: one part, such as cpu or Cooling")
     live.add_argument("--strict", action="store_true", help="a NOTE counts as exit code 1")
     live.add_argument("--bundle", help="the zip file to write, for replay")
+    live.add_argument("--html", action="store_true", help="put report.html into the bundle, a page for people")
     live.add_argument("--force", action="store_true", help="replace the file if it exists")
     live.add_argument("--model", type=Path, help="a GGUF model for the AI tests")
     live.add_argument("--download-ref-model", action="store_true", help="fetch the small reference model once")
@@ -399,6 +446,7 @@ def _parser() -> argparse.ArgumentParser:
                       help="run Pulse after every start from now on, or stop that. Needs no root")
     beat.add_argument("--strict", action="store_true", help="a NOTE or a drift counts as exit code 1")
     beat.add_argument("--bundle", help="the zip file to write, for replay")
+    beat.add_argument("--html", action="store_true", help="put report.html into the bundle, a page for people")
     beat.add_argument("--force", action="store_true", help="replace the file if it exists")
     beat.add_argument("--model", type=Path, help="a GGUF model for the AI tests")
     beat.add_argument("--auto-retest", action="store_true", help="after a drift, test the parts that could explain it")
