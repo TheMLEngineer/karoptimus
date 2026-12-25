@@ -48,7 +48,8 @@ confirmed_machines: {GPU-05: 0, AI-02: 0, AI-03: 0}
 
 # The safety watchdog. It stops the run as soon as one of these limits is crossed.
 watchdog:
-  temp_hold_s: 5             # at or above the chip's own limit for this long
+  temp_hold_s: 5             # at or above the chip's own limit for this long, without a break
+  temp_shutdown_margin_c: 2  # this close to the point where the chip switches off, it stops at once
   battery_min_pct: 50        # below this while not on mains
   memory_free_min_gb: 1
   memory_free_min_share: 0.05

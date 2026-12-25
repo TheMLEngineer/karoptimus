@@ -13,8 +13,9 @@ FAULT_CLASSES = ("BITFLIP", "STALL", "CORRUPT", "READING")
 SUSPECTS = ("hardware", "thermal", "driver", "load", "unknown")
 PLATFORMS = ("linux", "windows", "macos", "android", "web")
 LINES = ("synthetic_prefix", "detector_missed", "FAIL", "stopped", "nothing", "NOTE", "OK")
-LIMITS = ("temp_hold_s", "battery_min_pct", "memory_free_min_gb", "memory_free_min_share",
-          "drive_free_min_gb", "drive_free_min_share", "max_silence_s")
+LIMITS_BEFORE = ("temp_hold_s", "battery_min_pct", "memory_free_min_gb", "memory_free_min_share",
+          "drive_free_min_gb", "drive_free_min_share", "max_silence_s")     # bundles from before December 26, 2026
+LIMITS = (*LIMITS_BEFORE, "temp_shutdown_margin_c")
 TEST_KEYS = {"id", "part", "name", "threshold_text", "platforms", "marks", "plant", "suspect", "blocks_ai",
              "needs_machines", "help_code"}
 # Marks for a run with less evidence, and the values that the plant shows in that mode.
@@ -127,7 +128,7 @@ def _check_catalog(catalog: object) -> None:
         _need(set(fault) == {"class", "injected_into", "simulated", "expect", "marks"}, "a detector fault is broken")
         _need(fault["expect"] in STATUSES, f"{fault['class']}: expect")
         _check_marks(fault["class"], fault["marks"])
-    _need(set(catalog["watchdog"]) == set(LIMITS), "the watchdog limits are incomplete")
+    _need(set(catalog["watchdog"]) in (set(LIMITS), set(LIMITS_BEFORE)), "the watchdog limits are incomplete")
     _need(all(_is_number(limit) and limit > 0 for limit in catalog["watchdog"].values()), "a watchdog limit is broken")
     _need(all(isinstance(catalog["lines"].get(name), str) for name in LINES), "a sentence is missing")
     raw_inputs = catalog.get("raw_inputs", {})

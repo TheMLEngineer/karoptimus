@@ -33,6 +33,7 @@ class Sensors:
         self.battery = next((supply for supply, kind in supplies.items() if kind == "Battery"), None)
         self._mains = [supply for supply, kind in supplies.items() if kind == "Mains"]
         self._swap: tuple[float, float] | None = None
+        self._cpu_shutdown_c = self._shutdown_c()
 
     # ---- Processor ----
 
@@ -65,7 +66,18 @@ class Sensors:
             missing["fan_rpm"] = "NO_SENSOR"
         missing["power_w"] = why_missing(self.sys / "class/powercap/intel-rapl:0/energy_uj")
         limit = number(Path(str(heat).replace("_input", "_crit")), 1000) if heat else None
-        return Look(values, missing, (Reading("cpu", temp_c=values.get("temp_c"), temp_limit_c=limit),))
+        return Look(values, missing, (Reading("cpu", temp_c=values.get("temp_c"), temp_limit_c=limit,
+                                              shutdown_c=self._cpu_shutdown_c),))
+
+    def _shutdown_c(self) -> float | None:
+        """Where the system switches off because of this chip, if the kernel names that point. The limit of the sensor
+        itself is something else: there an Intel chip only slows down, and short peaks at 97 to 100 °C are normal."""
+        for zone in sorted((self.sys / "class/thermal").glob("thermal_zone*")):
+            if text(zone / "type") == "x86_pkg_temp":
+                for kind in zone.glob("trip_point_*_type"):
+                    if text(kind) == "critical":
+                        return number(Path(str(kind).replace("_type", "_temp")), 1000)
+        return None
 
     def heat_limit_c(self) -> float | None:
         heat = self._heat_file()
@@ -165,7 +177,7 @@ def link_errors(device: Path) -> dict[str, int]:
 def card_source(nvidia, sys_folder: Path = Path("/sys")) -> Source:
     """The NVIDIA card. A card that has switched itself off is left asleep: asking would wake it up."""
     device = sys_folder / "bus/pci/devices" / nvidia.pci_address()
-    stop_c = nvidia.heat_limits().stop_c
+    limits = nvidia.heat_limits()
 
     def ask() -> Look:
         if text(device / "power/runtime_status") == "suspended":
@@ -173,5 +185,6 @@ def card_source(nvidia, sys_folder: Path = Path("/sys")) -> Source:
         values, missing = nvidia.look()
         errors = link_errors(device)
         missing |= {name: "NO_SENSOR" for name in ("aer_correctable", "aer_uncorrectable") if name not in errors}
-        return Look(values | errors, missing, (Reading("gpu0", temp_c=values.get("temp_c"), temp_limit_c=stop_c),))
+        return Look(values | errors, missing, (Reading("gpu0", temp_c=values.get("temp_c"), temp_limit_c=limits.stop_c,
+                                                       shutdown_c=limits.shutdown_c),))
     return Source("pynvml", "gpu0", ask)

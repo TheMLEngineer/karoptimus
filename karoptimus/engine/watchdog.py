@@ -17,7 +17,8 @@ class Reading:
     """One look at the machine. None means: this source didn't say."""
     device: str = "machine"
     temp_c: float | None = None
-    temp_limit_c: float | None = None    # the chip's own limit
+    temp_limit_c: float | None = None    # the chip's own limit, where it begins to protect itself
+    shutdown_c: float | None = None      # where it switches off, if anybody says so
     charge_pct: float | None = None
     on_mains: bool | None = None
     memory_free_gb: float | None = None
@@ -105,6 +106,9 @@ class Watchdog:
             if now - self._temp_seen.get(reading.device, now) >= limits["max_silence_s"]:
                 self._hot_since.pop(reading.device, None)    # nobody knows how hot it was during the gap
             self._temp_seen[reading.device] = now
+            if _known(reading.shutdown_c) and reading.temp_c >= reading.shutdown_c - limits["temp_shutdown_margin_c"]:
+                return (f"{reading.device} at {reading.temp_c:g} °C, less than {limits['temp_shutdown_margin_c']:g} °C "
+                        "below its shutdown")
             if reading.temp_c >= reading.temp_limit_c:
                 hot_since = self._hot_since.setdefault(reading.device, now)
                 if now - hot_since >= limits["temp_hold_s"]:

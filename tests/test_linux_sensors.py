@@ -43,6 +43,18 @@ def test_the_processor_is_read_from_the_sensor_for_the_whole_chip(small):
     assert (look.readings[0].device, look.readings[0].temp_limit_c) == ("cpu", 100.0)
 
 
+def test_the_point_where_the_chip_switches_off_comes_only_from_its_own_zone(small):
+    _, folder, _ = small
+    write(folder / "sys/class/thermal", {
+        "thermal_zone0/type": "acpitz", "thermal_zone0/trip_point_0_type": "critical",
+        "thermal_zone0/trip_point_0_temp": 105000, "thermal_zone1/type": "x86_pkg_temp",
+        "thermal_zone1/trip_point_0_type": "passive", "thermal_zone1/trip_point_0_temp": -274000})
+    assert Sensors(folder / "sys", folder / "proc", folder).cpu().readings[0].shutdown_c is None
+    write(folder / "sys/class/thermal", {"thermal_zone1/trip_point_1_type": "critical",
+                                         "thermal_zone1/trip_point_1_temp": 115000})
+    assert Sensors(folder / "sys", folder / "proc", folder).cpu().readings[0].shutdown_c == 115.0
+
+
 def test_battery_lid_and_memory_reach_the_watchdog(small):
     reading = small[0].machine().readings[0]
     assert (reading.charge_pct, reading.on_mains, reading.lid_closed) == (60, True, False)
@@ -85,7 +97,7 @@ def test_a_sleeping_card_is_not_woken_up(tmp_path):
             return "card"
 
         def heat_limits(self):
-            return type("Limits", (), {"stop_c": 97.0})
+            return type("Limits", (), {"stop_c": 97.0, "shutdown_c": 100.0})
 
         def look(self):
             self.asked += 1

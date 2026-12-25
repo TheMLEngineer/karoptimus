@@ -19,10 +19,11 @@ class NoNvidia(RuntimeError):
 
 @dataclass(frozen=True)
 class HeatLimits:
-    """Two limits, far apart. At `target_c` the driver begins to slow down gently, and that's normal. At `stop_c` the
+    """Limits far apart. At `target_c` the driver begins to slow down gently, and that's normal. At `stop_c` the
     chip protects itself, and nothing may ever stay there."""
     target_c: float | None
     stop_c: float | None
+    shutdown_c: float | None = None     # here the card switches itself off
 
 
 class Nvidia:
@@ -97,7 +98,7 @@ class Nvidia:
             found = [self.get("nvmlDeviceGetTemperatureThreshold", kind) for kind in kinds if kind is not None]
             return min((float(limit) for limit in found if limit), default=None)
         stop = lowest("SLOWDOWN", "SHUTDOWN", "GPU_MAX")
-        return HeatLimits(lowest("GPS_CURR", "ACOUSTIC_CURR") or stop, stop)
+        return HeatLimits(lowest("GPS_CURR", "ACOUSTIC_CURR") or stop, stop, lowest("SHUTDOWN"))
 
     def memory_gb(self) -> tuple[float, float] | None:
         """Free and total."""

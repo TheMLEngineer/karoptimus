@@ -77,6 +77,20 @@ def test_heat_stops_after_5_seconds_at_the_limit(dog, clock):
     assert "heat limit for 5 s" in dog.see(Reading(device="gpu0", temp_c=87, temp_limit_c=87))
 
 
+def test_short_peaks_at_the_limit_of_an_intel_chip_never_stop(dog, clock):
+    """Turbo runs into 97 to 100 °C again and again, but never 5 seconds without a break."""
+    for _ in range(50):
+        for temp in (100, 100, 100, 100, 97):
+            assert dog.see(Reading(device="cpu", temp_c=temp, temp_limit_c=100)) is None
+            clock.now += 1
+
+
+@pytest.mark.parametrize("temp, stops", [(97.9, False), (98, True), (103, True)])
+def test_close_to_the_shutdown_it_stops_at_once(dog, temp, stops):
+    reason = dog.see(Reading(device="gpu0", temp_c=temp, temp_limit_c=97, shutdown_c=100))
+    assert (reason is not None and "below its shutdown" in reason) == stops
+
+
 def test_heat_just_below_the_limit_never_stops(dog, clock):
     assert feed_heat(dog, clock, 86.9, 60) is None
 

@@ -215,7 +215,8 @@ def test_how_often_the_loop_asks(catalog):
 
 def test_the_limits_of_the_watchdog():
     assert installed()["watchdog"] == {
-        "temp_hold_s": 5, "battery_min_pct": 50, "memory_free_min_gb": 1, "memory_free_min_share": 0.05,
+        "temp_hold_s": 5, "temp_shutdown_margin_c": 2, "battery_min_pct": 50,
+        "memory_free_min_gb": 1, "memory_free_min_share": 0.05,
         "drive_free_min_gb": 20, "drive_free_min_share": 0.15, "max_silence_s": 3}
 
 
