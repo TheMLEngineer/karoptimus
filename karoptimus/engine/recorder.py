@@ -36,7 +36,8 @@ _PATTERNS = [re.compile(pattern) for pattern in (
     r"(?i)\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b",           # network card address
     r"(?i)\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b",  # UUID of a card or a drive
     r"(?i)\b(?:serial(?: ?(?:number|no\.?))?|s/n)\s*[:=#]?\s*\S+",
-    r"\b(?=[A-Z0-9-]*[0-9])(?=[A-Z0-9-]*[A-Z])[A-Z0-9-]{8,}\b",  # looks like a serial number
+    # Looks like a serial number: 8 or more capital letters and digits. Hyphens don't count, or i9-14900HX would go.
+    r"\b(?=[A-Z0-9-]*[0-9])(?=[A-Z0-9-]*[A-Z])(?=(?:-*[A-Z0-9]){8})[A-Z0-9][A-Z0-9-]*\b",
 )]
 
 _TABLES = """

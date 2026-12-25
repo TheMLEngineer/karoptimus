@@ -35,3 +35,28 @@ def test_every_nvidia_value_is_there_or_has_a_reason():
     assert not set(values) & set(missing)
     assert set(missing.values()) <= {"NO_SENSOR", "PRIVILEGE"}
     assert 0 < values["temp_c"] < 110
+
+
+def test_the_real_sensors_feed_the_sidecar_without_a_false_alarm(tmp_path):
+    import time
+
+    from karoptimus.adapters.linux.nvidia import Nvidia
+    from karoptimus.adapters.linux.sensors import Sensors, card_source
+    from karoptimus.engine.recorder import Recorder, read_run
+    from karoptimus.engine.telemetry import Sidecar
+    from karoptimus.engine.watchdog import Watchdog
+    from karoptimus.registry.load import installed
+    recorder = Recorder(tmp_path / "run", "7f0c1c1e-0000-4000-8000-000000000001", [])
+    watchdog, sources = Watchdog(installed()["watchdog"]), [*Sensors().sources(), card_source(Nvidia())]
+    watchdog.set_active(["gpu0"])
+    with Sidecar(recorder, watchdog, sources, 0.1) as sidecar:
+        time.sleep(5)
+        sidecar.check()
+    recorder.close()
+    assert watchdog.reason is None
+    lines, _ = read_run(tmp_path / "run")
+    for device in ("cpu", "machine", "gpu0"):
+        looks = [line for line in lines if line["device"] == device]
+        assert len(looks) >= 45
+        assert not all(line["fresh"] for line in looks)     # no sensor here brings something new ten times a second
+    print({line["source"]: line["period_ms"] for line in lines})

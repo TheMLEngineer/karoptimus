@@ -54,6 +54,12 @@ class Nvidia:
         name = self.get("nvmlDeviceGetName")
         return name.decode() if isinstance(name, bytes) else str(name)
 
+    def pci_address(self) -> str:
+        """As the kernel writes it: 0000:01:00.0."""
+        address = self.nvml.nvmlDeviceGetPciInfo(self.card).busId
+        address = (address.decode() if isinstance(address, bytes) else address).lower()
+        return address[-12:]
+
     def look(self) -> tuple[dict, dict]:
         """All values of this moment, and the reason for each one that is missing."""
         nvml = self.nvml

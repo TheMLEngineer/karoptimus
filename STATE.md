@@ -47,6 +47,13 @@ Measured again for the second build, with `python tools/spike.py`.
 - [x] `PRIVILEGE`, so work for `karoptimus-sysprobe`: processor power (`intel-rapl`), memory modules (DMI table), processor registers (MSR), the drive itself. `NO_SENSOR`: memory error counters (EDAC).
 - [x] `tests/test_isolation.py`: with `wgpu`, `pynvml`, `llama_cpp`, `flet` and `httpx` blocked, `verify-detector`, `demo` and `replay` run with exit 0.
 
+### Step 14: live telemetry and the watchdog
+
+- [x] `engine/telemetry.py`: one thread on a steady beat, 10 Hz, and 1 Hz for L3 and L4. `fresh` and `period_ms` come from the changes that were seen. On this laptop NVML brings a new value every 500 ms, although it answers ten times a second.
+- [x] `adapters/linux/sensors.py`: processor, fans, battery, mains, lid, memory, swap, drive and card without root. A card that has switched itself off is not woken up.
+- [x] The watchdog gets only what was really read. Five seconds on this laptop: no false alarm. An error in the telemetry thread ends the run.
+- [x] Privacy filter: model names such as `i9-14900HX` stay, while serial numbers, user name, host name and paths go.
+
 ## The eight points of "Done means"
 
 As proven at step 11. The numbers of today are in step 12.

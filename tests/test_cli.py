@@ -112,7 +112,7 @@ def test_the_installed_command_works():
 
 
 @pytest.mark.parametrize("module, function, arguments", [
-    ("engine.runner", "run", ["L1_SMOKE"]), ("engine.telemetry", "start", [100]),
+    ("engine.runner", "run", ["L1_SMOKE"]),
     ("engine.roofline", "forecast", [100, 5, 0.5]), ("adapters.linux", "connect", []),
     ("adapters.windows", "connect", []), ("adapters.macos", "connect", []), ("adapters.android", "connect", []),
 ])
