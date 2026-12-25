@@ -5,21 +5,26 @@ A test is a function that takes the bench and returns `Found`. It registers itse
 
 import importlib
 import importlib.metadata
+import os
 import platform
 import shutil
+import time
 from collections.abc import Callable
 from pathlib import Path
 
 from karoptimus import __version__
 from karoptimus.adapters.base import Found, NotChecked
+from karoptimus.adapters.linux import models
 from karoptimus.adapters.linux.card import Card, NoCard
+from karoptimus.adapters.linux.engine import Engine, NoEngine
 from karoptimus.adapters.linux.files import text
 from karoptimus.adapters.linux.nvidia import NoNvidia, Nvidia
-from karoptimus.adapters.linux.sensors import Sensors, card_source, words
+from karoptimus.adapters.linux.sensors import Sensors, card_source, link_errors, words
 
 PROBES: dict[str, Callable[["Linux"], Found]] = {}
-MODULES = ("readings", "processor")
-FIRST, LAST = ("PWR-01", "SSD-01"), ("COOL-03", "SYS-03")   # health before writes, and what looks back at the run
+MODULES = ("readings", "processor", "graphics", "ai")
+# Health before writes and room before a load come first. What looks back at the run comes last.
+FIRST, LAST = ("PWR-01", "SSD-01", "VRAM-01"), ("COOL-03", "SYS-03")
 ON_CARD = ("GPU", "VRAM", "PCIE", "AI", "TRAIN", "MIX", "COOL")
 
 
@@ -45,14 +50,27 @@ class Linux:
             self.nvidia = None
         self.run = None
         self.started, self.brakes_before = 0.0, 0
+        self.pid = os.getpid()
         self._card: Card | None = None
+        self._engine: Engine | None = None
+        self._header: models.Header | None = None
 
     def attach(self, run) -> None:
         self.run, self.started = run, run.sidecar.now()
+        self.started_epoch = time.time()
+        self.link_errors_before = self.link_errors()
         self.brakes_before = self.sensors.processor_brakes()
 
     def sources(self) -> list:
         return [*self.sensors.sources(), *([card_source(self.nvidia)] if self.nvidia else [])]
+
+    def link_errors(self) -> dict[str, int]:
+        """Of all PCIe devices together. The drive sits on this bus too."""
+        total = {"aer_correctable": 0, "aer_uncorrectable": 0}
+        for device in Path("/sys/bus/pci/devices").glob("*"):
+            for name, count in link_errors(device).items():
+                total[name] += count
+        return total
 
     def card(self) -> Card:
         if self._card is None:
@@ -61,6 +79,33 @@ class Linux:
             except NoCard as error:
                 raise NotChecked("NO_GPU", str(error)) from error
         return self._card
+
+    def model(self) -> Path:
+        """The model that the user named, or the small reference model."""
+        if self.run.model:
+            return self.run.model
+        found = models.cached()
+        if found is None and self.run.download:
+            found = models.fetch(go_on=self.run.go_on)
+        if found is None:
+            raise NotChecked("USER_SKIPPED", "no model here. Name one with --model or use --download-ref-model")
+        return found
+
+    def model_name(self) -> str:
+        return self.model().name
+
+    def header(self) -> models.Header:
+        if self._header is None:
+            self._header = models.read_header(self.model())
+        return self._header
+
+    def engine(self) -> Engine:
+        if self._engine is None:
+            try:
+                self._engine = Engine(self.model())
+            except NoEngine as error:
+                raise NotChecked("USER_SKIPPED", str(error)) from error
+        return self._engine
 
     # ---- What the runner asks ----
 
@@ -132,6 +177,8 @@ class Linux:
         return {name: str(version) for name, version in found.items() if version}
 
     def close(self) -> None:
+        if self._engine:
+            self._engine.close()
         if self._card:
             self._card.close()
         if self.nvidia:

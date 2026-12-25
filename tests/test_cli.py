@@ -114,7 +114,6 @@ def test_the_installed_command_works():
 
 
 @pytest.mark.parametrize("module, function, arguments", [
-    ("engine.roofline", "forecast", [100, 5, 0.5]),
     ("adapters.windows", "connect", []), ("adapters.macos", "connect", []), ("adapters.android", "connect", []),
 ])
 def test_a_placeholder_never_pretends(module, function, arguments):

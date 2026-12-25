@@ -63,6 +63,17 @@ Measured again for the second build, with `python tools/spike.py`.
 - [x] Found by a new test: the privacy filter had also removed the machine's own random ID. That one ID now stays; UUIDs of cards and drives still go.
 - [x] `pytest -q`: `1252 passed`, none skipped. `pytest -m hardware -q`: `4 passed`. `python tools/sabotage.py`: `10 of 10 noticed`.
 
+### Step 16: all 14 smoke tests on the RTX 4090
+
+- [x] `karoptimus run --level l1 --download-ref-model --json --bundle out/rtx4090_l1.zip`, exit 0 after 49 s. First day: 11 OK, 2 NOTE, SYS-06 without a baseline. The run after it judged all 14: 13 OK, 1 NOTE. Every judged test caught its planted fault.
+- [x] `karoptimus replay out/rtx4090_l1.zip`: `IDENTICAL`, verdict SHA-256 `ace127edd8b5ed711fe5f1a4130b91c4b89aa961df49421b0598312b637ba12f`. Report, telemetry and measurements: 0 schema errors.
+- [x] Card: 509.0 GB/s (88% of 576), 42 products without a wrong one, 10.5 GB of its memory written 167 times without a wrong bit, link at generation 4 with 8 lanes, which is all that this laptop's slot has. Longest piece of work 99 ms.
+- [x] Model: 25 of 25 layers on the card, 493 tokens/s, 38% of the limit, 20 equal answers. One flipped bit in the weights changes the answer.
+- [x] COOL-03 is a NOTE in every run: the processor reaches its limit of 100 °C and slows itself down.
+- [x] Reference model: `qwen2.5-0.5b-instruct-q4_k_m.gguf`, Apache-2.0, pinned to one revision and SHA-256. A broken download goes on where it stopped, a wrong one is thrown away.
+- [x] Two planted faults were missed at first, and both times the test was at fault. GPU-01 cut off fractions before it compared, so a flip in the lowest bits went unseen: the check is stricter now. The flip in path (b) made a number smaller, which stays inside the bound of the spec: the plant now flips an exponent bit that makes it larger.
+- [x] `pytest -q`: `1275 passed`, none skipped. `pytest -m hardware -q`: `5 passed`.
+
 ## The eight points of "Done means"
 
 As proven at step 11. The numbers of today are in step 12.
@@ -129,6 +140,7 @@ The board's sign-off on the three notes of step 12, also on December 25, 2026:
 ## Questions for the board
 
 1. **The 15% rule for the drive.** The watchdog stops below 20 GB or 15% free. Linux keeps 5% of the drive for itself, so "free" has two meanings: this laptop has 13.8% usable and 18.8% really empty space. Claude reads the 20 GB as usable space and the 15% as really empty space. With the other reading, every run on this laptop would stop.
+2. **CPU-04 on the first day sits on its mark.** All cores against one cold core gave 0.47, 0.60 and 0.64 on this laptop, depending on how warm it was. The mark for a NOTE is 0.50. Nothing is broken, the 16 small cores simply get little power when all 24 work. Should the mark go down, or should a warm laptop get this NOTE?
 
 ## What Milestone 2 needs first
 

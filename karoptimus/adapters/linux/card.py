@@ -104,13 +104,15 @@ class Card:
             encoder.copy_buffer_to_buffer(source, 0, target, 0, source.size)
         return self._wait(encoder)
 
-    def copy_gb_s(self, rounds: int = 10) -> float:
-        """Copies inside the card's memory. As in STREAM, bytes read and bytes written both count."""
+    def copy_gb_s(self, rounds: int = 10, stretch: int = 1) -> float:
+        """Copies inside the card's memory. As in STREAM, bytes read and bytes written both count.
+
+        `stretch` is the planted fault: each round really copies that many times, and only one counts."""
         source, target = self.buffer(SLAB), self.buffer(SLAB)
         try:
             self.copy(source, target, 1)
-            times = max(1, int(AIM_S / self.copy(source, target, 4) * 4))
-            return max(2 * SLAB * times / self.copy(source, target, times) for _ in range(rounds)) / 1e9
+            times = max(1, int(AIM_S / stretch / self.copy(source, target, 4) * 4))
+            return max(2 * SLAB * times / self.copy(source, target, times * stretch) for _ in range(rounds)) / 1e9
         finally:
             source.destroy()
             target.destroy()
@@ -137,13 +139,17 @@ fn main(@builtin(global_invocation_id) at: vec3<u32>) {
 
 
 class Product:
-    """C = A times B in FP32, repeatable without moving anything. Rows are handed over in pieces of about 100 ms."""
+    """C = A times B, repeatable without moving anything. Rows are handed over in pieces of about 100 ms.
 
-    def __init__(self, card: Card, a: np.ndarray, b: np.ndarray):
-        self.card, self.n = card, len(a)
+    With `kind` np.float32 the FP32 units do the work, with np.int32 the whole-number units.
+    """
+
+    def __init__(self, card: Card, a: np.ndarray, b: np.ndarray, kind: type = np.float32):
+        self.card, self.n, self.kind = card, len(a), kind
+        self._code = _PRODUCT if kind is np.float32 else _PRODUCT.replace("f32", "i32").replace("0.0", "0")
         if self.n % 8:
             raise ValueError("the size must be a multiple of 8")
-        self.a, self.b = (card.buffer(self.n ** 2 * 4, matrix.astype(np.float32)) for matrix in (a, b.T))
+        self.a, self.b = (card.buffer(self.n ** 2 * 4, matrix.astype(kind)) for matrix in (a, b.T))
         self.c = card.buffer(self.n ** 2 * 4)
         self._rows = 8
 
@@ -151,7 +157,7 @@ class Product:
         row, total = 0, 0.0
         while row < self.n:
             rows = min(self._rows, self.n - row)
-            seconds = self.card.run(_PRODUCT, [View(self.a), View(self.b), View(self.c)], [self.n, row],
+            seconds = self.card.run(self._code, [View(self.a), View(self.b), View(self.c)], [self.n, row],
                                     (self.n // 8, rows // 8))
             row, total = row + rows, total + seconds
             fitting = int(AIM_S * rows / seconds) // 8 * 8
@@ -159,7 +165,7 @@ class Product:
         return total
 
     def result(self) -> np.ndarray:
-        return self.card.read(self.c, np.float32).reshape(self.n, self.n)
+        return self.card.read(self.c, self.kind).reshape(self.n, self.n)
 
     def close(self) -> None:
         for buffer in (self.a, self.b, self.c):
@@ -173,6 +179,11 @@ def exact_matrices(n: int, most: int, rng: np.random.Generator) -> tuple[np.ndar
 
 
 def freivalds(a: np.ndarray, b: np.ndarray, c: np.ndarray, rounds: int, rng: np.random.Generator) -> int:
-    """How many of the random checks A(Bx) = Cx fail. A wrong C slips through one round in at most half the cases."""
+    """How many of the random checks A(Bx) = Cx fail. A wrong C slips through one round in at most half the cases.
+
+    The right C holds only whole numbers. A fraction is wrong by itself, and rounding it away would hide a flipped bit.
+    """
+    if not np.isfinite(c).all() or (c != np.rint(c)).any():
+        return rounds
     x = rng.integers(0, 2, size=(len(a), rounds))
     return int(np.any(a @ (b @ x) != c.astype(np.int64) @ x, axis=0).sum())

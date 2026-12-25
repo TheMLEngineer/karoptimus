@@ -22,6 +22,15 @@ def test_twenty_rounds_accept_the_right_product_and_refuse_one_wrong_value():
     assert freivalds(a, b, c, 20, rng) > 0
 
 
+@pytest.mark.parametrize("bit", [0, 1, 12, 22, 30])
+def test_every_kind_of_flipped_bit_is_seen(bit):
+    rng = np.random.default_rng(3)
+    a, b = exact_matrices(64, 16_777_216, rng)
+    c = (a @ b).astype(np.float32)
+    c.view(np.uint32)[7, 3] ^= np.uint32(1 << bit)
+    assert freivalds(a, b, c, 20, rng) > 0
+
+
 def test_lists_of_processors():
     assert cpu_list("0-3,8") == [0, 1, 2, 3, 8]
     assert cpu_list("") == []

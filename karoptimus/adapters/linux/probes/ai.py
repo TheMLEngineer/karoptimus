@@ -1,0 +1,80 @@
+"""Tests with a real language model on the card."""
+
+import statistics
+
+from karoptimus.adapters.base import Found, Measurement, NotChecked, metric
+from karoptimus.adapters.linux import models
+from karoptimus.adapters.linux.bench import Linux, probe
+from karoptimus.adapters.linux.engine import Engine
+from karoptimus.engine import roofline
+
+PROMPT = "Explain in simple words why a computer needs memory."
+OTHER = "Write a short story about a lighthouse in a storm."
+
+
+@probe("SYS-01")
+def the_right_chip(bench: Linux) -> Found:
+    on_card, layers, chip = bench.engine().placement()
+    if not layers:
+        raise NotChecked("NO_SENSOR", "the engine doesn't say where the layers are")
+    headroom = bench.run.seen.get("VRAM-01", {}).get("headroom_gb")
+    if headroom is None and bench.nvidia:       # VRAM-01 isn't part of this run. The model is loaded, so ask the rest
+        headroom = bench.nvidia.memory_gb()[0]
+    chosen = bench.card().name
+
+    def measured(share: float, fits: bool, coverage: str) -> Measurement:
+        return Measurement([metric("layers_on_card_ratio", share / layers, "ratio", 3),
+                            metric("vram_says_fits", fits, "bool"), metric("on_chosen_chip", chip == chosen, "bool"),
+                            metric("layers_on_card", share, "count"), metric("layers_total", layers, "count"),
+                            metric("chip_in_use", chip, "text")], 1, coverage)
+    fits = headroom is not None and headroom >= 0
+    return Found(measured(layers // 2, True, "as if half of the layers were elsewhere"),
+                 measured(on_card, fits, f"the engine's own log for {layers} layers"))
+
+
+@probe("AI-01")
+def the_forecast(bench: Linux, tokens: int = 256) -> Found:
+    """eta comes from this machine's best runs. On the first day it's measured with one text and used on another."""
+    engine, header, go_on = bench.engine(), bench.header(), bench.run.go_on
+    gb_s = bench.run.values.get("vram_gb_s") or bench.card().copy_gb_s()
+    gb = header.bytes_per_token / 1e9
+    engine.write(OTHER, 32, go_on)      # the first words also pay for waking up
+    first = statistics.median(engine.write(OTHER, tokens, go_on).tok_s for _ in range(3))
+    known = bench.run.history.reference(f"eta {bench.model_name()}")
+    eta = known or roofline.calibrate(first, gb_s, gb)
+    bench.run.values[f"eta {bench.model_name()}"] = roofline.calibrate(first, gb_s, gb)
+    plan = roofline.forecast(gb_s, gb, eta)
+
+    def measured(speeds: list[float], first_ms: float) -> Measurement:
+        tok_s = statistics.median(speeds)
+        source = "this machine's best runs" if known else "another text in this run"
+        return Measurement([metric("forecast_ratio", tok_s / plan.forecast_tok_s, "ratio", 3),
+                            metric("share_of_limit", tok_s / plan.limit_tok_s, "ratio", 3),
+                            metric("tok_s", tok_s, "tok/s", 1),
+                            metric("forecast_tok_s", plan.forecast_tok_s, "tok/s", 1),
+                            metric("limit_tok_s", plan.limit_tok_s, "tok/s", 1), metric("eta", eta, "ratio", 3),
+                            metric("ttft_ms", first_ms, "ms", 1), metric("gb_per_token", gb, "GB", 4)], 3,
+                           f"{len(speeds)} times {tokens} tokens, eta from {source}")
+    slow = engine.write(PROMPT, 64, go_on, wait=1.0)
+    real = [engine.write(PROMPT, tokens, go_on) for _ in range(3)]
+    return Found(measured([slow.tok_s], slow.first_s * 1000),
+                 measured([answer.tok_s for answer in real], real[0].first_s * 1000))
+
+
+@probe("AI-02")
+def always_the_same(bench: Linux, runs: int = 20, tokens: int = 64) -> Found:
+    header = bench.header()
+    name = next(name for name in ("output_norm.weight", *header.tensors) if name in header.tensors)
+    right = {(answer.tokens, answer.logprobs) for answer in
+             (bench.engine().write(PROMPT, tokens, bench.run.go_on) for _ in range(runs))}
+
+    def measured(outputs: set, count: int) -> Measurement:
+        return Measurement([metric("distinct_outputs", len(outputs), "count"), metric("runs", count, "count")], 3,
+                           f"{count} answers of {tokens} tokens, compared by token and by log-probability")
+    with models.FlippedCopy(bench.model(), header.tensors[name][0], 28) as flipped:
+        engine = Engine(flipped)
+        try:
+            wrong = engine.write(PROMPT, tokens, bench.run.go_on)
+        finally:
+            engine.close()
+    return Found(measured(right | {(wrong.tokens, wrong.logprobs)}, runs + 1), measured(right, runs))

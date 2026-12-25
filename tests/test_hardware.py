@@ -80,3 +80,15 @@ def test_the_first_four_tests_run_live_and_catch_their_plants(tmp_path):
     tests = live(tmp_path, "PWR-01", "COOL-03", "CPU-02", "SSD-01")
     assert all(test["plant"]["caught"] for test in tests.values())
     assert tests["CPU-02"]["status"] == "OK"
+
+
+def test_all_smoke_tests_run_live_and_none_misses_its_plant(tmp_path):
+    from karoptimus.registry.load import ids_for_level, installed
+    tests = live(tmp_path, *ids_for_level(installed(), "L1_SMOKE"))
+    assert len(tests) == 14
+    for test_id, test in tests.items():
+        if test["status"] == "NOT_CHECKED":
+            assert test["reason_code"] in ("NO_BASELINE", "USER_SKIPPED"), test_id
+        else:
+            assert test["plant"]["caught"], test_id
+    assert tests["VRAM-02"]["status"] == "OK"

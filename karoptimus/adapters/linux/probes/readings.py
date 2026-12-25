@@ -1,7 +1,10 @@
 """Tests that only read what the machine already knows."""
 
 import json
+import re
 import subprocess
+import time
+from email.utils import parsedate_to_datetime
 
 from karoptimus.adapters.base import Found, Measurement, NotChecked, metric
 from karoptimus.adapters.linux.bench import Linux, probe
@@ -83,3 +86,73 @@ def drive_record() -> dict:
 def drive_health(bench: Linux) -> Found:
     record = drive_record()
     return Found(health(record | {"critical_warning": 1}), health(record))
+
+
+# What the kernel writes when hardware fails. Order matters: "uncorrected" also contains "corrected".
+UNCORRECTED = re.compile(r"NVRM: Xid|uncorrect(?:ed|able)|Machine Check Exception|I/O error|"
+                         r"nvme\S*: .*(?:timeout|reset controller)|GPU has fallen off the bus", re.IGNORECASE)
+CORRECTED = re.compile(r"corrected error|correctable error|severity=Correct|Hardware Error", re.IGNORECASE)
+
+
+def count_errors(lines: list[str]) -> tuple[int, int]:
+    """Corrected and uncorrected ones."""
+    bad = sum(bool(UNCORRECTED.search(line)) for line in lines)
+    return sum(bool(CORRECTED.search(line)) and not UNCORRECTED.search(line) for line in lines), bad
+
+
+def kernel_log(*since: str) -> list[str]:
+    answer = subprocess.run(["journalctl", "-k", "-q", "--no-pager", "-o", "cat", *since], capture_output=True,
+                            text=True, timeout=60)
+    if answer.returncode:
+        raise NotChecked("PRIVILEGE", "the kernel log can't be read")
+    return answer.stdout.splitlines()
+
+
+@probe("SYS-03")
+def new_errors(bench: Linux) -> Found:
+    lines = kernel_log("--since", f"@{int(bench.started_epoch)}")
+    links = {name: count - bench.link_errors_before[name] for name, count in bench.link_errors().items()}
+    seconds = time.time() - bench.started_epoch
+
+    def measured(log: list[str], coverage: str) -> Measurement:
+        soft, hard = count_errors(log)
+        return Measurement([metric("corrected_errors", soft + links["aer_correctable"], "count"),
+                            metric("uncorrected_errors", hard + links["aer_uncorrectable"], "count")],
+                           coverage=coverage)
+    planted = "NVRM: Xid (PCI:0000:01:00): 79, GPU has fallen off the bus."
+    return Found(measured([*lines, planted], "the same log and one made-up error of the card"),
+                 measured(lines, f"{len(lines)} new kernel lines and all PCIe counters in {seconds:.0f} s"))
+
+
+def clock_skew_s() -> float:
+    """Against the Date header of two large sites. The one that agrees better counts, a stored page may be old."""
+    import httpx
+    skews = []
+    for url in ("https://www.cloudflare.com/cdn-cgi/trace", "https://www.google.com/generate_204"):
+        try:
+            before = time.time()
+            answer = httpx.get(url, timeout=5)
+            middle = (before + time.time()) / 2
+            skews.append(abs(middle - parsedate_to_datetime(answer.headers["date"]).timestamp() - 0.5))
+        except (httpx.HTTPError, KeyError, ValueError):
+            continue
+    if not skews:
+        raise NotChecked("NO_LINK", "no network, so nobody can tell the right time")
+    return min(skews)
+
+
+@probe("SYS-06")
+def what_changed(bench: Linux) -> Found:
+    now, before, skew = bench.versions(), bench.run.history.last_versions(), clock_skew_s()
+    clock = metric("clock_skew_abs_s", skew, "s", 1)
+    if before is None:
+        raise NotChecked("NO_BASELINE", "no earlier run to compare with", [clock])
+
+    def measured(old: dict[str, str], coverage: str) -> Measurement:
+        changed = sorted(name for name in now.keys() | old.keys() if now.get(name) != old.get(name))
+        named = [metric("changed_item", ", ".join(changed), "text")] if changed else []
+        return Measurement([metric("changed_items", len(changed), "count"), clock, *named], 1, coverage)
+    planted = measured(now | {"gpu": "1.0"}, "as if the best day had another graphics driver")
+    if planted.metrics[-1]["value"] != "gpu":       # the change must be named, not only counted
+        planted = Measurement([metric("changed_items", 0, "count"), clock], 1, "the change wasn't named")
+    return Found(planted, measured(before, f"{len(now)} versions against the last clean run"))
