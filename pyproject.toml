@@ -16,7 +16,7 @@ dependencies = ["numpy>=2.0", "jsonschema>=4.21", "PyYAML>=6.0"]
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.9"]
 # Only adapters import these, and only when a real machine is tested. The core runs without all of them.
-linux = ["wgpu>=0.33", "nvidia-ml-py>=13", "psutil>=7", "httpx>=0.28"]
+linux = ["wgpu>=0.33", "nvidia-ml-py>=13", "httpx>=0.28"]
 ai = ["llama-cpp-python>=0.3.38", "httpx>=0.28"]    # the build for graphics cards: see README.md
 gui = ["flet>=1.0"]                                 # Milestone 4, nothing uses it yet
 

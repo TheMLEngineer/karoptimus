@@ -7,6 +7,7 @@ import sys
 
 import pytest
 from conftest import ROOT, unverified_faults
+from stand_in import StandIn
 
 from karoptimus.cli import main as cli
 from karoptimus.cli.main import main
@@ -85,15 +86,52 @@ def test_list(capsys):
     assert "71 tests in 13 parts" in out and "COOL-06" in out and "N/A:NO_FAN" in out
 
 
-def test_run_is_not_built_yet(capsys):
-    assert main(["run", "--level", "L1"]) == 4
-    assert capsys.readouterr().out.strip() == "Not built yet: Milestone 2"
+def test_run_says_when_a_system_is_not_built_yet(capsys, monkeypatch):
+    monkeypatch.setattr("sys.platform", "win32")
+    assert main(["run"]) == 4
+    assert "Not built yet for this system" in capsys.readouterr().err
+
+
+def test_run_refuses_root(capsys, monkeypatch):
+    monkeypatch.setattr("sys.platform", "linux")
+    monkeypatch.setattr("os.geteuid", lambda: 0, raising=False)
+    assert main(["run"]) == 4
+    assert "root" in capsys.readouterr().err
+
+
+@pytest.fixture
+def stand_in(monkeypatch, tmp_path):
+    monkeypatch.setenv("KAROPTIMUS_STATE", str(tmp_path / "state"))
+    monkeypatch.setattr("karoptimus.cli.main.open_adapter", StandIn)
+
+
+def test_run_writes_a_bundle_that_replays(stand_in, tmp_path, capsys):
+    out = tmp_path / "new folder" / "run.zip"
+    assert main(["run", "--level", "l1", "--bundle", str(out), "--json"]) == 0
+    answer = json.loads(capsys.readouterr().out)
+    assert answer["report"]["run"]["level"] == "L1_SMOKE" and len(answer["report"]["tests"]) == 14
+    assert main(["replay", str(out)]) == 0
+    assert "IDENTICAL" in capsys.readouterr().out
+    assert main(["run", "--bundle", str(out)]) == 4         # never over an old result by accident
+    assert main(["run", "--bundle", str(out), "--force", "--strict"]) == 1      # the stand-in gives a NOTE
+
+
+def test_run_without_a_bundle_says_that_nothing_was_kept(stand_in, capsys):
+    assert main(["run", "--level", "l2", "--part", "cpu"]) == 0
+    out = capsys.readouterr().out
+    assert "Nothing was kept" in out and "CPU-04" in out and "GPU-01" not in out
+
+
+@pytest.mark.parametrize("arguments", [["--level", "l2"], ["--part", "cooling"], ["--model", "nowhere.gguf"],
+                                       ["--level", "l2", "--part", "engine room"]])
+def test_run_refuses_what_makes_no_sense(stand_in, arguments, capsys):
+    assert main(["run", *arguments]) == 4
 
 
 def test_every_command_speaks_json(tmp_path, capsys):
     path = str(tmp_path / "demo.zip")
     for command, code in [(["verify-detector"], 0), (["demo", "--out", path], 0), (["replay", path], 0), (["list"], 0),
-                          (["run"], 4), (["replay", path + "x"], 4)]:
+                          (["replay", path + "x"], 4)]:
         assert main([*command, "--json"]) == code
         assert isinstance(json.loads(capsys.readouterr().out), dict)
 
@@ -106,13 +144,12 @@ def test_a_typing_mistake_is_an_own_error_and_not_an_unverified_detector(argumen
 
 
 def test_the_installed_command_works():
-    answer = subprocess.run([sys.executable, "-m", "karoptimus.cli.main", "run"], cwd=ROOT, capture_output=True,
-                            text=True)
-    assert (answer.returncode, answer.stdout.strip()) == (4, "Not built yet: Milestone 2")
+    answer = subprocess.run([sys.executable, "-m", "karoptimus.cli.main", "verify-detector"], cwd=ROOT,
+                            capture_output=True, text=True)
+    assert answer.returncode == 0 and answer.stdout.strip().endswith("4 of 4 = VERIFIED")
 
 
 @pytest.mark.parametrize("module, function, arguments", [
-    ("engine.runner", "run", ["L1_SMOKE"]),
     ("engine.roofline", "forecast", [100, 5, 0.5]),
     ("adapters.windows", "connect", []), ("adapters.macos", "connect", []), ("adapters.android", "connect", []),
 ])

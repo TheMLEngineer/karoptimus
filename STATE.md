@@ -81,6 +81,16 @@ This processor's memory has no ECC, so EDAC offers no counters, with or without 
 
 **Found on the way:** the thermal brake of this processor engages for moments even at rest. Single cores jump to 94 °C at 5.5 GHz, faster than the temperature reading follows. So a processor brake counts as `THERMAL`, never as a stuck hardware brake: next to a reading that comes too late, it would look like one.
 
+### Step 15: the runner and the first four real tests
+
+- [x] `karoptimus run --level l1 --bundle out/first.zip`, then `karoptimus replay out/first.zip`: `IDENTICAL`, exit 0.
+- [x] PWR-01, SSD-01, CPU-02 and COOL-03 ran for real: 1,725 products without a mismatch in 8 s, the drive's record read without root, 90 points of spare margin.
+- [x] COOL-03 gave a NOTE, and it's a true one: the processor's thermal brake engaged under full load while the card stayed 45 °C below its limit.
+- [x] `pytest -q`: 1286 passed. The runner's own tests cover a missed plant, a broken test, a stop in the middle, dead sensors, battery and the first day.
+- [x] If the detector misses a planted fault, no test runs. The report then names every test as `NOT_CHECKED:PLANT_MISSED`, exit 2.
+
+**A new file on the machine:** `~/.local/state/karoptimus/history.json` keeps the values of clean runs, because "against the best day" needs earlier days. It holds a random machine ID, versions and speeds, and it's never part of a bundle.
+
 ## The eight points of "Done means"
 
 As proven at step 11. The numbers of today are in step 12.

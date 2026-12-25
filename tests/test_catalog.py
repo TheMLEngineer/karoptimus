@@ -254,9 +254,9 @@ def test_the_four_fault_classes_and_the_metric_names():
     ("GPU-05: 0, ", ""),
     ("blocks_ai: true", "blocks_ai: maybe"),
     ("class: STALL", "class: BITFLIP"),
-    ('registry_version: "2"', 'registry_version: "2"\nregistry_version: "3"'),
-    ('registry_version: "2"', "registry_version: !!python/object/apply:os.getcwd []"),
-    ('registry_version: "2"', "registry_version: &a [1]\nother: *a"),
+    ('registry_version: "3"', 'registry_version: "3"\nregistry_version: "4"'),
+    ('registry_version: "3"', "registry_version: !!python/object/apply:os.getcwd []"),
+    ('registry_version: "3"', "registry_version: &a [1]\nother: *a"),
     ("\ntests:\n", "\nother:\n"),
 ])
 def test_a_broken_catalog_is_refused(old, new):

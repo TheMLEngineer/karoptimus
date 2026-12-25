@@ -3,9 +3,16 @@
 import platform
 from pathlib import Path
 
+from karoptimus.adapters import probes_compute, probes_readings
+from karoptimus.adapters.base import Context, NotChecked, Probe
 from karoptimus.adapters.linux_sensors import LinuxSensors, graphics_source, number, text
 from karoptimus.adapters.nvidia import NoNvidia, Nvidia
 from karoptimus.engine.telemetry import Source
+
+# The drive's health comes before anything writes. The last three look back at the whole run.
+FIRST = ("PWR-01", "SSD-01")
+LAST = ("COOL-03", "PCIE-01", "SYS-03")
+CARD_PARTS = ("GPU", "VRAM", "PCIE", "AI", "COOL")
 
 
 class Linux:
@@ -15,6 +22,7 @@ class Linux:
         self.sensors = LinuxSensors()
         self.nvidia: Nvidia | None = None
         self.card_folder: Path | None = None
+        self._run_started: float | None = None
         try:
             self.nvidia = Nvidia()
             self.card_folder = self._folder_of(self.nvidia.value("nvmlDeviceGetPciInfo_v3"))
@@ -31,6 +39,42 @@ class Linux:
     def sources(self) -> list[Source]:
         card = [graphics_source(self.nvidia, self.card_folder)] if self.nvidia else []
         return [*self.sensors.sources(), *card]
+
+    # ---- The tests ----
+
+    def has_graphics(self) -> bool:
+        return self.nvidia is not None
+
+    def speed_waits(self) -> bool:
+        snapshot = probes_readings.power_snapshot(self.sensors)
+        return snapshot["on_mains"] is False or probes_readings.saver_on(snapshot) is True
+
+    def order(self, test_ids: list[str]) -> list[str]:
+        middle = [test_id for test_id in test_ids if test_id not in (*FIRST, *LAST)]
+        return [*(test_id for test_id in FIRST if test_id in test_ids), *middle,
+                *(test_id for test_id in LAST if test_id in test_ids)]
+
+    def devices(self, test_id: str) -> set[str]:
+        part = test_id.split("-")[0]
+        return ({"gpu0"} if part in CARD_PARTS or test_id == "SYS-01" else set()) | (
+            {"ssd0"} if part == "SSD" else set())
+
+    def probe(self, test_id: str, context: Context) -> Probe:
+        if self._run_started is None:
+            self._run_started = context.sidecar.now()
+        tests = {
+            "PWR-01": lambda: probes_readings.pwr_01(self.sensors),
+            "SSD-01": lambda: probes_readings.ssd_01(context, Path.home()),
+            "CPU-02": lambda: probes_compute.cpu_02(context),
+            "COOL-03": lambda: self._cool_03(context),
+        }
+        if test_id not in tests:
+            raise NotChecked("NO_ADAPTER")
+        return tests[test_id]()
+
+    def _cool_03(self, context: Context) -> Probe:
+        return probes_readings.cool_03(context, self.nvidia.heat_limit_c() if self.nvidia else None,
+                                       self._run_started)
 
     # ---- What kind of machine this is ----
 

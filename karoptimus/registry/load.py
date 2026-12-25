@@ -197,6 +197,14 @@ def loop_hz_for(catalog: dict, level: str) -> float:
     return catalog["levels"].get(level, {}).get("loop_hz", MAX_LOOP_HZ)
 
 
+def part_named(catalog: dict, name: str) -> str:
+    """The part for a name such as "Cooling" or for the letters of its tests, such as "cool"."""
+    for test in catalog["tests"]:
+        if name.lower() in (test["part"].lower(), test["id"].split("-")[0].lower()):
+            return test["part"]
+    raise ValueError(f"unknown part: {name}")
+
+
 def ids_for_level(catalog: dict, level: str, part: str | None = None, graphics: bool = True) -> list[str]:
     """The test IDs of one level. Without graphics tests, the stand-ins take over."""
     rule = catalog["levels"][level]

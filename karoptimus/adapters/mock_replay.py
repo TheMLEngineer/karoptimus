@@ -1,6 +1,6 @@
 """Made-up values for the demo and the tests. Nothing here was measured, and every line says SYNTHETIC."""
 
-from karoptimus.adapters.base import Adapter, Measurement
+from karoptimus.adapters.base import Measurement
 
 LABEL = "SYNTHETIC"
 
@@ -154,8 +154,8 @@ class MockReplay:
                 "values": {"temp_c": 61.0, "power_w": 28.0}}
 
 
-def play(recorder, catalog: dict, adapter: Adapter, test_ids: list[str]) -> None:
-    """Writes a made-up run: each test with its plant first. The real runner comes with Milestone 2."""
+def play(recorder, catalog: dict, adapter: MockReplay, test_ids: list[str]) -> None:
+    """Writes a made-up run: each test with its plant first. Real machines go through engine/runner.py."""
     classes = {test["id"]: test["plant"]["fault_class"] for test in catalog["tests"]}
     for test_id in test_ids:
         recorder.begin(test_id)

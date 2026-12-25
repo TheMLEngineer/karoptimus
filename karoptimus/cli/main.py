@@ -5,6 +5,7 @@ Exit codes: 0 no FAIL, 1 a FAIL or a difference, 2 detector not verified, 3 stop
 
 import argparse
 import contextlib
+import os
 import sys
 import tempfile
 import uuid
@@ -19,7 +20,8 @@ from karoptimus.registry import load as registry
 from karoptimus.schemas.load import write_json
 
 OWN_ERROR = 4
-NOT_BUILT = "Not built yet: Milestone 2"
+NOT_BUILT = "Not built yet for this system. So far only Linux can be tested."
+LEVELS = {"l1": "L1_SMOKE", "l2": "L2_PART", "l3": "L3_SOAK", "l4": "L4_BURN_IN"}
 
 
 class _Parser(argparse.ArgumentParser):
@@ -101,9 +103,47 @@ def list_tests(arguments: argparse.Namespace) -> int:
     return 0
 
 
+def open_adapter():
+    """The adapter for this system. Imported here, so that the other commands never load it."""
+    if sys.platform != "linux":
+        raise NotImplementedError(NOT_BUILT)
+    if os.geteuid() == 0:
+        raise PermissionError("don't run this as root: it only needs to read")
+    from karoptimus.adapters.linux import Linux
+    return Linux()
+
+
 def run(arguments: argparse.Namespace) -> int:
-    _say(arguments, NOT_BUILT, {"error": NOT_BUILT})
-    return OWN_ERROR
+    from karoptimus.engine import runner
+    out = Path(arguments.bundle) if arguments.bundle else None
+    if out and out.exists() and not arguments.force:
+        raise FileExistsError(f"{out.name} exists already. Choose another name, or add --force")
+    model = Path(arguments.model) if arguments.model else None
+    if model and not model.is_file():
+        raise FileNotFoundError(f"no such model file: {model.name}")
+    if arguments.level == "l2" and not arguments.part:
+        raise ValueError("level l2 tests one part: add --part, for example --part cooling")
+    if arguments.level != "l2" and arguments.part:
+        raise ValueError("--part only goes with --level l2")
+    part = registry.part_named(registry.installed(), arguments.part) if arguments.part else None
+    adapter = open_adapter()
+    try:
+        finished = runner.run(adapter, LEVELS[arguments.level], part, arguments.strict, model,
+                              arguments.download_ref_model, say=lambda text: print(text, file=sys.stderr))
+    finally:
+        adapter.close()
+    if out:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_bytes(finished.data)
+    report, top = finished.result.report, finished.result.verdict["verdict"]
+    lines = [f"{test['id']:<8} {test['status']}{':' + test['reason_code'] if test.get('reason_code') else ''}"
+             for test in report["tests"]]
+    lines += [top["line"], f"Status {top['status']}, AI setup {top['ai_setup']}, suspect {top['suspect']}",
+              f"Written: {out.name}" if out else "Nothing was kept. Add --bundle to keep the evidence."]
+    _say(arguments, "\n".join(lines), {"bundle": out.name if out else None, "report": report,
+                                       "verdict_sha256": finished.result.sha256,
+                                       "exit_code": report["run"]["exit_code"]})
+    return report["run"]["exit_code"]
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -124,14 +164,22 @@ def _parser() -> argparse.ArgumentParser:
     made_up.add_argument("--strict", action="store_true", help="a NOTE counts as exit code 1")
     command("replay", replay, "judge a bundle again and compare").add_argument("bundle", help="the bundle's zip file")
     command("list", list_tests, "the 71 tests with their platforms")
-    command("run", run, "test this machine (not built yet)")
+    real = command("run", run, "test this machine for real (Linux only so far)")
+    real.add_argument("--level", choices=sorted(LEVELS), default="l1", help="l1 is the short smoke test")
+    real.add_argument("--part", help="for l2: the part to test, for example cooling")
+    real.add_argument("--bundle", help="keep the evidence in this zip file")
+    real.add_argument("--force", action="store_true", help="replace the file if it exists")
+    real.add_argument("--strict", action="store_true", help="a NOTE counts as exit code 1")
+    real.add_argument("--model", help="a GGUF file for the AI tests")
+    real.add_argument("--download-ref-model", action="store_true",
+                      help="fetch the small reference model (491 MB) once, if no model is given")
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = _parser()
     arguments, unknown = parser.parse_known_args(argv)
-    if unknown and arguments.command != "run":
+    if unknown:
         parser.error(f"unknown arguments: {' '.join(unknown)}")
     try:
         return arguments.function(arguments)

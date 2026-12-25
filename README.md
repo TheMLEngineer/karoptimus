@@ -13,7 +13,7 @@ Designed by Karthikeyan Muthu with AI help. The code was written by Claude, an A
 
 ## What isn't built yet
 
-- Measuring a real machine. `karoptimus run` says "Not built yet: Milestone 2" and exits with 4.
+- Most of the 71 tests, and every system except Linux. `karoptimus run` measures a real Linux machine, but so far only the first tests of level `l1`. The others end as `NOT_CHECKED:NO_ADAPTER`.
 - The adapters for Linux, Windows, macOS and Android, the sensor loop and the speed forecast.
 - The app with a window, the website check, the HTML report and signed bundles.
 
