@@ -12,6 +12,7 @@ from karoptimus.registry.load import (
     ids_for_level,
     installed,
     installed_bytes,
+    loop_hz_for,
     metric_names,
     read_catalog,
 )
@@ -119,6 +120,14 @@ def test_the_levels_of_section_2():
         ids_for_level(catalog, "L2_PART", part="Kitchen")
 
 
+def test_how_often_the_loop_asks(catalog):
+    """10 Hz for the short levels, 1 Hz for the long ones, so that a night fits into a bundle."""
+    assert {level: loop_hz_for(catalog, level) for level in catalog["levels"]} == {
+        "L1_SMOKE": 10, "L2_PART": 10, "PULSE": 10, "L3_SOAK": 1, "L4_BURN_IN": 1}
+    del catalog["levels"]["L3_SOAK"]["loop_hz"]
+    assert loop_hz_for(catalog, "L3_SOAK") == 10        # a catalog from an older bundle has no such number
+
+
 def test_the_limits_of_the_watchdog():
     assert installed()["watchdog"] == {
         "temp_hold_s": 5, "battery_min_pct": 50, "memory_free_min_gb": 1, "memory_free_min_share": 0.05,
@@ -142,6 +151,8 @@ def test_the_four_fault_classes_and_the_metric_names():
     ("suspect: thermal", "suspect: ghost"),
     ("max_silence_s: 3", "max_silence_s: 0"),
     ("max_silence_s: 3", "patience_s: 3"),
+    ("loop_hz: 10", "loop_hz: 11"),
+    ("loop_hz: 1,", "loop_hz: 0,"),
     ("RUN:LIMITED", "RUN:SOMEHOW"),
     ("N/A:NO_LINK", "NOT_CHECKED:NO_LINK"),
     ("GPU-05: 0, ", ""),

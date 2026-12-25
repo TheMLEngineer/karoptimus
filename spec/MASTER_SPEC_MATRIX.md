@@ -634,7 +634,10 @@ A caught plant proves that the checker is awake. It doesn't prove that sick sili
    ],
    "properties": {
     "file": {
-     "const": "telemetry.jsonl"
+     "enum": [
+      "telemetry.jsonl",
+      "telemetry.jsonl.gz"
+     ]
     },
     "sha256": {
      "$ref": "#/$defs/sha256"
@@ -1483,7 +1486,9 @@ Example (made-up values):
 {"v": 1, "run_id": "0b0e7a52-6c1d-4d5e-9a57-3f0d2c9b1a11", "seq": 2, "t_mono_ns": 200001000, "t_utc": "2027-02-06T10:00:00.200Z", "kind": "event", "test_id": "GPU-01", "event": "WATCHDOG_ABORT", "detail": "graphics chip above its limit for 5 s"}
 ```
 
-10 Hz is how often the loop asks, not how often every sensor answers. NVIDIA's power reading can be an average over a second, and Android's heat forecast must not be asked more than [once every 10 seconds](https://developer.android.com/games/optimize/adpf/thermal). So each line carries `period_ms` and `fresh`.
+**How often the loop asks:** 10 times a second (10 Hz) at L1, L2 and in Pulse, once a second (1 Hz) at L3 and L4. At 10 Hz, a night with three devices would fill more than 300 MiB. The catalog holds the rate of each level as `loop_hz`.
+
+The rate is how often the loop asks, not how often every sensor answers. NVIDIA's power reading can be an average over a second, and Android's heat forecast must not be asked more than [once every 10 seconds](https://developer.android.com/games/optimize/adpf/thermal). So each line carries `period_ms` and `fresh`.
 
 ## 9. The bundle and the replay
 
@@ -1494,12 +1499,14 @@ A replay judges the measurements again, so the bundle keeps them unjudged.
 | `manifest.json` | schema version, app version, SHA-256 of every other file |
 | `tests_catalog.yaml` | the registry this run used, with its marks |
 | `measurements.jsonl` | every measured value: the four detector faults, each test's plant, each test |
-| `telemetry.jsonl` | sensor readings and events, watchdog stops included |
+| `telemetry.jsonl`, or `telemetry.jsonl.gz` from 1,000,000 bytes on | sensor readings and events, watchdog stops included |
 | `report.json` | the judged report |
 | `verdict.json` | only what the judge decided, in canonical form |
 | `report.html` | for people, later version |
 
 **Canonical form:** UTF-8, keys sorted, no spaces, floats as Python's `repr`, no time and no run ID inside. It holds `detector_proof` (class and caught), `tests` (ID, status, reason code, blocks_ai, help code) and `verdict`. `karoptimus replay` judges `measurements.jsonl` and the events in `telemetry.jsonl` with the registry from the bundle, and must produce the same bytes as `verdict.json`.
+
+**Large logs:** from 1,000,000 bytes on, the telemetry is stored with gzip: level 6, no name, no time, always the same head. The other files stay as they are. SHA-256 covers the packed bytes. A replay unpacks them and never packs again, because another zlib version may pack the same text into other bytes. It refuses a strange head, a second gzip file behind the first, and more than 200 MB in total.
 
 **A plant is caught** when the judge gives its line at least the status that the registry expects, NOTE or FAIL.
 

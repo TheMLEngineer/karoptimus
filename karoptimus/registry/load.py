@@ -21,6 +21,7 @@ TEST_ID = re.compile(r"(PWR|COOL|CPU|GPU|RAM|VRAM|SSD|PCIE|NIC|SYS|AI|TRAIN|MIX)
 METRIC_NAME = re.compile(r"[a-z][a-z0-9_]{0,60}")
 CELL = re.compile(r"RUN|RUN:LIMITED|(NOT_CHECKED|N/A):([A-Z_]+)")
 MAX_BYTES = 2_000_000
+MAX_LOOP_HZ = 10
 
 
 class CatalogError(ValueError):
@@ -111,6 +112,9 @@ def _check_catalog(catalog: object) -> None:
     _need(set(catalog["watchdog"]) == set(LIMITS), "the watchdog limits are incomplete")
     _need(all(_is_number(limit) and limit > 0 for limit in catalog["watchdog"].values()), "a watchdog limit is broken")
     _need(all(isinstance(catalog["lines"].get(name), str) for name in LINES), "a sentence is missing")
+    for name, level in catalog["levels"].items():
+        loop_hz = level.get("loop_hz", MAX_LOOP_HZ) if isinstance(level, dict) else None
+        _need(_is_number(loop_hz) and 0 < loop_hz <= MAX_LOOP_HZ, f"{str(name)[:20]}: loop_hz")
     for test in catalog["tests"]:
         _check_test(test, codes)
     ids = [test["id"] for test in catalog["tests"]]
@@ -150,6 +154,11 @@ def metric_names(catalog: dict) -> set[str]:
         names |= {condition["metric"] for mark in entry["marks"] for condition in mark["all"]}
         names |= {metric["name"] for metric in entry.get("plant", {}).get("metrics", [])}
     return names
+
+
+def loop_hz_for(catalog: dict, level: str) -> float:
+    """How often the loop asks the sensors at this level."""
+    return catalog["levels"].get(level, {}).get("loop_hz", MAX_LOOP_HZ)
 
 
 def ids_for_level(catalog: dict, level: str, part: str | None = None, graphics: bool = True) -> list[str]:

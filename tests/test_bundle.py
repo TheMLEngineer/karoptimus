@@ -1,13 +1,16 @@
 """The replay gives the same bytes, and a damaged or strange bundle is refused."""
 
+import gzip
 import io
 import json
 import os
 import random
+import struct
 import subprocess
 import sys
 import warnings
 import zipfile
+import zlib
 
 import pytest
 from conftest import ROOT, RUN_ID, detector_lines
@@ -235,3 +238,129 @@ def test_the_machine_description_is_cleaned(tmp_path, monkeypatch):
     monkeypatch.setenv("USER", "zaphod")
     data = record(tmp_path, detector_lines(), machine=MACHINE | {"cpu": "the CPU of zaphod, S/N: 12345"})
     assert b"zaphod" not in data and b"12345" not in data
+
+
+# ---- Large logs ----
+
+@pytest.fixture(scope="module")
+def large_run() -> dict[str, bytes]:
+    """The files of a run whose telemetry has more than 1,000,000 bytes. Written directly, because it's quicker."""
+    line = {"v": 1, "run_id": RUN_ID, "t_mono_ns": 5, "t_utc": "2027-02-06T10:00:00.000Z", "test_id": None}
+    sample = {"kind": "sample", "source": "x", "device": "gpu0", "period_ms": 1000, "fresh": True}
+    lines = [line | {"kind": "begin"}, *(line | sample | {"values": {"temp_c": 40 + n % 50}} for n in range(5000)),
+             line | {"kind": "end"}]
+    text = "".join(json.dumps(line | {"seq": seq}) + "\n" for seq, line in enumerate(lines))
+    measured = [{**line, "test_id": None, "metrics": line["metrics"], "ms_to_detect": 1} for line in detector_lines()]
+    measured.append({"phase": "real", "test_id": "PWR-04", "fault_class": None, "metrics": [],
+                     "reason_code": "NO_BATTERY"})
+    head = {"v": 1, "run_id": RUN_ID, "t_mono_ns": 5}
+    return {"telemetry.jsonl": text.encode(), "measurements.jsonl": "".join(
+        json.dumps(head | line | {"seq": seq}) + "\n" for seq, line in enumerate(measured)).encode()}
+
+
+def build_from(files: dict[str, bytes], folder, level: str = "L4_BURN_IN") -> bytes:
+    for name, content in files.items():
+        (folder / name).write_bytes(content)
+    return bundle.build(folder, installed_bytes(), MACHINE, level)
+
+
+def test_a_large_log_is_packed_and_replays_identically(large_run, tmp_path):
+    data = build_from(large_run, tmp_path)
+    files = unpack(data)
+    assert list(files) == [name if name != "telemetry.jsonl" else "telemetry.jsonl.gz" for name in bundle.ORDER]
+    assert len(files["telemetry.jsonl.gz"]) < len(large_run["telemetry.jsonl"]) / 10
+    assert gzip.decompress(files["telemetry.jsonl.gz"]) == large_run["telemetry.jsonl"]     # any gzip tool can read it
+    result = replay(data)
+    assert result.difference is None
+    assert result.report["telemetry"] == {
+        "file": "telemetry.jsonl.gz", "sha256": bundle.sha256(files["telemetry.jsonl.gz"]), "lines": 5002, "loop_hz": 1}
+    assert build_from(large_run, tmp_path) == data      # built twice, the same bytes
+
+
+def test_packed_bytes_have_a_fixed_head():
+    packed = bundle.gzip_bytes(b"karoptimus" * 1000)
+    assert packed[:10].hex() == "1f8b08000000000000ff"      # deflate, no name, time 0, level 6, system unknown
+    assert packed == bundle.gzip_bytes(b"karoptimus" * 1000)
+    assert bundle.gunzip_bytes(packed, 10_000) == b"karoptimus" * 1000
+
+
+def test_the_threshold_is_exact(large_run, tmp_path, monkeypatch):
+    size = len(large_run["telemetry.jsonl"])
+    assert size > bundle.GZIP_FROM == 1_000_000
+    monkeypatch.setattr(bundle, "GZIP_FROM", size)
+    assert "telemetry.jsonl.gz" in unpack(build_from(large_run, tmp_path))
+    monkeypatch.setattr(bundle, "GZIP_FROM", size + 1)
+    plain = build_from(large_run, tmp_path)
+    assert "telemetry.jsonl" in unpack(plain)
+    monkeypatch.setattr(bundle, "GZIP_FROM", size)
+    with pytest.raises(BundleError, match="only then"):
+        replay(plain)       # large but not packed
+
+
+def test_a_small_log_must_not_be_packed(demo_bundle):
+    files = unpack(demo_bundle)
+    files["telemetry.jsonl.gz"] = bundle.gzip_bytes(files.pop("telemetry.jsonl"))
+    with pytest.raises(BundleError, match="only then"):
+        replay(repack(files))
+
+
+def test_every_other_way_to_pack_the_same_log_is_refused(large_run, tmp_path):
+    """Even with fresh hashes: the text is the same, so only the rules for the gzip file can notice."""
+    files = unpack(build_from(large_run, tmp_path))
+    good, text = files["telemetry.jsonl.gz"], large_run["telemetry.jsonl"]
+    strange = {
+        "a time in the head": good[:4] + b"\x01" + good[5:],
+        "another system": good[:9] + b"\x03" + good[10:],
+        "a file name": gzip_with_name(text),
+        "a second file behind it": good + bundle.gzip_bytes(b""),
+        "bytes behind it": good + b"x",
+        "a wrong checksum": good[:-8] + bytes([good[-8] ^ 1]) + good[-7:],
+        "a wrong length": good[:-4] + struct.pack("<I", len(text) + 1),
+        "cut off": good[:-9],
+        "only a head": good[:10],
+        "nothing": b"",
+        "the plain text": text,
+    }
+    for what, packed in strange.items():
+        with pytest.raises(BundleError):
+            replay(repack(files | {"telemetry.jsonl.gz": packed}))
+            pytest.fail(f"accepted: {what}")
+
+
+def gzip_with_name(text: bytes) -> bytes:
+    buffer = io.BytesIO()
+    with gzip.GzipFile("telemetry.jsonl", "wb", mtime=0, fileobj=buffer) as file:
+        file.write(text)
+    return buffer.getvalue()
+
+
+def test_a_changed_byte_in_a_packed_log_is_refused(large_run, tmp_path):
+    data = build_from(large_run, tmp_path)
+    start = data.index(b"\x1f\x8b\x08")
+    size = len(unpack(data)["telemetry.jsonl.gz"])
+    rng = random.Random(5)
+    for place in [*range(start, start + 12), *(start + rng.randrange(size) for _ in range(30))]:
+        damaged = bytearray(data)
+        damaged[place] ^= 1 << rng.randrange(8)
+        with pytest.raises(BundleError):
+            replay(bytes(damaged))
+
+
+def test_a_gzip_bomb_is_stopped_at_the_limit():
+    packer = zlib.compressobj(9, zlib.DEFLATED, -zlib.MAX_WBITS)
+    bomb = bundle._GZIP_HEAD + packer.compress(bytes(50_000_000)) + packer.flush()
+    assert len(bomb) < 100_000
+    with pytest.raises(BundleError, match="200 MB"):
+        bundle.gunzip_bytes(bomb, 1_000_000)
+
+
+def test_a_run_too_large_to_replay_is_not_built(large_run, tmp_path, monkeypatch):
+    monkeypatch.setattr(bundle, "MAX_BYTES", len(large_run["telemetry.jsonl"]) + 10)
+    with pytest.raises(BundleError, match="200 MB"):
+        build_from(large_run, tmp_path)
+
+
+def test_both_forms_of_the_log_in_one_bundle_are_refused(large_run, tmp_path):
+    files = unpack(build_from(large_run, tmp_path))
+    with pytest.raises(BundleError, match="doubled"):
+        replay(raw_zip([*files.items(), ("telemetry.jsonl", large_run["telemetry.jsonl"])]))

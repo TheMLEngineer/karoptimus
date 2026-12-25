@@ -42,7 +42,7 @@ def demo_bundle(tmp_path_factory) -> bytes:
         faults.record(recorder, faults.plant_all())
         play(recorder, catalog, MockReplay(catalog), registry.ids_for_level(catalog, "L3_SOAK"))
         recorder.end()
-    return bundle.build(folder, registry.installed_bytes(), MACHINE, "L3_SOAK", loop_hz=1)
+    return bundle.build(folder, registry.installed_bytes(), MACHINE, "L3_SOAK")
 
 
 def example(name: str) -> object:

@@ -475,7 +475,10 @@
    ],
    "properties": {
     "file": {
-     "const": "telemetry.jsonl"
+     "enum": [
+      "telemetry.jsonl",
+      "telemetry.jsonl.gz"
+     ]
     },
     "sha256": {
      "$ref": "#/$defs/sha256"

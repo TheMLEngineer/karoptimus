@@ -62,7 +62,7 @@ def demo(arguments: argparse.Namespace) -> int:
                              registry.ids_for_level(catalog, level))
             recorder.end()
         data = bundle.build(Path(folder), registry.installed_bytes(), mock_replay.MACHINE, level,
-                            loop_hz=1, strict=arguments.strict)
+                            strict=arguments.strict)
     out.write_bytes(data)
     result = bundle.replay(data)
     code = result.report["run"]["exit_code"]

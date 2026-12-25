@@ -80,16 +80,18 @@ lines:
   NOTE: "No FAIL, but {count} of {judged} tests have a note, first {id}. Time spent checking: {seconds} s."
   OK: "No fault found by {judged} tests in {seconds} s of checking. Rarer faults can still hide."
 
-# Section 2 of the spec.
+# Section 2 of the spec. loop_hz: how often the loop asks the sensors. Long runs ask once a second, or the log
+# of a night would grow past every limit.
 levels:
   L1_SMOKE:
     time: "3 min"
+    loop_hz: 10
     tests: [PWR-01, COOL-03, CPU-04, GPU-01, VRAM-01, VRAM-02, VRAM-04, SSD-01, PCIE-01, SYS-01, SYS-03, SYS-06, AI-01, AI-02]
     without_graphics: {GPU-01: CPU-02, VRAM-01: RAM-05, VRAM-02: RAM-01, VRAM-04: RAM-04}
-  L2_PART: {time: "1 to 20 min", one_part: true}
-  L3_SOAK: {time: "about 2 h", all_except: [SSD-06, PWR-05, SYS-05, MIX-05]}
-  L4_BURN_IN: {time: "8 h", tests: [MIX-05]}
-  PULSE: {time: "30 s", tests: [SYS-01, SYS-06, AI-02, AI-01]}
+  L2_PART: {time: "1 to 20 min", loop_hz: 10, one_part: true}
+  L3_SOAK: {time: "about 2 h", loop_hz: 1, all_except: [SSD-06, PWR-05, SYS-05, MIX-05]}
+  L4_BURN_IN: {time: "8 h", loop_hz: 1, tests: [MIX-05]}
+  PULSE: {time: "30 s", loop_hz: 10, tests: [SYS-01, SYS-06, AI-02, AI-01]}
 
 # Values that a report may show but no mark uses.
 shown_metrics: [charger_w, first_10_s_ratio, free_gb, gb_tested, gb_fitted, mb_s, jitter_ms, tok_s, ttft_ms, peak_gb]

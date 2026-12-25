@@ -7,20 +7,24 @@ import hashlib
 import io
 import struct
 import zipfile
+import zlib
 from dataclasses import dataclass
 from pathlib import Path
 
 from karoptimus import __version__
 from karoptimus.engine.judge import exit_code, judge
 from karoptimus.engine.recorder import MEASUREMENTS, TELEMETRY, Filter, ended_utc, run_bytes
-from karoptimus.registry.load import CatalogError, metric_names, read_catalog
+from karoptimus.registry.load import CatalogError, loop_hz_for, metric_names, read_catalog
 from karoptimus.schemas.load import SchemaError, check, read_json, read_lines, write_json
 
 SCHEMA_VERSION = "1.0"
 CATALOG = "tests_catalog.yaml"
 MANIFEST, REPORT, VERDICT = "manifest.json", "report.json", "verdict.json"
+TELEMETRY_GZ = TELEMETRY + ".gz"
 ORDER = (MANIFEST, CATALOG, MEASUREMENTS, TELEMETRY, REPORT, VERDICT)    # report.html comes in a later version
 MAX_BYTES = 200_000_000
+GZIP_FROM = 1_000_000    # from this many bytes on, the telemetry is packed with gzip, and never below
+_GZIP_HEAD = b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\xff"    # no name, no time, no system: always these ten bytes
 _ZIP_ERRORS = (zipfile.BadZipFile, struct.error, RuntimeError, NotImplementedError, EOFError, OSError, ValueError)
 
 
@@ -46,11 +50,55 @@ def canonical(document: object) -> bytes:
     return write_json(document, sort_keys=True, separators=(",", ":")).encode("utf-8")
 
 
+def gzip_bytes(data: bytes) -> bytes:
+    """Gzip with a fixed head and level 6.
+
+    Another zlib version may pack the same text into other bytes. So a replay never packs again. It takes the
+    packed bytes as they are, and their SHA-256 is in the manifest.
+    """
+    packer = zlib.compressobj(6, zlib.DEFLATED, -zlib.MAX_WBITS)
+    tail = struct.pack("<II", zlib.crc32(data), len(data) & 0xFFFFFFFF)
+    return _GZIP_HEAD + packer.compress(data) + packer.flush() + tail
+
+
+def gunzip_bytes(data: bytes, limit: int) -> bytes:
+    """Unpacks at most `limit` bytes, and refuses every gzip file that gzip_bytes wouldn't write."""
+    if data[:len(_GZIP_HEAD)] != _GZIP_HEAD:
+        raise BundleError("the packed telemetry has a strange gzip head")
+    unpacker = zlib.decompressobj(-zlib.MAX_WBITS)
+    try:
+        text = unpacker.decompress(data[len(_GZIP_HEAD):], limit + 1)
+    except zlib.error as error:
+        raise BundleError(f"damaged gzip: {error}") from None
+    if len(text) > limit:
+        raise BundleError("more than 200 MB unpacked")
+    if not unpacker.eof or unpacker.unused_data != struct.pack("<II", zlib.crc32(text), len(text) & 0xFFFFFFFF):
+        raise BundleError("the packed telemetry is cut off, damaged, or followed by other bytes")
+    return text
+
+
+def _telemetry(files: dict[str, bytes]) -> bytes:
+    """The telemetry as text. Small runs keep it readable, large ones pack it, and nothing in between is allowed."""
+    if TELEMETRY in files:
+        text = files[TELEMETRY]
+    else:
+        text = gunzip_bytes(files[TELEMETRY_GZ], MAX_BYTES)
+    if (len(text) >= GZIP_FROM) != (TELEMETRY_GZ in files):
+        raise BundleError(f"telemetry is packed from {GZIP_FROM} bytes on, and only then")
+    if len(text) + sum(len(data) for name, data in files.items() if name != TELEMETRY) > MAX_BYTES:
+        raise BundleError("more than 200 MB unpacked")
+    return text
+
+
+def _order(names) -> tuple[str, ...]:
+    return tuple(TELEMETRY_GZ if name == TELEMETRY and TELEMETRY_GZ in names else name for name in ORDER)
+
+
 def _pack(files: dict[str, bytes]) -> bytes:
     """Fixed order, fixed dates, no compression: the same files always give the same zip."""
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_STORED) as archive:
-        for name in ORDER:
+        for name in _order(files):
             info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
             info.create_system, info.external_attr = 3, 0o644 << 16
             archive.writestr(info, files[name])
@@ -58,7 +106,7 @@ def _pack(files: dict[str, bytes]) -> bytes:
 
 
 def _manifest(files: dict[str, bytes], app_version: str) -> bytes:
-    hashes = {name: sha256(files[name]) for name in ORDER if name != MANIFEST}
+    hashes = {name: sha256(files[name]) for name in _order(files) if name != MANIFEST}
     return canonical({"schema_version": SCHEMA_VERSION, "app_version": app_version, "files": hashes})
 
 
@@ -70,6 +118,7 @@ def _report(files: dict[str, bytes], catalog: dict, lines: list, telemetry: list
     detector = {line["fault_class"]: line for line in lines if line["phase"] == "detector"}
     tests = {test["id"]: test for test in catalog["tests"]}
     caught = {fault["class"]: fault["caught"] for fault in verdict["detector_proof"]}
+    log = TELEMETRY_GZ if TELEMETRY_GZ in files else TELEMETRY
     return {
         "schema_version": SCHEMA_VERSION,
         "run": {"id": telemetry[0]["run_id"], "started_utc": telemetry[0]["t_utc"], "ended_utc": ended_utc(telemetry),
@@ -85,7 +134,7 @@ def _report(files: dict[str, bytes], catalog: dict, lines: list, telemetry: list
             for fault in catalog["detector"]]},
         "tests": [_report_test(result, tests[result["id"]], reals.get(result["id"], {}), telemetry,
                                catalog["reason_codes"]) for result in verdict["tests"]],
-        "telemetry": {"file": TELEMETRY, "sha256": sha256(files[TELEMETRY]), "lines": len(telemetry),
+        "telemetry": {"file": log, "sha256": sha256(files[log]), "lines": len(telemetry),
                       "loop_hz": given["loop_hz"]},
         "files": [{"path": name, "sha256": sha256(files[name])} for name in (CATALOG, MEASUREMENTS, VERDICT)],
     }
@@ -109,16 +158,21 @@ def _events(telemetry: list[dict]) -> list[dict]:
 
 
 def build(folder: Path, catalog_bytes: bytes, machine: dict, level: str, front_end: str = "cli",
-          loop_hz: float = 10, strict: bool = False) -> bytes:
+          loop_hz: float | None = None, strict: bool = False) -> bytes:
     """Judges a recorded run and packs everything a stranger needs to judge it again."""
     catalog = read_catalog(catalog_bytes)
     telemetry_bytes, measurement_bytes = run_bytes(folder)
     telemetry, lines = read_lines("telemetry", telemetry_bytes), read_lines("measurement", measurement_bytes)
     verdict = judge(catalog, lines, _events(telemetry))
-    files = {CATALOG: catalog_bytes, MEASUREMENTS: measurement_bytes, TELEMETRY: telemetry_bytes,
-             VERDICT: canonical(verdict)}
+    files = {CATALOG: catalog_bytes, MEASUREMENTS: measurement_bytes, VERDICT: canonical(verdict)}
+    if len(telemetry_bytes) < GZIP_FROM:
+        files[TELEMETRY] = telemetry_bytes
+    else:
+        files[TELEMETRY_GZ] = gzip_bytes(telemetry_bytes)
+    _telemetry(files)    # a bundle that nobody could replay is refused here and not at the stranger's
     given = {"machine": Filter(metric_names(catalog)).clean(machine), "level": level, "front_end": front_end,
-             "app_version": __version__, "loop_hz": loop_hz, "strict": strict}
+             "app_version": __version__,
+             "loop_hz": loop_hz_for(catalog, level) if loop_hz is None else loop_hz, "strict": strict}
     report = _report(files, catalog, lines, telemetry, verdict, given)
     check("report", report)
     files[REPORT] = (write_json(report, indent=1) + "\n").encode("utf-8")
@@ -134,13 +188,14 @@ def _unpack(data: bytes) -> dict[str, bytes]:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             entries = archive.infolist()
             names = [entry.filename for entry in entries]
-            strange = [name for name in names if name not in ORDER]
+            strange = [name for name in names if name not in (*ORDER, TELEMETRY_GZ)]
             if strange:
                 raise BundleError(f"unknown file name in the bundle: {strange[0][:80]!r}")
             if len(set(names)) != len(names):
                 raise BundleError("the same file name twice in the bundle")
-            if len(names) != len(ORDER):
-                raise BundleError(f"missing in the bundle: {', '.join(sorted(set(ORDER) - set(names)))}")
+            wanted = set(_order(names))
+            if set(names) != wanted:
+                raise BundleError(f"missing or doubled in the bundle: {', '.join(sorted(wanted ^ set(names)))}")
             if any(entry.compress_type != zipfile.ZIP_STORED for entry in entries):
                 raise BundleError("compressed content, but a bundle is never compressed")
             if sum(entry.file_size for entry in entries) > MAX_BYTES:
@@ -157,7 +212,7 @@ def _check_hashes(data: bytes, files: dict[str, bytes]) -> None:
     manifest = read_json(files[MANIFEST])
     if not isinstance(manifest, dict) or not isinstance(manifest.get("files"), dict):
         raise BundleError("the manifest has no list of files")
-    for name in ORDER[1:]:
+    for name in _order(files)[1:]:
         if manifest["files"].get(name) != sha256(files[name]):
             raise BundleError(f"SHA-256 of {name} doesn't match the manifest")
     if manifest.get("schema_version") != SCHEMA_VERSION:
@@ -174,7 +229,7 @@ def replay(data: bytes) -> Replay:
     try:
         _check_hashes(data, files)
         catalog = read_catalog(files[CATALOG])
-        lines, telemetry = read_lines("measurement", files[MEASUREMENTS]), read_lines("telemetry", files[TELEMETRY])
+        lines, telemetry = read_lines("measurement", files[MEASUREMENTS]), read_lines("telemetry", _telemetry(files))
         if len({line["run_id"] for line in [*lines, *telemetry]}) != 1:
             raise BundleError("the lines belong to more than one run")
         report, stored = read_json(files[REPORT]), read_json(files[VERDICT])

@@ -150,9 +150,11 @@ Planted readings are marked and don't count while faults are being planted. They
 
 **How it works.** The bundle is a zip with the catalog, the measurements, the sensor lines, the report, the verdict and a manifest with the SHA-256 of each file. The replay checks all hashes, judges the measurements again with the catalog in the bundle, and compares the result with the stored verdict, byte by byte. For that, the verdict has one fixed form: keys sorted, no spaces, no time, no run ID.
 
-A bundle is treated as a stranger's file. It's read in memory and never unpacked to the drive. Unknown names, paths with `..`, double names, compressed content and more than 200 MB are refused.
+A bundle is treated as a stranger's file. It's read in memory and never unpacked to the drive. Unknown names, paths with `..`, double names, a compressed zip and more than 200 MB are refused. The packed log is unpacked only up to that limit, so a small file can't fill the memory.
 
-**The decision that matters.** The bundle keeps the measurements, not only the verdict. That's what lets somebody else disagree. The second one: the zip itself can be rebuilt from its files to exactly the same bytes, so the replay rebuilds it and compares. That way a changed byte is noticed even in a corner of the zip that no hash covers, such as a date. The price is that bundles aren't compressed.
+A long run makes a long log. So L3 and L4 ask the sensors once a second and not ten times, and a log of 1,000,000 bytes or more is stored with gzip. The head of that gzip file is always the same ten bytes, without a time or a name. The replay takes the packed bytes as they are and never packs again, because another version of the packing library may turn the same text into other bytes. That would look like a forgery although nobody changed anything.
+
+**The decision that matters.** The bundle keeps the measurements, not only the verdict. That's what lets somebody else disagree. The second one: the zip itself can be rebuilt from its files to exactly the same bytes, so the replay rebuilds it and compares. That way a changed byte is noticed even in a corner of the zip that no hash covers, such as a date. The price is that the zip itself isn't compressed.
 
 **What it can't catch.** A careful forger. Whoever changes a measurement can also compute new hashes and a new verdict, and the replay says IDENTICAL. It proves "this verdict follows from these measurements", not "these measurements are true". A signature would help against changes on the way. It isn't built.
 
