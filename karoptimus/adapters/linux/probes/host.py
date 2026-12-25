@@ -2,6 +2,7 @@
 
 import hashlib
 import mmap
+import os
 import queue
 import statistics
 import threading
@@ -159,7 +160,7 @@ class Field:
     def __init__(self, gb: float):
         self.words = max(1, round(gb * 1e9 / 8 / self.piece)) * self.piece
         self.gb = self.words * 8 / 1e9
-        self._pages, self._pool = mmap.mmap(-1, self.words * 8), ThreadPoolExecutor(len(cores()))
+        self._pages, self._pool = mmap.mmap(-1, self.words * 8), ThreadPoolExecutor(os.cpu_count())
         self._memory = np.frombuffer(self._pages, dtype=np.uint64)
 
     def _patterns(self, start: int, seed: int, invert: bool):
@@ -209,7 +210,7 @@ class Field:
         """Gives the memory back piece by piece. All at once would take seconds, and nothing else could run then."""
         self._pool.shutdown(cancel_futures=True)
         self._memory = None
-        for at in range(0, self.words * 8, 64 * MIB):
+        for at in range(0, self.words * 8, 64 * MIB) if hasattr(mmap, "MADV_DONTNEED") else ():
             self._pages.madvise(mmap.MADV_DONTNEED, at, 64 * MIB)
 
 

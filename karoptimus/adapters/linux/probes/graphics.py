@@ -101,12 +101,17 @@ def program_names(held: dict[int, float]) -> str:
 
 @probe("VRAM-01")
 def room_for_the_model(bench: Linux) -> Found:
-    """Really fills as much as the model will need, and asks the card whether that much is gone afterwards."""
+    """Really fills as much as the model will need, and asks the card whether that much is gone afterwards.
+
+    On a card that is nearly full it stops before the end, so that no other program runs out of memory."""
     if not bench.nvidia:
         raise NotChecked("NO_SENSOR", "the card doesn't tell how much memory is free")
     needed, before = needed_gb(bench.header()), bench.nvidia.memory_gb()[0]
     others = {pid: gb for pid, gb in bench.nvidia.programs().items() if pid != bench.pid}
-    cells = Cells(bench.card(), min(needed, before) + SLAB / 1e9)
+    size = min(needed + SLAB / 1e9, before - 0.4)
+    if size < SLAB / 1e9:
+        raise NotChecked("LOW_MEMORY", f"only {before:.1f} GB are free on the card")
+    cells = Cells(bench.card(), size)
     try:
         cells.fill(1, False, bench.run.go_on)
         taken = before - bench.nvidia.memory_gb()[0]

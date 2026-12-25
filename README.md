@@ -1,11 +1,13 @@
 # KarOptimus
 
-A computer can count wrong without telling anybody. KarOptimus is meant to find that out before you run an AI on it. **This is Milestone 1: the core that decides. It doesn't test your machine yet.**
+A computer can count wrong without telling anybody. KarOptimus looks for that before you run an AI on it. **It tests real machines with Linux and an NVIDIA card. Windows, macOS and Android come later.**
 
 Designed by Karthikeyan Muthu with AI help. The code was written by Claude, an AI.
 
 ## What works today
 
+- **It tests a real Linux machine:** processor, main memory, graphics card, drive, link, battery, cooling, network, and a small language model on the card. Each of the 71 tests first plants a fault of its own, and without catching it there is no verdict.
+- **It watches the machine while it works.** Heat, battery, memory and drive space are read up to ten times a second, and a limit or a silent sensor ends the run.
 - **It proves its own detector first.** Four faults are planted: a flipped bit in a real matrix product, a real delay, a changed byte in a real file, and a false sensor reading (simulated, nothing is heated). All four must be caught, and the same checks must stay quiet on clean data.
 - **It judges measurements for 71 tests** with marks that are written down in [one file](karoptimus/registry/tests_catalog.yaml). A missing value is never an OK. If a machine can only give less evidence, the line must say so and gets marks of its own.
 - **It can stop a run** when a limit is crossed, and also when no sensor answers.
@@ -13,11 +15,11 @@ Designed by Karthikeyan Muthu with AI help. The code was written by Claude, an A
 
 ## What isn't built yet
 
-- Measuring a real machine. `karoptimus run` says "Not built yet: Milestone 2" and exits with 4.
-- The adapters for Linux, Windows, macOS and Android, the sensor loop and the speed forecast.
+- The adapters for Windows, macOS and Android, and for cards that aren't from NVIDIA.
+- GPU-05, which needs a program that the engine's Python package doesn't contain. It says NOT_CHECKED.
 - The app with a window, the website check, the HTML report and signed bundles.
 
-Every mark is still a proposal. No broken machine has been tested with it.
+Every mark is still a proposal. It has run on one laptop, and no broken machine has been tested with it.
 
 ## Try it
 
@@ -55,6 +57,35 @@ The demo uses made-up values and marks all of them as SYNTHETIC. `karoptimus lis
 | 3 | stopped by the watchdog |
 | 4 | own error, or a damaged bundle |
 
+## Test a real machine
+
+This needs Linux. The first line adds the packages for the card and the language model.
+
+```bash
+.venv/bin/pip install -e ".[linux,ai]"
+```
+
+```bash
+.venv/bin/karoptimus run --level l1 --download-ref-model --bundle mine.zip
+```
+
+| Level | Tests | Time |
+| --- | --- | --- |
+| `l1` | the 14 most important ones | about 1 minute |
+| `l2 --part Memory` | one part | minutes |
+| `l3` | 67, with long holds and a heat run | about 1 hour |
+| `l4` | the night shift | 8 hours |
+
+`--download-ref-model` allows one download of 0.5 GB, a small open model with a pinned checksum. Without it, and without `--model`, the tests that need a model are skipped and say so. Nothing is uploaded, and nothing needs root. Save your work before `l3` and `l4`: they make the machine hot and loud.
+
+Your bundle contains no user name, no computer name and no serial number. It does name the programs that hold memory on the card, so have a look before you share it.
+
+The rated speed of the memory modules can only be read by root. If you want that comparison, a small helper prints it. It only reads, and KarOptimus never starts it by itself:
+
+```bash
+sudo .venv/bin/karoptimus-sysprobe > ~/.local/state/karoptimus/sysprobe.json
+```
+
 ## What a verdict means
 
 An OK says that these tests found nothing in this time, and the report says how much was checked and how long. It's no promise about the rest. A replay proves that the verdict follows from the measurements in the bundle. It doesn't prove that the measurements are true.
@@ -71,6 +102,8 @@ An OK says that these tests found nothing in this time, and the report says how 
 ```bash
 .venv/bin/pytest -q
 ```
+
+On a machine with an NVIDIA card, `pytest -m hardware` runs the live tests too, in about 7 minutes.
 
 `tools/sabotage.py` breaks a copy of the code in ten places and checks that the tests notice. It takes a few minutes.
 

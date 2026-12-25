@@ -12,7 +12,7 @@ adapter measures  ->  recorder writes  ->  judge decides  ->  bundle packs  ->  
               faults prove the detector    catalog holds the marks          watchdog can stop everything
 ```
 
-Today the adapter is a stand-in with made-up values. Measuring a real machine is Milestone 2.
+Two adapters exist: a stand-in with made-up values for the demo, and Linux, which measures a real machine.
 
 ---
 
@@ -140,7 +140,7 @@ A value can fit both rules. A stuck emergency brake is also "a brake is on". The
 
 **The decision that matters.** Silence is a reason to stop. If no reading arrives for 3 seconds, the run ends, and the same goes for the temperature of the processor or of the part under test, if it was there and disappears. A part that isn't under test may go quiet, because an idle laptop graphics chip switches itself off. The other choice, to go on until somebody reports danger, fails exactly when the sensor or its driver has crashed.
 
-**What it can't catch.** Anything faster than its readings, and a sensor that keeps sending the same wrong value. And today nothing feeds it: the part that reads real sensors comes with Milestone 2. It has only been tested with made-up readings.
+**What it can't catch.** Anything faster than its readings, and a sensor that keeps sending the same wrong value. On a real machine the telemetry of section 11 feeds it.
 
 **How do you test "5 seconds" without waiting?**
 The clock is a parameter. The test turns it by hand, so the whole file runs in well under a second.
@@ -176,7 +176,7 @@ The order of a set in Python can change from start to start, and formats can dep
 
 **The problem.** Every system reads its sensors in another way. That mess must not reach the judge.
 
-**How it works.** `base.py` says what an adapter offers: run a test with its planted fault, run it for real, read the sensors once. An adapter measures and never judges. The only one that works today is `mock_replay.py`. It has a table of made-up values for the demo and the tests, and it writes SYNTHETIC and `simulated: true` into every made-up line. The planted faults of the live check say `planted: true` instead. The four files for Linux, Windows, macOS and Android are placeholders that raise "Milestone 2".
+**How it works.** `base.py` says what an adapter offers: run a test with its planted fault, run it for real, read the sensors once. An adapter measures and never judges. `mock_replay.py` has a table of made-up values for the demo and the tests, and it writes SYNTHETIC and `simulated: true` into every made-up line. The planted faults of the live check say `planted: true` instead. Linux is real and has its own section below. The files for Windows, macOS and Android are placeholders.
 
 **The decision that matters.** The word SYNTHETIC sits in the measurement lines, and the judge puts it into the line on top. With a warning only on the screen, the demo's zip could be passed on as a real result.
 
@@ -186,7 +186,7 @@ The order of a set in Python can change from start to start, and formats can dep
 Right. Its 67 tests have made-up values. Only the four detector faults are real checks.
 
 **How would you add a new system?**
-Write one class with three functions. The judge, the catalog and the bundle stay as they are. That's the plan, and Milestone 2 will show whether it holds.
+Write one class that offers its sensors and its tests. With Linux the judge and the bundle stayed as they were. The catalog got new names for raw values, and one test, CPU-04, got other marks for its first day.
 
 ---
 
@@ -200,15 +200,71 @@ Write one class with three functions. The judge, the catalog and the bundle stay
 
 **What it can't catch.** A script that ignores the exit code.
 
-**Why does `run` exist if it can't do anything?**
-So that nobody mistakes the demo for a test. It says "Not built yet: Milestone 2" and exits with 4.
+**Why does `run` refuse to work as root?**
+Because it doesn't need to. A program that heats a machine on purpose shouldn't also be able to change it.
 
 **What does exit code 0 promise?**
 That no test gave a FAIL. A NOTE also gives 0, unless you add `--strict`. It doesn't promise that the machine has no fault.
 
 ---
 
-## 10. Do the tests notice anything? The sabotage table
+## 10. The live run: `engine/runner.py` and `engine/history.py`
+
+**The problem.** 71 tests need the same things around them: a proven detector, sensors, a watchdog, a record. If each one did that by itself, one would forget it.
+
+**How it works.** The runner plants the four faults first. Then it starts the telemetry and the watchdog and calls one test after the other. Each test brings back two results: one with its planted fault, one real. The runner writes both down, and the judge decides. At the end it packs the bundle and replays it at once. If that replay differs, the run is an error and no result.
+
+The history is a small file that stays on the machine. It holds the best speeds, the versions of all drivers, and a mark that says which test is running. If the machine freezes, the next run finds that mark, and MIX-04 names the test.
+
+**The decision that matters.** The plant and the real value go through the same code. A plant with a path of its own would only prove that path.
+
+**What it can't catch.** A mistake that hits plant and real value alike. That happened while this was built: the test for the link timed a copy that never crossed the link. It caught its plant and still reported 219 GB/s over a link for 15.75. Now it refuses speeds that the link can't carry.
+
+**What if a test crashes?**
+It becomes NOT_CHECKED with the error in the record, and the others go on. It's never an OK.
+
+**Which runs count as "best day"?**
+Only clean ones: detector proven, not stopped, no FAIL. The reference is the median of the three best.
+
+---
+
+## 11. Telemetry: `engine/telemetry.py`
+
+**The problem.** The watchdog can only stop what it sees, and it must see while the machine works at its limit.
+
+**How it works.** A thread asks all sensors ten times a second, or once a second in long runs, writes the answers down and shows them to the watchdog. Each line says how often the sensor really brings something new. NVIDIA's driver does so about twice a second, so most of its lines say `fresh: false`.
+
+**The decision that matters.** The tests must leave it room to breathe. The first memory tests asked the system for so much memory at once that the thread stood still for 3 seconds, and the watchdog ended the run. The limit stayed. The tests now work in small pieces.
+
+**What it can't catch.** Peaks shorter than its rhythm.
+
+**Why not a process of its own?**
+It would survive more, but it would also have to pass every reading on. If the gaps come back, that's the next step.
+
+**What happens when a sensor is missing?**
+The line says so, with a reason. A missing value is never a zero.
+
+---
+
+## 12. Linux: `adapters/linux/`
+
+**The problem.** The tests need exact work on the card, and a slow or wrong answer must come from the hardware and not from our own code.
+
+**How it works.** `card.py` runs small programs on the card through WebGPU, in pieces of about 100 ms, so that the screen stays usable. `engine.py` runs llama.cpp, one token at a time. `sensors.py` and `nvidia.py` read what the system shows to every user. The tests are in `probes/`, one function each. The graphics packages are loaded only when a test needs them, so the core runs without them, and a test proves that.
+
+**The decision that matters.** Known answers. The matrices hold whole numbers so small that even FP32 must hit them exactly. Then one wrong bit is one wrong bit, and nobody has to discuss rounding.
+
+**What it can't catch.** Memory that another program holds, because nobody else may write there. Faults in the parts of the card that draw pictures. And everything that needs root, such as the power of the processor.
+
+**The drive tests write. Doesn't that wear it out?**
+A long run writes about 6 GB. SSD-01 reads the drive's own health record before that, and if it reports damage, nothing is written. The night shift writes one file and then only reads it.
+
+**Why is there a helper for root, if nothing needs root?**
+For one comparison: the rated speed of the memory. `karoptimus-sysprobe` reads it, prints it and changes nothing. Without it, the memory is compared with its own best day.
+
+---
+
+## 13. Do the tests notice anything? The sabotage table
 
 A test suite that can't fail proves nothing. `tools/sabotage.py` breaks a copy of the code in ten places, one at a time, and runs all tests after each one. This is its output from December 25, 2026:
 
