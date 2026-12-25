@@ -35,6 +35,43 @@ Nothing.
 - [x] `python tools/sabotage.py`: `10 of 10 noticed`. Eleven more, one for each new rule, were tried by hand in a copy: all noticed.
 - [x] GitHub, on Linux, Windows and macOS 15 with Python 3.12 and 3.14: `1223 passed` in all six jobs, twice. The [second run](https://github.com/TheMLEngineer/karoptimus/actions/runs/51789645038) was started by a commit that changed only the spec.
 
+## Milestone 2A
+
+All numbers were measured on December 25, 2026, on one laptop: Core i9-14900HX, RTX 4090 Laptop GPU (16 GB), Ubuntu 26.04, driver 595.112.07, on mains, with two other programs holding 4.2 GB of graphics memory.
+
+### Step 13: the hardware spike
+
+`python tools/hardware_spike.py` repeats the graphics part.
+
+| What | Measured |
+| --- | --- |
+| Adapter | `NVIDIA GeForce RTX 4090 Laptop GPU`, Vulkan, through `wgpu` 0.33 |
+| Copies inside the graphics memory | 503.7 GB/s, read plus written bytes (30 rounds, 502.7 to 506.2). That's 87% of the rated 576 |
+| Checked product of 2,048 by 2,048 whole numbers | exact in FP32 and in int32; longest dispatch 15 ms; one changed value was noticed |
+| Memory pattern, 2 GiB in 256 MiB buffers and 128 MiB windows | 0 wrong bits, and exactly 1 after one planted flip; longest dispatch 3 ms |
+| Card under load | 60 °C, 136 W, 2,295 MHz, memory 9,001 MHz, PCIe generation 4 with 8 lanes, no brake |
+| Asking all NVML sensors once | about 1 ms, 24 ms at worst |
+| Heat limits according to NVML | slowdown 97, shutdown 100, "GPU max" 105. The adapter takes the lowest |
+| CPU-04, one cold core against all 24 | 0.61 on the 8 fast cores, 0.52 to 0.61 on the 16 small ones. The system's clock agrees: 5.5 against 3.4 GHz |
+| CPU-04 with two threads per core | 0.43 to 0.49. The threads share a core, so that isn't the clock. The test uses one thread per core |
+| CPU-04, loop stretched 10 times | 0.06 |
+| llama.cpp | `llama-cpp-python` 0.3.38 with Vulkan installs cleanly and sees the card. The CUDA build wasn't tried: it needs CUDA's own libraries, and they aren't installed here |
+
+**Readable without root:** temperatures of processor, drive and card, fans, `cpufreq`, thermal brake counters, battery, lid, PCIe width, speed and AER counters, the kernel journal (the user is in the group `adm`), and the full NVMe health record through UDisks2, including a fresh reading.
+
+**Not offered by this card (`NO_SENSOR`):** both ECC counters. The PCIe replay counter does work here.
+
+**Needs root (`PRIVILEGE`),** so this is all that `karoptimus-sysprobe` would have to read:
+
+- processor power (`intel-rapl`, `energy_uj`)
+- the DMI table with type and rated speed of the memory modules, which RAM-04 needs for its rated value
+- processor registers (`/dev/cpu/*/msr`), only as a second witness for the clock
+- the drive directly (`/dev/nvme0`, for `smartctl`), only on systems without UDisks2
+
+This processor's memory has no ECC, so EDAC offers no counters, with or without root.
+
+**Core isolation:** `tests/test_isolation.py` blocks `wgpu`, `pynvml`, `psutil`, `httpx`, `llama_cpp` and `flet`. Every core module loads, and `verify-detector`, `demo` and `replay` work.
+
 ## The eight points of "Done means"
 
 As proven at step 11. The numbers of today are in step 12.
