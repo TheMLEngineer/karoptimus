@@ -37,6 +37,7 @@ class Card:
                  if (adapter.info["adapter_type"], adapter.info["backend_type"]) == ("DiscreteGPU", "Vulkan")]
         if not found:
             raise NoCard("no separate graphics card with Vulkan")
+        self.adapter = found[0]
         self.name = found[0].info["device"]
         self.has_half_floats = "shader-f16" in found[0].features
         wanted = ["shader-f16"] if half_floats and self.has_half_floats else []

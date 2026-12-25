@@ -1,6 +1,7 @@
 """The road from the drive to the card and back, and the card's memory over a longer time."""
 
 import hashlib
+import logging
 import statistics
 import time
 import zlib
@@ -9,7 +10,7 @@ import numpy as np
 
 from karoptimus.adapters.base import Found, Measurement, NotChecked, metric
 from karoptimus.adapters.linux.bench import Linux, probe
-from karoptimus.adapters.linux.card import SLAB, Product, exact_matrices
+from karoptimus.adapters.linux.card import SLAB, Card, Product, exact_matrices
 from karoptimus.adapters.linux.cells import Cells
 from karoptimus.adapters.linux.probes.graphics import SPARE_GB, link_limits
 
@@ -115,55 +116,107 @@ def round_trip(bench: Linux) -> Found:
         buffer.destroy()
 
 
-@probe("PCIE-03")
-def link_speed(bench: Linux) -> Found:
-    """Both ways are timed from the processor's memory to the card's memory, and back.
+class Road:
+    """256 MiB in the computer's memory and 256 MiB on the card.
 
-    The card's own clock isn't enough on the way there. This driver puts upload memory on the card itself, so the
-    bytes cross the link while the processor writes them, and the copy after that never touches the link.
+    The buffer in the computer's memory is one for reading back, because the driver keeps those there for certain.
+    Upload buffers may lie on the card itself: then the bytes cross the link while the processor writes them, and a
+    clock around the copy shows an impossible 219 GB/s. With the feature `mappable-primary-buffers` the card may also
+    copy from such a buffer, and both ways are the card's own work, without the processor. Without the feature the way
+    to the card goes through an upload buffer, and the processor's writing is on the clock.
     """
-    if not bench.nvidia:
-        raise NotChecked("NO_LINK", "no card that tells about its link")
-    card, usage = bench.card(), bench.card().wgpu.BufferUsage
-    lanes, gen = link_limits(bench.pci_folder())
-    link = lanes * GB_S_PER_LANE[min(gen, 5)]
-    here = card.buffer(SLAB)
-    up = card.device.create_buffer(size=SLAB, usage=usage.MAP_WRITE | usage.COPY_SRC)
-    down = card.device.create_buffer(size=SLAB, usage=usage.MAP_READ | usage.COPY_DST)
+    FEATURE = "mappable-primary-buffers"
 
-    data = np.random.default_rng().integers(0, 256, SLAB, dtype=np.uint8)
+    def __init__(self, card: Card):
+        adapter, usage = card.adapter, card.wgpu.BufferUsage
+        self.direct = self.FEATURE in adapter.features
+        quiet = logging.getLogger("wgpu")
+        level = quiet.level
+        quiet.setLevel(logging.ERROR)       # it warns that this is slow for normal programs. Here it's the point
+        try:
+            self._device = adapter.request_device_sync(required_features=[self.FEATURE] if self.direct else [])
+        finally:
+            quiet.setLevel(level)
+        self._data = np.random.default_rng().integers(0, 256, SLAB, dtype=np.uint8)
+        self._there = self._device.create_buffer(size=SLAB, usage=usage.COPY_SRC | usage.COPY_DST)
+        self._here = self._device.create_buffer(size=SLAB, usage=usage.MAP_READ | usage.COPY_DST
+                                                | (usage.COPY_SRC if self.direct else 0))
+        self._up = None if self.direct else self._device.create_buffer(
+            size=SLAB, usage=usage.MAP_WRITE | usage.COPY_SRC)
+        self._device.queue.write_buffer(self._there, 0, self._data)
+        self._copy(self._there, self._here, 1)      # fills the memory here before any clock runs
 
-    def send() -> float:
-        up.map_sync("WRITE")
+    def _copy(self, source: object, target: object, copies: int) -> float:
+        encoder = self._device.create_command_encoder()
+        for _ in range(copies):
+            encoder.copy_buffer_to_buffer(source, 0, target, 0, SLAB)
+        work = encoder.finish()
         start = time.perf_counter()
-        up.write_mapped(data)
-        up.unmap()
-        card.copy(up, here, 1)
+        self._device.queue.submit([work])
+        self._device.queue.on_submitted_work_done_sync()
         return time.perf_counter() - start
 
-    def best(way) -> float:
+    def _staged(self) -> float:
+        self._up.map_sync("WRITE")
+        start = time.perf_counter()
+        self._up.write_mapped(self._data)
+        self._up.unmap()
+        self._copy(self._up, self._there, 1)
+        return time.perf_counter() - start
+
+    def to_card(self, copies: int) -> float:
+        if self.direct:
+            return self._copy(self._here, self._there, copies)
+        return sum(self._staged() for _ in range(copies))
+
+    def from_card(self, copies: int) -> float:
+        return self._copy(self._there, self._here, copies)
+
+    def arrived(self) -> bool:
+        """After all the copies, the memory here must still hold what was sent at first."""
+        self._here.map_sync("READ")
+        try:
+            return zlib.crc32(self._here.read_mapped(copy=False)) == zlib.crc32(self._data)
+        finally:
+            self._here.unmap()
+
+    def close(self) -> None:
+        self._device.destroy()
+
+
+@probe("PCIE-03")
+def link_speed(bench: Linux) -> Found:
+    if not bench.nvidia:
+        raise NotChecked("NO_LINK", "no card that tells about its link")
+    lanes, gen = link_limits(bench.pci_folder())
+    link, road = lanes * GB_S_PER_LANE[min(gen, 5)], Road(bench.card())
+
+    def best(way, copies: int) -> float:
         times = []
         for _ in range(12):
             bench.run.go_on()
-            times.append(way())
+            times.append(way(copies))
         return SLAB / min(times[2:]) / 1e9      # the first ones wake the link up
 
     def measured(copies: int) -> Measurement:
-        to = best(lambda: sum(send() for _ in range(copies)))
-        back = best(lambda: card.copy(here, down, copies))
+        to, back = best(road.to_card, copies), best(road.from_card, copies)
         if max(to, back) > link:
             raise NotChecked("NO_SENSOR", f"{max(to, back):.0f} GB/s is more than the link can carry, so the timing "
                                           "missed it")
+        how = "copied by the card itself" if road.direct else "through a staging buffer"
+        less = {} if road.direct else {"mode": "RUN:LIMITED", "limited": "the processor's writing is on the clock too"}
         return Measurement([metric("to_card_ratio", to / link, "ratio", 3),
                             metric("from_card_ratio", back / link, "ratio", 3),
                             metric("to_card_gb_s", to, "GB/s", 2), metric("from_card_gb_s", back, "GB/s", 2),
                             metric("link_gb_s", link, "GB/s", 2)], 2,
-                           f"256 MiB each way, best of 10, link with {lanes} lanes of generation {gen}")
+                           f"256 MiB each way, {how}, best of 10, link with {lanes} lanes of generation {gen}", **less)
     try:
-        return Found(measured(2), measured(1))
+        found = Found(measured(2), measured(1))
+        if not road.arrived():
+            raise NotChecked("NO_SENSOR", "the copied data isn't what was sent, so its time says nothing")
+        return found
     finally:
-        for buffer in (here, up, down):
-            buffer.destroy()
+        road.close()
 
 
 @probe("PCIE-04")

@@ -61,12 +61,14 @@ def test_marks_only_use_what_the_text_offers(test):
 
 def test_which_tests_have_marks_for_less_evidence():
     assert {name: [test["id"] for test in TESTS.values() if name in test] for name in LIMITED_SETS} == {
-        "limited_marks": ["SSD-01"],
+        "limited_marks": ["SSD-01", "PCIE-03"],
         "baseline_marks": ["CPU-04", "RAM-04", "VRAM-04", "SSD-04", "SSD-05"],
         "first_day_marks": ["CPU-04", "SSD-04", "SSD-05"]}
     for test in TESTS.values():
         if set(LIMITED_SETS) & set(test):
-            assert "RUN:LIMITED" in test["platforms"].values() and "(RUN:LIMITED)" in test["threshold_text"]
+            # PCIE-03 depends on the driver and not on the system, so no cell of the matrix can promise it.
+            assert "RUN:LIMITED" in test["platforms"].values() or test["id"] == "PCIE-03"
+            assert "(RUN:LIMITED)" in test["threshold_text"]
 
 
 # For each fixed number: the words of the matrix that hold it.

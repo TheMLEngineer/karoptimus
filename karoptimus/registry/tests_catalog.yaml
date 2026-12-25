@@ -916,16 +916,22 @@ tests:
 - id: PCIE-03
   part: Links
   name: "H2D / D2H bandwidth"
-  threshold_text: "OK: ≥ 0.60 · NOTE: < 0.60 · FAIL: never"
+  threshold_text: "OK: ≥ 0.60 · NOTE: < 0.60 · FAIL: never. Through a staging buffer that the processor fills on the clock (RUN:LIMITED): OK: ≥ 0.45 · NOTE: < 0.45"
   platforms: {linux: RUN, windows: RUN, macos: "N/A:NO_LINK", android: "N/A:NO_LINK", web: null}
   marks:
     - {status: NOTE, all: [{metric: to_card_ratio, op: "<", value: 0.60}]}
     - {status: NOTE, all: [{metric: from_card_ratio, op: "<", value: 0.60}]}
+  limited_marks:             # the processor's own writing is on the clock too
+    - {status: NOTE, all: [{metric: to_card_ratio, op: "<", value: 0.45}]}
+    - {status: NOTE, all: [{metric: from_card_ratio, op: "<", value: 0.45}]}
   plant:
     fault_class: STALL
     expect: NOTE
     metrics:
       - {name: to_card_ratio, value: 0.42, unit: ratio}
+      - {name: from_card_ratio, value: 0.41, unit: ratio}
+    limited_metrics:
+      - {name: to_card_ratio, value: 0.32, unit: ratio}
       - {name: from_card_ratio, value: 0.41, unit: ratio}
   suspect: hardware
   blocks_ai: false

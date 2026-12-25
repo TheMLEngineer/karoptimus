@@ -255,6 +255,9 @@ def test_the_plant_of_ai_03_must_stand_clearly_apart(planted, clean, caught):
 
 LIMITED = {
     ("SSD-01", "limited_marks"): ({"health_ok": True}, [({"health_ok": False}, FAIL)]),
+    ("PCIE-03", "limited_marks"): ({"to_card_ratio": 0.647, "from_card_ratio": 0.826}, [
+        ({"to_card_ratio": 0.45}, OK), ({"to_card_ratio": below(0.45)}, NOTE),
+        ({"from_card_ratio": 0.45}, OK), ({"from_card_ratio": below(0.45)}, NOTE)]),
     ("CPU-04", "baseline_marks"): ({"ratio_self": 0.97}, [
         ({"ratio_self": 0.80}, OK), ({"ratio_self": below(0.80)}, NOTE),
         ({"ratio_self": 0.50}, NOTE), ({"ratio_self": below(0.50)}, FAIL)]),
