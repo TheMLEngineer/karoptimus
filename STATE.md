@@ -1,6 +1,6 @@
-# State of Milestone 1
+# State of Milestones 1 and 2
 
-Milestone 1 is closed with step 12. The board gave its go for steps 13 to 16 and wants to look at the first real report after step 16, so step 17 waits. The order of all steps is in `ROADMAP.md`. Every tick carries one line of proof, taken from a command on December 25, 2026.
+Milestone 1 is closed with step 12. Milestone 2, steps 13 to 18, is being built a second time from scratch, on the branch `milestone-2`. The first attempt is kept on the branch `milestone-2-first-attempt`. The order of all steps is in `ROADMAP.md`. Every tick carries one line of proof, taken from a command on December 25, 2026.
 
 ## Blocked
 
@@ -34,6 +34,18 @@ Nothing.
 - [x] `karoptimus verify-detector`: `4 of 4 = VERIFIED`, exit 0. `demo`, then `replay`: `IDENTICAL`, exit 0, verdict SHA-256 `593a5fc776dc2c02580430933b82a8f302524f22c39eb2f1ce54c7267bae144a`. A bundle from before step 12 still replays as `IDENTICAL`.
 - [x] `python tools/sabotage.py`: `10 of 10 noticed`. Eleven more, one for each new rule, were tried by hand in a copy: all noticed.
 - [x] GitHub, on Linux, Windows and macOS 15 with Python 3.12 and 3.14: `1223 passed` in all six jobs, twice. The [second run](https://github.com/TheMLEngineer/karoptimus/actions/runs/51789645038) was started by a commit that changed only the spec.
+
+### Step 13: what this laptop lets us measure
+
+Measured again for the second build, with `python tools/spike.py`.
+
+- [x] Card: `NVIDIA GeForce RTX 4090 Laptop GPU` through Vulkan, with FP16. Copies inside its memory: 505.5 GB/s, 88% of the rated 576.
+- [x] Exact matrix product with Freivalds' check: 29.9 ms at 2048 by 2048, 160.6 ms at 4096 by 4096 in pieces of at most 99.7 ms. No random check failed. With one flipped bit, 9 and 11 of 20 failed.
+- [x] NVML ten times a second during that work: longest gap 110 ms, slowest answer 21 ms. Both ECC counters are `NO_SENSOR` on this card, without an exception.
+- [x] CPU-04, all cores against one: 0.598 on the 16 small cores, 0.662 on the 8 fast ones. The mark of the first day is 0.50.
+- [x] Readable without root: temperatures, fans, clocks, battery, mains, PCIe link and its error counters, kernel log, and the drive's health through UDisks2.
+- [x] `PRIVILEGE`, so work for `karoptimus-sysprobe`: processor power (`intel-rapl`), memory modules (DMI table), processor registers (MSR), the drive itself. `NO_SENSOR`: memory error counters (EDAC).
+- [x] `tests/test_isolation.py`: with `wgpu`, `pynvml`, `llama_cpp`, `flet` and `httpx` blocked, `verify-detector`, `demo` and `replay` run with exit 0.
 
 ## The eight points of "Done means"
 
@@ -100,7 +112,7 @@ The board's sign-off on the three notes of step 12, also on December 25, 2026:
 
 ## Questions for the board
 
-None.
+1. **The 15% rule for the drive.** The watchdog stops below 20 GB or 15% free. Linux keeps 5% of the drive for itself, so "free" has two meanings: this laptop has 13.8% usable and 18.8% really empty space. Claude reads the 20 GB as usable space and the 15% as really empty space. With the other reading, every run on this laptop would stop.
 
 ## What Milestone 2 needs first
 

@@ -3,7 +3,7 @@ name: tests
 # Only texts that no test reads are left out. spec/MASTER_SPEC_MATRIX.md is a contract, so it must start the tests.
 on:
   push:
-    branches: [main]
+    branches: [main, milestone-2]
     paths-ignore: ['README.md', 'STATE.md', 'ROADMAP.md', 'docs/**', 'app_flet/README.md', 'web/README.md']
   pull_request:
     paths-ignore: ['README.md', 'STATE.md', 'ROADMAP.md', 'docs/**', 'app_flet/README.md', 'web/README.md']
