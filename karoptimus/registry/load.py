@@ -17,6 +17,7 @@ LIMITS = ("temp_hold_s", "battery_min_pct", "memory_free_min_gb", "memory_free_m
           "drive_free_min_gb", "drive_free_min_share", "max_silence_s")
 TEST_KEYS = {"id", "part", "name", "threshold_text", "platforms", "marks", "plant", "suspect", "blocks_ai",
              "needs_machines", "help_code"}
+OPTIONAL_KEYS = {"method_params"}
 TEST_ID = re.compile(r"(PWR|COOL|CPU|GPU|RAM|VRAM|SSD|PCIE|NIC|SYS|AI|TRAIN|MIX)-0[1-7]")
 METRIC_NAME = re.compile(r"[a-z][a-z0-9_]{0,60}")
 CELL = re.compile(r"RUN|RUN:LIMITED|(NOT_CHECKED|N/A):([A-Z_]+)")
@@ -69,7 +70,8 @@ def _check_marks(where: str, marks: object) -> None:
 
 
 def _check_test(test: object, codes: dict) -> None:
-    _need(isinstance(test, dict) and set(test) == TEST_KEYS, "a test has missing or unknown keys")
+    _need(isinstance(test, dict) and TEST_KEYS <= set(test) <= TEST_KEYS | OPTIONAL_KEYS,
+          "a test has missing or unknown keys")
     where = str(test["id"])
     _need(bool(TEST_ID.fullmatch(where)), f"{where[:20]}: not a test ID")
     _need(all(isinstance(test[key], str) for key in ("part", "name", "threshold_text")), f"{where}: texts missing")
@@ -87,6 +89,10 @@ def _check_test(test: object, codes: dict) -> None:
     _need(isinstance(plant["metrics"], list) and all(
         isinstance(metric, dict) and set(metric) == {"name", "value", "unit"}
         and METRIC_NAME.fullmatch(str(metric["name"])) for metric in plant["metrics"]), f"{where}: plant metrics")
+    params = test.get("method_params", {"none": 0})
+    _need(isinstance(params, dict) and len(params) > 0 and all(
+        METRIC_NAME.fullmatch(str(name)) and (_is_number(value) or isinstance(value, str | bool))
+        for name, value in params.items()), f"{where}: method_params must be plain values")
     _need(test["suspect"] in SUSPECTS, f"{where}: unknown suspect")
     _need(isinstance(test["blocks_ai"], bool), f"{where}: blocks_ai must be true or false")
     _need(type(test["needs_machines"]) is int, f"{where}: needs_machines must be a whole number")

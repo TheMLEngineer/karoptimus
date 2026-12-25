@@ -4,6 +4,9 @@
 # tests/test_catalog.py compares them with the spec, row by row.
 # marks and plant are written by hand from the texts. A change here changes verdicts, not the code.
 #
+# method_params holds the fixed numbers of a method, so that an adapter reads them here and doesn't invent its own.
+# They are plain values, never code, and a test compares them with the matrix.
+#
 # How marks are read: FAIL first, then NOTE. Several rules with the same status mean "any of them".
 # The conditions inside `all` must all be true. OK is what remains, but only if every value a mark needs was measured.
 
@@ -354,6 +357,7 @@ tests:
   name: "The true clock"
   threshold_text: "OK: ≥ 1.0 · NOTE: 0.5 to 1.0 · FAIL: < 0.5. Without a calibrated cycles_per_add: against best day, NOTE at most, except FAIL if even 12 cycles per add gives < 0.5"
   platforms: {linux: RUN, windows: RUN, macos: "RUN:LIMITED", android: "RUN:LIMITED", web: null}
+  method_params: {l1_max_kib: 16, n_short: 256, n_long: 1024}
   marks:
     - {status: FAIL, all: [{metric: calibrated, op: "==", value: true}, {metric: clock_ratio, op: "<", value: 0.5}]}
     - {status: FAIL, all: [{metric: clock_ratio_at_12_cycles, op: "<", value: 0.5}]}
@@ -410,6 +414,7 @@ tests:
   name: "Checked GEMM"
   threshold_text: "OK: (a) all equal and (b) inside the bound · FAIL: ≥ 1 unequal in (a), or (b) outside. Flips smaller than the bound are invisible in (b); (a) is there for them"
   platforms: {linux: RUN, windows: RUN, macos: RUN, android: "NOT_CHECKED:NO_ADAPTER", web: "RUN:LIMITED"}
+  method_params: {exact_max_partial_sum: 16777216, freivalds_rounds: 20, fp32_check_dtype: "float64"}
   marks:
     - {status: FAIL, all: [{metric: wrong_products, op: ">=", value: 1}]}
   plant:
@@ -550,6 +555,7 @@ tests:
   name: "STREAM Copy bandwidth"
   threshold_text: "OK: ≥ 0.60 · NOTE: < 0.60 (rated speed unknown: against best day) · FAIL: never. If the copy doesn't use streaming stores, the bus really moves 24 B per element and the ratio reads a third too low"
   platforms: {linux: "RUN:LIMITED", windows: RUN, macos: "RUN:LIMITED", android: "RUN:LIMITED", web: null}
+  method_params: {bytes_per_elem: 16, min_llc_multiple: 4, kernel: "copyto_mt"}
   marks:
     - {status: NOTE, all: [{metric: bandwidth_ratio, op: "<", value: 0.60}]}
   plant:
@@ -601,6 +607,7 @@ tests:
   name: "Write, read, compare"
   threshold_text: "OK: 0, with GB tested of GB fitted · FAIL: ≥ 1"
   platforms: {linux: RUN, windows: RUN, macos: "RUN:LIMITED", android: "N/A:UNIFIED_MEMORY", web: null}
+  method_params: {slab_mib: 256, max_window_mib: 128, max_dispatch_ms: 250, aim_dispatch_ms: 100}
   marks:
     - {status: FAIL, all: [{metric: mismatched_bits, op: ">=", value: 1}]}
   plant:
@@ -618,6 +625,7 @@ tests:
   name: "Long hold"
   threshold_text: "OK: 0 · FAIL: ≥ 1"
   platforms: {linux: RUN, windows: RUN, macos: "RUN:LIMITED", android: "N/A:UNIFIED_MEMORY", web: null}
+  method_params: {slab_mib: 256, max_window_mib: 128, max_dispatch_ms: 250, aim_dispatch_ms: 100}
   marks:
     - {status: FAIL, all: [{metric: mismatched_bits, op: ">=", value: 1}]}
   plant:

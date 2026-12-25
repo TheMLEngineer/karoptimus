@@ -1,11 +1,13 @@
 """The catalog matches the spec, row by row, and a broken catalog is refused."""
 
+import re
 from collections import Counter
 
 import extract_spec
 import pytest
 import yaml
 
+from karoptimus.engine import faults
 from karoptimus.registry.load import (
     FAULT_CLASSES,
     CatalogError,
@@ -50,6 +52,45 @@ def test_marks_only_use_what_the_text_offers(test):
         assert "FAIL" in statuses
     needed = {condition["metric"] for mark in test["marks"] for condition in mark["all"]}
     assert needed <= {metric["name"] for metric in test["plant"]["metrics"]}, "the plant leaves out a value"
+
+
+# For each fixed number: the words of the matrix that hold it.
+METHOD_TEXTS = {
+    "CPU-04": {"l1_max_kib": r"together ≤ (\d+) KiB", "n_short": r"− t\((\d+)\)", "n_long": r"\(t\(([\d,]+)\)"},
+    "GPU-01": {"exact_max_partial_sum": r"every partial sum ≤ 2\^(\d+)", "freivalds_rounds": r"for (\d+) random r",
+               "fp32_check_dtype": r"check done in (FP64)"},
+    "RAM-04": {"bytes_per_elem": r"GB/s = (\d+) × N ÷ t", "min_llc_multiple": r"arrays ≥ (\d+) × last-level cache",
+               "kernel": r"(numpy\.copyto in worker threads)"},
+    "VRAM-02": {"slab_mib": r"(\d+) MiB buffers", "max_window_mib": r"\((\d+) MiB by default\)",
+                "max_dispatch_ms": r"each dispatch < (\d+) ms", "aim_dispatch_ms": r"aim (\d+) ms"},
+}
+METHOD_WORDS = {"FP64": "float64", "numpy.copyto in worker threads": "copyto_mt"}
+
+
+@pytest.mark.parametrize("test_id", METHOD_TEXTS)
+def test_the_method_params_match_the_matrix(test_id):
+    row = next(row for row in MATRIX if row["id"] == test_id)
+    wanted = {}
+    for name, pattern in METHOD_TEXTS[test_id].items():
+        found = re.findall(pattern, f"{row['metric']} {row['adapter']}")
+        assert len(found) == 1, f"{name}: {found}"
+        wanted[name] = METHOD_WORDS.get(found[0]) or int(found[0].replace(",", ""))
+    if test_id == "GPU-01":
+        wanted["exact_max_partial_sum"] = 2 ** wanted["exact_max_partial_sum"]
+    assert TESTS[test_id]["method_params"] == wanted
+
+
+def test_the_long_hold_uses_the_same_method_as_the_short_one():
+    row = next(row for row in MATRIX if row["id"] == "VRAM-03")
+    assert "Same buffers, windows and < 250 ms dispatches as VRAM-02" in row["metric"]
+    assert TESTS["VRAM-03"]["method_params"] == TESTS["VRAM-02"]["method_params"]
+
+
+def test_the_method_params_fit_the_code_and_each_other():
+    cpu, gpu, vram = (TESTS[test_id]["method_params"] for test_id in ("CPU-04", "GPU-01", "VRAM-02"))
+    assert 2 * 8 * cpu["n_long"] <= cpu["l1_max_kib"] * 1024        # int64 in and out
+    assert (gpu["exact_max_partial_sum"], gpu["freivalds_rounds"]) == (faults.EXACT_LIMIT, faults.CHECKS)
+    assert vram["aim_dispatch_ms"] < vram["max_dispatch_ms"] and vram["max_window_mib"] <= vram["slab_mib"]
 
 
 def test_the_counts_of_section_1():
@@ -151,6 +192,10 @@ def test_the_four_fault_classes_and_the_metric_names():
     ("suspect: thermal", "suspect: ghost"),
     ("max_silence_s: 3", "max_silence_s: 0"),
     ("max_silence_s: 3", "patience_s: 3"),
+    ("method_params: {l1", "method_parms: {l1"),
+    ("l1_max_kib: 16", "l1_max_kib: [16]"),
+    ("l1_max_kib: 16", "__class__: 16"),
+    ("method_params: {l1_max_kib: 16, n_short: 256, n_long: 1024}", "method_params: {}"),
     ("loop_hz: 10", "loop_hz: 11"),
     ("loop_hz: 1,", "loop_hz: 0,"),
     ("RUN:LIMITED", "RUN:SOMEHOW"),
