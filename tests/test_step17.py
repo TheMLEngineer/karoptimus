@@ -208,6 +208,16 @@ def test_the_drive_is_filled_until_it_is_steady_or_the_allowance_is_used(monkeyp
     assert found.plant.metrics[0]["value"] > 0.20
 
 
+def test_a_file_that_closes_in_the_middle_hides_no_socket(monkeypatch):
+    def readlink(path):
+        if path.endswith("/4"):
+            raise FileNotFoundError(path)
+        return f"socket:[{path[-1]}0]"
+    monkeypatch.setattr(network.os, "listdir", lambda _: ["3", "4", "5"])
+    monkeypatch.setattr(network.os, "readlink", readlink)
+    assert network.inodes_of("self") == {"30", "50"}
+
+
 FAKE_SERVER = """
 import http.server, json, sys, threading, time
 told = dict(zip(sys.argv[1::2], sys.argv[2::2]))

@@ -142,14 +142,19 @@ def nowhere(address_: str) -> bool:
 
 
 def inodes_of(pid: int | str) -> set[str]:
+    """The numbers of all sockets of a program. A file that is closed in the middle must not hide the others."""
     found = set()
     try:
-        for entry in os.scandir(f"/proc/{pid}/fd"):
-            target = os.readlink(entry.path)
-            if target.startswith("socket:["):
-                found.add(target[8:-1])
+        names = os.listdir(f"/proc/{pid}/fd")
     except OSError:
-        pass        # somebody else's program, or it has just ended
+        return found        # somebody else's program, or it has just ended
+    for name in names:
+        try:
+            target = os.readlink(f"/proc/{pid}/fd/{name}")
+        except OSError:
+            continue        # closed since, such as the folder that was just read
+        if target.startswith("socket:["):
+            found.add(target[8:-1])
     return found
 
 
