@@ -80,6 +80,7 @@ Measured again for the second build, with `python tools/spike.py`.
 - [x] `karoptimus run --level l3 --json --bundle out/rtx4090_l3.zip`: exit 0 after 58 minutes. 54 OK, 9 NOTE, 4 not checked, no FAIL, no missed plant. 13,412 sensor lines, packed to 0.3 MB. Longest silence of a sensor 1.9 s, with one reading per second.
 - [x] `karoptimus replay out/rtx4090_l3.zip`: `IDENTICAL`, verdict SHA-256 `83c21a084bb6ff7ca1272975654e9938c244344d68e3ab82aea01ee144c63fd8`.
 - [x] No wrong bit and no wrong product anywhere: main memory held for 240 s under load, card memory held for 240 s, 15 minutes with all parts together.
+- [x] Repeats on December 26 with `--level l2`: memory 4 OK and 1 NOTE (RAM-05, some swapping, because other programs filled the memory); cooling 3 OK and 3 NOTE (COOL-02, COOL-03, COOL-06). Both `IDENTICAL`. RAM-04 and COOL-04 now had an earlier run to compare with: 94% of the best speed, and 9.5% more degrees per watt.
 - [x] MIX-04 noticed a run that had really been cut off in MIX-01, and named the test.
 - [x] `python tools/sabotage.py` on the code of step 17: `10 of 10 noticed`.
 - [x] `karoptimus-sysprobe`, the read-only helper for root, is written and tested with a made-up table. **Nobody has run it as root yet.**
@@ -92,7 +93,7 @@ Measured again for the second build, with `python tools/spike.py`.
 - TRAIN-01 missed its plant because the small net ran away into NaN, and two nets full of NaN look like twins. The step size is smaller now, and a net with NaN is an error.
 - SYS-02 counted the line "Correctable Errors collector initialized" as a hardware error, 17 times.
 - The memory tests held up the telemetry for 3 s, and the watchdog ended the run. The limit stayed, the tests work in smaller pieces now.
-- COOL-06 took a fan that was still fast from earlier tests as "at rest". The speed at the start of the run counts too now.
+- COOL-06 took a fan that was still fast from earlier tests as "at rest". The speed at the start of the run counts too now. **That didn't settle it:** in the repeat the fans ran at 4,700 to 4,800 rpm from the first second, and five minutes after the load still at 4,600 to 4,700. The NOTE stays, and nobody knows yet whether the fans ever go slower here.
 
 ### Step 18: disturbed on purpose, on the real RTX 4090
 
