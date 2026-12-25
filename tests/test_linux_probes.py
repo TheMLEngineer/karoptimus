@@ -1,6 +1,5 @@
 """The arithmetic of the Linux tests, checked without hardware."""
 
-import hashlib
 import struct
 from types import SimpleNamespace
 
@@ -9,7 +8,7 @@ import pytest
 
 from karoptimus.adapters.linux import models
 from karoptimus.adapters.linux.bench import MODULES, PROBES, Linux
-from karoptimus.engine import roofline
+from karoptimus.engine import downloader, roofline
 from karoptimus.engine.judge import is_caught, judge_line
 from karoptimus.registry.load import ids_for_level, installed, metric_names
 
@@ -284,63 +283,21 @@ def test_the_header_of_a_model_is_read_without_the_weights(tmp_path):
         models.read_header(tmp_path / "no.gguf")
 
 
-class Web:
-    """A small web server that breaks off once in the middle."""
+def test_the_reference_model_comes_through_the_checked_download(tmp_path, monkeypatch):
+    answers = iter(["no_room", "corrupt", "interrupted", "ok"])
 
-    def __init__(self, data):
-        self.data, self.asked = data, []
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *_):
-        pass
-
-    def stream(self, _method, _url, headers):
-        self.asked.append(headers)
-        have = int(headers["Range"][6:-1]) if headers else 0
-        rest = self.data[have:]
-
-        class Answer:
-            status_code = 206 if have else 200
-
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *_):
-                pass
-
-            def raise_for_status(self):
-                pass
-
-            def iter_bytes(self, _):
-                yield rest[:len(rest) // 2]
-                if not have:
-                    raise ConnectionError("cut")
-                yield rest[len(rest) // 2:]
-        return Answer()
-
-
-def test_a_broken_download_goes_on_where_it_stopped(tmp_path, monkeypatch):
-    data = bytes(range(256)) * 40
-    monkeypatch.setattr(models, "SHA256", hashlib.sha256(data).hexdigest())
-    monkeypatch.setattr(models, "SIZE", len(data))
-    web = Web(data)
-    with pytest.raises(ConnectionError):
-        models.fetch(tmp_path, client=web)
-    assert models.cached(tmp_path) is None
-    assert models.fetch(tmp_path, client=web).read_bytes() == data
-    assert web.asked == [{}, {"Range": f"bytes={len(data) // 2}-"}]
-    assert models.cached(tmp_path) and models.fetch(tmp_path, client=None).name == models.NAME
-
-
-def test_a_wrong_download_is_thrown_away(tmp_path, monkeypatch):
-    web = Web(b"something else" * 10)
-    with pytest.raises(ConnectionError):
-        models.fetch(tmp_path, client=web)
-    with pytest.raises(models.WrongModel):
-        models.fetch(tmp_path, client=web)
-    assert list(tmp_path.iterdir()) == []
+    def fetch(order, target, **_):
+        assert (order.url, order.size, order.sha256) == (models.URL, models.SIZE, models.SHA256)
+        assert target == tmp_path / models.NAME
+        return downloader.Fetched(next(answers), target, detail="told")
+    monkeypatch.setattr(downloader, "fetch", fetch)
+    for error in (models.NoRoom, models.WrongModel, ConnectionError):
+        with pytest.raises(error, match="told"):
+            models.fetch(tmp_path)
+    assert models.fetch(tmp_path) == tmp_path / models.NAME
+    monkeypatch.setattr(models, "SIZE", 3)
+    (tmp_path / models.NAME).write_bytes(b"abc")
+    assert models.fetch(tmp_path) == tmp_path / models.NAME        # it's there, so nothing is asked
 
 
 def test_without_a_model_the_reason_is_plain(tmp_path, monkeypatch):

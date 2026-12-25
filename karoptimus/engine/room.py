@@ -23,9 +23,10 @@ def room(folder: Path) -> Room:
                 bool(told.f_flag & os.ST_RDONLY), told.f_favail if told.f_files else None)   # btrfs counts no files
 
 
-def enough_for(folder: Path, size: int) -> str | None:
-    """Half as much again as the file, and 2 GB for everybody else. Returns what is wrong, or None."""
-    found, needed = room(folder), 1.5 * size / 1e9 + 2
+def enough_for(folder: Path, size: int, already: int = 0) -> str | None:
+    """Half as much again as the file, and 2 GB for everybody else. What is `already` there needs no new room.
+    Returns what is wrong, or None."""
+    found, needed = room(folder), (1.5 * size - already) / 1e9 + 2
     if found.read_only:
         return "the drive is read-only"
     if found.usable_gb < needed:

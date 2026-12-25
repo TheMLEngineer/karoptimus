@@ -16,6 +16,7 @@ from karoptimus.adapters.base import Found, Measurement, NotChecked, metric
 from karoptimus.adapters.linux import models
 from karoptimus.adapters.linux.bench import Linux, probe
 from karoptimus.adapters.linux.probes.readings import drive_record
+from karoptimus.engine.downloader import file_sha256
 from karoptimus.engine.watchdog import drive_floor_gb
 
 MIB = 1024 ** 2
@@ -81,7 +82,7 @@ def models_intact(bench: Linux) -> Found:
 
     def measured(file: Path, planted: bool) -> Measurement:
         told = "a copy in memory with one changed bit" if planted else f"{path.name}, {models.SIZE / 1e9:.2f} GB"
-        return Measurement([metric("sha256_equal", models.sha256(file) == models.SHA256, "bool")], 1, told)
+        return Measurement([metric("sha256_equal", file_sha256(file) == models.SHA256, "bool")], 1, told)
     with models.FlippedCopy(path, models.SIZE // 2, 5) as spoiled:
         plant = measured(spoiled, True)
     return Found(plant, measured(path, False))

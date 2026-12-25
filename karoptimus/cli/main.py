@@ -13,7 +13,7 @@ from pathlib import Path
 
 from karoptimus import __version__
 from karoptimus.adapters import mock_replay
-from karoptimus.engine import bundle, faults, matcher, runner
+from karoptimus.engine import bundle, downloader, faults, matcher, runner, setup
 from karoptimus.engine.gguf_meta import read_header
 from karoptimus.engine.judge import judge
 from karoptimus.engine.recorder import Recorder
@@ -112,8 +112,7 @@ def this_machine():
 
 
 def run(arguments: argparse.Namespace) -> int:
-    if hasattr(os, "geteuid") and os.geteuid() == 0:
-        raise PermissionError("don't run this as root. No test needs it")
+    _not_as_root()
     out = Path(arguments.bundle) if arguments.bundle else None
     if out and out.exists() and not arguments.force:
         raise FileExistsError(f"{out.name} exists already. Choose another name, or add --force")
@@ -163,6 +162,72 @@ def match(arguments: argparse.Namespace) -> int:
     return 0 if found.answer == "yes" else 1
 
 
+def _progress(name: str):
+    """One line for each tenth of a download."""
+    told = set()
+
+    def say(at: int, size: int) -> None:
+        tenth = 10 * at // size
+        if tenth not in told:
+            told.add(tenth)
+            print(f"{name}: {tenth * 10}% of {size / 1e9:.1f} GB", file=sys.stderr, flush=True)
+    return say
+
+
+def set_up(arguments: argparse.Namespace) -> int:
+    """Try it. Without --download only files that are here already are tried."""
+    _not_as_root()
+    report = _opened(arguments.report).report
+    kind = matcher.KINDS[arguments.kv]
+    found = matcher.match(report, installed_models(), None, kind, arguments.context, overrule=arguments.overrule)
+    if found.answer == "blocked":
+        _say(arguments, "\n".join(found.lines), {"outcome": "blocked", "lines": found.lines})
+        return 1
+    if sys.platform != "linux":
+        raise NotImplementedError("trying a model works on Linux only so far")
+    from karoptimus.adapters.linux import models as files
+    from karoptimus.adapters.linux.tryit import Guard, loader
+    with Guard() as guard:
+        if arguments.own:
+            choices = [setup.Choice(arguments.own.name, loader(arguments.own, guard, arguments.context, kind))]
+        else:
+            if arguments.model:
+                wanted = [model for model in installed_models() if model["id"] == arguments.model]
+                if not wanted:
+                    raise ValueError(f"unknown model: {arguments.model}")
+            else:
+                wanted = setup.order(installed_models(), found.match["candidates"])
+            choices = [setup.Choice(model["id"], _getter(model, files.folder(), guard, arguments.download, loader,
+                                                         arguments.context, kind)) for model in wanted]
+        done = setup.set_up(choices, matcher.memory(report).machine,
+                            lambda text: print(text, file=sys.stderr, flush=True))
+    _say(arguments, "\n".join(done.lines()), done.document())
+    return 0 if done.outcome == "ready" else 1
+
+
+def _getter(model: dict, folder: Path, guard, download: bool, loader, context: int, kind: str):
+    """Fetches the file only when it's the turn of this model, and only if the person asked for downloads."""
+    def load():
+        path = setup.is_there(folder, model)
+        if path is None:
+            if not download:
+                raise FileNotFoundError(f"{model['id']} isn't here ({model['size_bytes'] / 1e9:.1f} GB). "
+                                        "Add --download to fetch it")
+            target = folder / model["url"].rsplit("/", 1)[-1]
+            done = downloader.fetch(downloader.Order(model["url"], model["size_bytes"], model["sha256"]), target,
+                                    go_on=guard.go_on, too_hot=guard.too_hot, say=_progress(model["id"]))
+            if done.status != "ok":
+                raise RuntimeError(f"{done.help_code or done.status}: {done.detail}")
+            path = done.path
+        return loader(path, guard, context, kind)()
+    return load
+
+
+def _not_as_root() -> None:
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        raise PermissionError("don't run this as root. No test needs it")
+
+
 def _part(words: str | None) -> str | None:
     """The part by its name, or by the first letters of its test IDs: "Processor" or "cpu"."""
     if words is None:
@@ -208,6 +273,15 @@ def _parser() -> argparse.ArgumentParser:
     fits.add_argument("--include-research", action="store_true", help="also models without a licence for business")
     fits.add_argument("--overrule", action="store_true",
                       help=f"go on after a FAIL in {', '.join(sorted(matcher.MAY_BE_OVERRULED))}, and only there")
+    tried = command("setup", set_up, "try the model that fits, with 4 gates and at most 2 steps down")
+    tried.add_argument("--report", required=True, help="the bundle of a run, such as run.zip")
+    which = tried.add_mutually_exclusive_group()
+    which.add_argument("--own", type=Path, help="try this GGUF file")
+    which.add_argument("--model", help="try this one from the list, such as qwen3-8b-q4_k_m")
+    tried.add_argument("--download", action="store_true", help="fetch a model that isn't here yet")
+    tried.add_argument("--kv", choices=matcher.KINDS, default="f16", help="how the memory of the chat is stored")
+    tried.add_argument("--context", type=int, default=matcher.CONTEXT, help="tokens that get room")
+    tried.add_argument("--overrule", action="store_true", help="as with match")
     return parser
 
 

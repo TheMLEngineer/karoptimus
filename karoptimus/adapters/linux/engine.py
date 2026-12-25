@@ -37,7 +37,7 @@ def _logprob_of_the_best(logits: np.ndarray) -> float:
 
 
 class Engine:
-    def __init__(self, model: Path, context: int = CONTEXT, layers: int = -1):
+    def __init__(self, model: Path, context: int = CONTEXT, layers: int = -1, kv_kind: str = "F16"):
         """With `layers` 0 the processor does everything, and the card isn't asked for anything.
 
         Flash attention is asked for by name. Without it long chats take half as long again, and the default of the
@@ -50,9 +50,10 @@ class Engine:
         if _LISTENER is None:
             _LISTENER = llama_cpp.llama_log_callback(lambda level, text, _: _LOG.append(text.decode(errors="replace")))
         llama_cpp.llama_log_set(_LISTENER, ctypes.c_void_p())
-        begin = len(_LOG)
+        begin, kind = len(_LOG), getattr(llama_cpp, f"GGML_TYPE_{kv_kind}")
         self._llama = llama_cpp.Llama(str(model), n_gpu_layers=layers, n_ctx=context, verbose=False, seed=1,
-                                      offload_kqv=layers != 0, op_offload=layers != 0, flash_attn=True)
+                                      offload_kqv=layers != 0, op_offload=layers != 0, flash_attn=True,
+                                      type_k=kind, type_v=kind)
         self.log = "".join(_LOG[begin:])
         self.context = context
 
@@ -108,6 +109,23 @@ class Engine:
             if place < count:
                 llama.eval(tokens[-1:])
         return Answer(tuple(tokens), tuple(map(_logprob_of_the_best, answers)), first, tuple(gaps))
+
+    def answer(self, messages: list[dict], most: int, go_on: Callable[[], None] = lambda: None,
+               say: Callable[[str], None] = lambda piece: None) -> tuple[tuple[int, ...], str]:
+        """A chat in the model's own form, always with the most likely token. Returns the tokens and the text."""
+        llama, pieces = self._llama, []
+        llama.reset()
+        begin = None
+        for chunk in llama.create_chat_completion(messages, temperature=0.0, seed=42, max_tokens=most, stream=True):
+            go_on()
+            piece = chunk["choices"][0]["delta"].get("content")
+            if piece:
+                if begin is None:
+                    begin = llama.n_tokens      # the question is in the memory now, the answer comes after it
+                pieces.append(piece)
+                say(piece)
+        end = llama.n_tokens
+        return tuple(int(token) for token in llama.input_ids[begin or end:end]), "".join(pieces)
 
     def follow(self, prompt: str, tokens: tuple[int, ...], go_on: Callable[[], None] = lambda: None) -> np.ndarray:
         """The logits after the prompt and after each of these tokens, whatever this engine itself would have said."""
