@@ -78,3 +78,11 @@ def test_the_false_reading_is_marked_as_planted_and_simulated(tmp_path):
 def test_nothing_is_left_on_the_disk(tmp_path):
     faults.corrupt()
     assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("arrives", range(20))
+def test_a_load_that_arrives_halfway_is_no_stall(monkeypatch, arrives):
+    calls = iter(range(100))
+    monkeypatch.setattr(faults, "_step", lambda delay=0.0: (0.001 if next(calls) < arrives else 0.004) + delay)
+    values = {m["name"]: m["value"] for m in faults.stall().metrics}
+    assert values["clean_slowdown"] == 1 and values["slowdown"] >= 3

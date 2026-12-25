@@ -131,6 +131,7 @@ Seven areas were looked at once more. What was wrong, and what it is now:
 - [x] `1005574`, `58d2161` The watchdog stops at once 2 °C before a shutdown. `karoptimus-sysprobe` opens two files and nothing else.
 - [x] `6bd8e77` Found on the way: the cooling part claimed 3,000 s of checking for one heat run of 900 s, because four tests read the same run. Now its time counts once.
 - [x] Found on the way: tests named the time they were planned to take. Now the runner measures it, and no test can claim more than it took. The `38 s` in the bundles below come from before that.
+- [x] Found on the way: with other programs at work, `verify-detector` could call itself NOT VERIFIED, because the control of the planted delay was timed after its reference and not beside it. Now each control is compared with its neighbour. Under a load that comes and goes, the control's 99th percentile fell from 2.53 to 1.02. The limit is still 3.
 
 | What | Before | After |
 | --- | --- | --- |
@@ -142,7 +143,7 @@ Seven areas were looked at once more. What was wrong, and what it is now:
 
 AI-05 was slow because flash attention was off. With it, one token after 15,900 others takes 2.24 ms.
 
-- [x] `python tools/extract_spec.py --check`: 6 times `same`. `pytest -q`: `1412 passed`, none skipped, none xfailed. `python tools/sabotage.py`: `10 of 10 noticed`. `verify-detector`: `4 of 4 = VERIFIED`.
+- [x] `python tools/extract_spec.py --check`: 6 times `same`. `pytest -q`: `1432 passed`, none skipped, none xfailed. `python tools/sabotage.py`: `10 of 10 noticed`. `verify-detector`: `4 of 4 = VERIFIED`.
 - [x] `karoptimus run --level l1 --bundle out/m2_fixed_l1.zip`: exit 0, 13 OK, 1 NOTE (COOL-03). `replay`: `IDENTICAL`, verdict SHA-256 `aed10bbcf732a4496ee34a4b9d8187ae442b7fcdbb95ba692921b44e40c83629`.
 - [x] `run --level l2 --part Cooling`: exit 0, COOL-06 OK, NOTE for COOL-02 and COOL-03: processor and card slowed themselves down for heat. After 15 minutes the card held 87 °C at 65 W, 14% more degrees per watt than in the best earlier run. `IDENTICAL`, `6c21ddce…`.
 - [x] `run --level l2 --part "AI answers"`: exit 0, AI-05 OK, NOTE for AI-04 (the first answers after a start differ by 24% in speed). AI-03 waits for a confirmed mark, AI-07 for `llama-server`. `IDENTICAL`, `34380466…`.

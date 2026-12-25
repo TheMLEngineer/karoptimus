@@ -112,8 +112,10 @@ def _step(delay: float = 0.0) -> float:
 
 def stall() -> PlantedFault:
     _step()     # the first call also pays for warming up
-    usual = statistics.median(_step() for _ in range(9))
-    clean = statistics.median(_step() for _ in range(5)) / usual
+    # Each control is compared with its neighbour, so a load that comes or goes in between can't look like a stall.
+    steps = [_step() for _ in range(18)]
+    usual = statistics.median(steps[::2])
+    clean = statistics.median(after / before for before, after in zip(steps[::2], steps[1::2], strict=True))
     slow, ms = _timed(lambda: _step(delay=max(0.05, 9 * usual)) / usual)
     return PlantedFault("STALL", [_metric("slowdown", round(slow, 3), "ratio"),
                                   _metric("clean_slowdown", round(clean, 3), "ratio")], ms)
