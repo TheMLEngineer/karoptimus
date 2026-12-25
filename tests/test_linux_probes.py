@@ -217,6 +217,12 @@ def test_a_rising_or_throttled_curve_is_a_note():
     assert status("COOL-02", heat.levelling({"gpu0": []}, 300)) == "NOT_CHECKED"
 
 
+def test_one_heat_run_counts_its_time_once():
+    seen = heat.HeatRun(900)
+    parts = [heat.Measurement(seconds=900) for _ in range(3)]
+    assert [seen.once(heat.Measurement(), part).real.seconds for part in parts] == [900, 0, 0]
+
+
 def test_a_brake_far_below_the_limit_points_to_a_hot_spot():
     normal = {"temp_c": 87.0, "throttle": ["THERMAL"]}
     assert status("COOL-05", heat.hot_spot([normal], 87.0, 1)) == "OK"

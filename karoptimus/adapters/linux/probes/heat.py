@@ -28,6 +28,12 @@ class HeatRun:
     late: dict[str, list[dict]] = field(default_factory=dict)       # the last third of them
     speeds: dict[str, list[float]] = field(default_factory=dict)    # part: rounds per second, step by step
     slowed: dict[str, list[float]] = field(default_factory=dict)    # the same in the planted minute
+    told: bool = False
+
+    def once(self, plant: Measurement, real: Measurement) -> Found:
+        """Several tests read this one run. Only the first may count its time, or the report would claim it again."""
+        real.seconds, self.told = 0 if self.told else round(self.load_s, 1), True
+        return Found(plant, real)
 
 
 def settle(bench: Linux, least_s: float, most_s: float) -> dict[str, float]:
@@ -119,7 +125,7 @@ def last_against_early(speeds: dict[str, list[float]], load_s: float) -> Measure
 def speed_when_hot(bench: Linux) -> Found:
     seen = heat_run(bench)
     planted = {part: [*steps[:-len(seen.slowed[part])], *seen.slowed[part]] for part, steps in seen.speeds.items()}
-    return Found(last_against_early(planted, seen.load_s), last_against_early(seen.speeds, seen.load_s))
+    return seen.once(last_against_early(planted, seen.load_s), last_against_early(seen.speeds, seen.load_s))
 
 
 def levelling(late: dict[str, list[dict]], seconds: float) -> Measurement:
@@ -141,7 +147,7 @@ def levels_off(bench: Linux) -> Found:
     climbing = {device: [{**look, "temp_c": look["temp_c"] + 6 * place / len(looks), "throttle": []}
                          for place, look in enumerate(looks) if "temp_c" in look]
                 for device, looks in seen.late.items() if device != "machine"}
-    return Found(levelling(climbing, seen.load_s / 3), levelling(
+    return seen.once(levelling(climbing, seen.load_s / 3), levelling(
         {device: looks for device, looks in seen.late.items() if device != "machine"}, seen.load_s / 3))
 
 
@@ -166,7 +172,7 @@ def degrees_per_watt(bench: Linux) -> Found:
         return Measurement([metric("heat_resistance_vs_best", value / best, "ratio", 3),
                             metric("c_per_w", value, "C/W", 3), metric("best_c_per_w", best, "C/W", 3), *facts],
                            seen.load_s, f"after {seen.load_s / 60:.1f} min of load, against the best earlier run")
-    return Found(measured(max(now, best) * 1.3), measured(now))
+    return seen.once(measured(max(now, best) * 1.3), measured(now))
 
 
 def hot_spot(looks: list[dict], limit_c: float, seconds: float) -> Measurement:
@@ -188,8 +194,8 @@ def hidden_hot_spot(bench: Linux) -> Found:
     if limit is None or not seen.hot.get("gpu0"):
         raise NotChecked("NO_SENSOR", "no card that tells about its brakes")
     planted = {**seen.hot["gpu0"][-1], "temp_c": limit - 22, "throttle": ["THERMAL"]}
-    return Found(hot_spot([*seen.hot["gpu0"], planted], limit, seen.load_s),
-                 hot_spot(seen.hot["gpu0"], limit, seen.load_s))
+    return seen.once(hot_spot([*seen.hot["gpu0"], planted], limit, seen.load_s),
+                     hot_spot(seen.hot["gpu0"], limit, seen.load_s))
 
 
 def fan_is_fine(idle: float, load: float, zone_c: float | None, rules: dict) -> bool:
