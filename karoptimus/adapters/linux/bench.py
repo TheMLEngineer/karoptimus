@@ -22,7 +22,7 @@ from karoptimus.adapters.linux.nvidia import NoNvidia, Nvidia
 from karoptimus.adapters.linux.sensors import Sensors, card_source, link_errors, words
 
 PROBES: dict[str, Callable[["Linux"], Found]] = {}
-MODULES = ("readings", "processor", "graphics", "ai")
+MODULES = ("readings", "processor", "host", "heat", "graphics", "ai")
 # Health before writes and room before a load come first. What looks back at the run comes last.
 FIRST, LAST = ("PWR-01", "SSD-01", "VRAM-01"), ("COOL-03", "SYS-03")
 ON_CARD = ("GPU", "VRAM", "PCIE", "AI", "TRAIN", "MIX", "COOL")
@@ -51,6 +51,8 @@ class Linux:
         self.run = None
         self.started, self.brakes_before = 0.0, 0
         self.pid = os.getpid()
+        self.shorter = 1.0      # below 1 all long tests take less time, and their coverage says so
+        self.heat = None        # the one heat run, see probes/heat.py
         self._card: Card | None = None
         self._engine: Engine | None = None
         self._header: models.Header | None = None
@@ -79,6 +81,21 @@ class Linux:
             except NoCard as error:
                 raise NotChecked("NO_GPU", str(error)) from error
         return self._card
+
+    def lasting(self, seconds: float) -> float:
+        return max(1.0, round(seconds * self.shorter, 1))
+
+    def cache_bytes(self) -> int:
+        """The largest cache of the processor."""
+        sizes = [text(file) or "" for file in Path("/sys/devices/system/cpu/cpu0/cache").glob("index*/size")]
+        return max((int(size[:-1]) * 1024 for size in sizes if size.endswith("K")), default=32 * 1024 ** 2)
+
+    def model_gb(self) -> float:
+        """The size of the model, or of the reference model while none is here."""
+        try:
+            return (self.header().file_bytes + self.header().cache_bytes()) / 1e9
+        except NotChecked:
+            return models.SIZE / 1e9
 
     def model(self) -> Path:
         """The model that the user named, or the small reference model."""

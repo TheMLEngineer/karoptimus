@@ -34,6 +34,10 @@ class History:
     def reference(self, name: str, higher_is_better: bool = True) -> float | None:
         return baseline_ref([run["values"][name] for run in self._clean() if name in run["values"]], higher_is_better)
 
+    def lowest(self, name: str) -> float | None:
+        """For values with a floor, such as a fan at rest."""
+        return min((run["values"][name] for run in self._clean() if name in run["values"]), default=None)
+
     def last_versions(self) -> dict[str, str] | None:
         return next((run["versions"] for run in reversed(self._clean()) if run.get("versions")), None)
 

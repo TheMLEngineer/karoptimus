@@ -15,7 +15,7 @@ from karoptimus.registry.load import ids_for_level, installed, metric_names
 
 for module in MODULES:
     __import__(f"karoptimus.adapters.linux.probes.{module}")
-from karoptimus.adapters.linux.probes import graphics, readings  # noqa: E402
+from karoptimus.adapters.linux.probes import graphics, heat, readings  # noqa: E402
 
 TESTS = {test["id"]: test for test in installed()["tests"]}
 
@@ -96,6 +96,40 @@ def test_the_forecast():
 def test_every_value_that_a_plant_shows_is_known_to_the_recorder():
     assert {"headroom_gb", "eta", "chip_in_use", "longest_dispatch_ms"} <= metric_names(installed())
     assert is_caught(TESTS["VRAM-01"]["marks"], "NOTE", {"metrics": graphics.room(1, 2, 1, "").metrics})
+
+
+# ---- The heat run ----
+
+def test_the_last_minute_is_compared_with_minute_three():
+    steady, fading = [100.0] * 180, [130.0] * 12 + [100.0] * 156 + [70.0] * 12      # 15 min in steps of 5 s
+    assert status("COOL-01", heat.last_against_early({"card": steady}, 900)) == "OK"
+    result = heat.last_against_early({"processor": steady, "card": fading}, 900)
+    values = {metric["name"]: metric["value"] for metric in result.metrics}
+    assert values["part"] == "card" and values["hot_speed_ratio"] == 0.7
+    assert values["first_10_s_ratio"] == pytest.approx(130 / 70, abs=0.001)
+    assert status("COOL-01", result) == "NOTE"
+
+
+def test_a_rising_or_throttled_curve_is_a_note():
+    flat = [{"temp_c": 80.0, "throttle": ["POWER_CAP"]}] * 40
+    rising = [{"temp_c": 80.0 + place / 10, "throttle": []} for place in range(40)]
+    assert status("COOL-02", heat.levelling({"gpu0": flat}, 300)) == "OK"     # a power cap isn't heat
+    assert status("COOL-02", heat.levelling({"gpu0": flat, "cpu": rising}, 300)) == "NOTE"
+    assert status("COOL-02", heat.levelling({"gpu0": [{"temp_c": 80.0, "throttle": ["THERMAL"]}]}, 300)) == "NOTE"
+    assert status("COOL-02", heat.levelling({"gpu0": []}, 300)) == "NOT_CHECKED"
+
+
+def test_a_brake_far_below_the_limit_points_to_a_hot_spot():
+    normal = {"temp_c": 87.0, "throttle": ["THERMAL"]}
+    assert status("COOL-05", heat.hot_spot([normal], 87.0, 1)) == "OK"
+    assert status("COOL-05", heat.hot_spot([normal, {"temp_c": 65.0, "throttle": ["THERMAL"]}], 87.0, 1)) == "NOTE"
+
+
+def test_the_fan_that_gains_least_counts():
+    calm = {"cpu": 2400.0, "gpu": 0.0}
+    assert status("COOL-06", heat.speeding_up(calm, {"cpu": 4800.0, "gpu": 3000.0})) == "OK"
+    assert status("COOL-06", heat.speeding_up(calm, {"cpu": 2400.0, "gpu": 3000.0})) == "NOTE"
+    assert status("COOL-06", heat.speeding_up(calm, {"cpu": 4800.0, "gpu": 0.0})) == "NOTE"
 
 
 # ---- The model file ----
