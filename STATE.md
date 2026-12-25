@@ -1,13 +1,10 @@
 # State of Milestones 1 and 2
 
-Milestone 1 is closed with step 12. Milestone 2, steps 13 to 18, is being built a second time from scratch, on the branch `milestone-2`. The first attempt is kept on the branch `milestone-2-first-attempt`. The order of all steps is in `ROADMAP.md`. Every tick carries one line of proof, taken from a command on December 25, 2026.
+Milestone 1 is closed with step 12. Milestone 2, steps 13 to 18, was built a second time from scratch, on the branch `milestone-2`. The first attempt is kept on the branch `milestone-2-first-attempt`. The order of all steps is in `ROADMAP.md`. Every tick carries one line of proof, taken from a command on December 25 or 26, 2026.
 
 ## Blocked
 
-**Free space, since December 26, 2026, 0:18.** Another program is filling the drive. Below 15% free space the watchdog stops every live run, as it should. The limit stays. These have to wait:
-
-- the last run of step 18 (`tools/chaos.py`). Its values from the run before are known, but the bundles of that run were overwritten by stopped runs
-- the repeat of the cooling and memory tests after the correction to COOL-06
+Nothing.
 
 ## Steps
 
@@ -96,6 +93,29 @@ Measured again for the second build, with `python tools/spike.py`.
 - SYS-02 counted the line "Correctable Errors collector initialized" as a hardware error, 17 times.
 - The memory tests held up the telemetry for 3 s, and the watchdog ended the run. The limit stayed, the tests work in smaller pieces now.
 - COOL-06 took a fan that was still fast from earlier tests as "at rest". The speed at the start of the run counts too now.
+
+### Step 18: disturbed on purpose, on the real RTX 4090
+
+- [x] `python tools/chaos.py out/chaos`: `7 of 7 cases came out as expected`, exit 0. Every case has a bundle, and all 7 replay as `IDENTICAL`.
+
+| Disturbance | What the tests said |
+| --- | --- |
+| nothing, before and after | OK |
+| another program fills the card's memory | VRAM-01 NOTE: 1.34 GB free, 1.52 GB needed |
+| 13 of 25 layers lie outside the card | SYS-01 FAIL, AI-01 NOTE at 21% of the forecast |
+| another program copies on the card without a break | VRAM-04 NOTE at 42% of the rated speed |
+| another program keeps one core busy | CPU-05 OK: a busy core isn't a weak one |
+| the run before was killed in GPU-04 | MIX-04 NOTE, naming GPU-04 |
+
+| Layers on the card | 25 of 25 | 20 | 12 | 6 | 0 |
+| --- | --- | --- | --- | --- | --- |
+| Tokens per second | 497 | 202 | 102 | 85 | 83 |
+
+One fifth of the layers outside the card already costs more than half of the speed.
+
+**One expectation was wrong, not the test.** At first the tool expected a NOTE for the busy core. CPU-05 measures how fast a core works, not how much of its time others take. One early run did give that NOTE, but for another core than the busy one. Now the case checks that no core is accused.
+
+**A real stop:** on December 26 a backup filled the drive during a run. The watchdog ended that run and every new one until there was more than 15% free space.
 
 ## The eight points of "Done means"
 
