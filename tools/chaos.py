@@ -11,7 +11,6 @@ It stops only programs that it has started itself, and always leaves room on the
 import argparse
 import contextlib
 import json
-import os
 import signal
 import subprocess
 import sys
@@ -20,6 +19,7 @@ from pathlib import Path
 
 from karoptimus.adapters.linux import models
 from karoptimus.adapters.linux.bench import Linux
+from karoptimus.adapters.linux.clock import cores
 from karoptimus.adapters.linux.engine import Engine
 from karoptimus.engine import runner
 from karoptimus.engine.history import History
@@ -88,8 +88,9 @@ class Chaos:
         folder.mkdir(parents=True, exist_ok=True)
         self.history = folder / "history.json"
 
-    def look(self, name: str, what: str, expect: dict[str, str], ids: list[str], layers: int | None = None) -> dict:
-        """One real run. `expect` says which test must notice, and with which status."""
+    def look(self, name: str, what: str, expect: dict[str, str], ids: list[str], layers: int | None = None,
+             named: tuple[str, object] | None = None) -> None:
+        """One real run. `expect` says which test must notice, and with which status. `named` is a value it gives."""
         machine = Linux()
         try:
             if layers is not None:
@@ -100,15 +101,16 @@ class Chaos:
         (self.folder / f"{name}.zip").write_bytes(done.data)
         tests = {test["id"]: test for test in done.replay.report["tests"]}
         entry = {"case": name, "what": what, "expected": expect,
-                 "noticed": all(tests[test_id]["status"] == status for test_id, status in expect.items()),
+                 "noticed": all(tests[test_id]["status"] == status for test_id, status in expect.items())
+                 and (named is None or named in [(metric["name"], metric["value"]) for test in tests.values()
+                                                 for metric in test["metrics"]]),
                  "ai_setup": done.replay.report["verdict"]["ai_setup"], "line": done.replay.report["verdict"]["line"],
-                 "tests": {test_id: {"status": test["status"], "reason": test["reason_code"],
+                 "tests": {test_id: {"status": test["status"], "reason": test.get("reason_code"),
                                      **{metric["name"]: metric["value"] for metric in test["metrics"]}}
                            for test_id, test in tests.items()}}
         self.found.append(entry)
         print(f"{'NOTICED' if entry['noticed'] else 'MISSED ':8}{name:16}"
               + ", ".join(f"{test_id} {test['status']}" for test_id, test in tests.items()), flush=True)
-        return entry
 
 
 def spill_curve(layers: int) -> list[dict]:
@@ -142,16 +144,16 @@ def main() -> int:
     with another_program(LOAD):
         chaos.look("card-busy", "another program copies on the card without a break", {"VRAM-04": "NOTE"},
                    ["VRAM-04", "AI-01"])
-    core = sorted(os.sched_getaffinity(0))[5]
+    core = list(cores())[5]     # of the ones that the tests use, one thread for each core
     with another_program(SPIN, str(core)):
-        entry = chaos.look("core-busy", f"another program keeps core {core} busy", {"CPU-05": "NOTE"}, ["CPU-05"])
-        entry["noticed"] = entry["noticed"] and entry["tests"]["CPU-05"].get("core_id") == core
+        chaos.look("core-busy", f"another program keeps core {core} busy", {"CPU-05": "NOTE"}, ["CPU-05"],
+                   named=("core_id", core))
     with another_program(RUN, str(chaos.history)) as victim:
         time.sleep(2)
         victim.send_signal(signal.SIGKILL)
         victim.wait()
-    entry = chaos.look("killed", "the run before was killed in the middle of GPU-04", {"MIX-04": "NOTE"}, ["MIX-04"])
-    entry["noticed"] = entry["noticed"] and entry["tests"]["MIX-04"].get("running_test") == "GPU-04"
+    chaos.look("killed", "the run before was killed in the middle of GPU-04", {"MIX-04": "NOTE"}, ["MIX-04"],
+               named=("running_test", "GPU-04"))
     chaos.look("calm-after", "nothing is disturbed any more", fine | {"MIX-04": "OK"}, CALM)
 
     curve, noticed = spill_curve(layers), sum(entry["noticed"] for entry in chaos.found)

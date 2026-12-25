@@ -103,7 +103,7 @@ def test_the_other_tests_run_live_too_in_a_short_form(tmp_path):
     tests = live(tmp_path, *sorted(others - {"PWR-05", "SSD-06", "MIX-05"}), shorter=0.05)
     assert len(tests) == 54
     for test_id, test in tests.items():
-        assert test["reason_code"] not in ("PLANT_MISSED", "WATCHDOG_ABORT"), test_id
+        assert test.get("reason_code") not in ("PLANT_MISSED", "WATCHDOG_ABORT"), test_id
         if test["status"] != "NOT_CHECKED":
             assert test["plant"]["caught"], test_id
     unchecked = {test_id for test_id, test in tests.items() if test["status"] == "NOT_CHECKED"}
