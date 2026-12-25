@@ -1,0 +1,154 @@
+"""The command line.
+
+Exit codes: 0 no FAIL, 1 a FAIL or a difference, 2 detector not verified, 3 stopped by the watchdog, 4 own error.
+"""
+
+import argparse
+import contextlib
+import sys
+import tempfile
+import uuid
+from pathlib import Path
+
+from karoptimus import __version__
+from karoptimus.adapters import mock_replay
+from karoptimus.engine import bundle, faults
+from karoptimus.engine.judge import judge
+from karoptimus.engine.recorder import Recorder
+from karoptimus.registry import load as registry
+from karoptimus.schemas.load import write_json
+
+OWN_ERROR = 4
+NOT_BUILT = "Not built yet: Milestone 2"
+
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, message: str):
+        # argparse would exit with 2, and here 2 means "detector not verified".
+        self.print_usage(sys.stderr)
+        self.exit(OWN_ERROR, f"{self.prog}: error: {message}\n")
+
+
+def _say(arguments: argparse.Namespace, text: str, document: dict) -> None:
+    print(write_json(document) if arguments.json else text)
+
+
+def verify_detector(arguments: argparse.Namespace) -> int:
+    planted = faults.plant_all()
+    proof = judge(registry.installed(), [fault.line() for fault in planted], [])["detector_proof"]
+    caught = sum(fault["caught"] for fault in proof)
+    verified = caught == len(proof)
+    rows, lines = [], []
+    for fault, result in zip(planted, proof, strict=True):
+        rows.append({**result, "simulated": fault.simulated, "ms_to_detect": fault.ms_to_detect})
+        how = "simulated" if fault.simulated else "real"
+        lines.append(f"{result['class']:<8} {how:<10} {'caught' if result['caught'] else 'MISSED'}"
+                     f"  {fault.ms_to_detect:.3f} ms")
+    lines.append(f"{caught} of {len(proof)} = {'VERIFIED' if verified else 'NOT VERIFIED'}")
+    _say(arguments, "\n".join(lines), {"faults": rows, "caught": caught, "verified": verified})
+    return 0 if verified else 2
+
+
+def demo(arguments: argparse.Namespace) -> int:
+    out = Path(arguments.out)
+    if out.exists() and not arguments.force:
+        raise FileExistsError(f"{out.name} exists already. Choose another name, or add --force")
+    catalog, level = registry.installed(), "L3_SOAK"
+    with tempfile.TemporaryDirectory(prefix="karoptimus-") as folder:
+        with Recorder(Path(folder), str(uuid.uuid4()), registry.metric_names(catalog)) as recorder:
+            recorder.begin()
+            faults.record(recorder, faults.plant_all())
+            mock_replay.play(recorder, catalog, mock_replay.MockReplay(catalog),
+                             registry.ids_for_level(catalog, level))
+            recorder.end()
+        data = bundle.build(Path(folder), registry.installed_bytes(), mock_replay.MACHINE, level,
+                            loop_hz=1, strict=arguments.strict)
+    out.write_bytes(data)
+    result = bundle.replay(data)
+    code = result.report["run"]["exit_code"]
+    top = result.verdict["verdict"]
+    _say(arguments, f"{top['line']}\nStatus {top['status']}, AI setup {top['ai_setup']}, suspect {top['suspect']}\n"
+                    f"Written: {out.name}. All values are made up, only the four detector faults are real checks.",
+         {"synthetic": True, "bundle": out.name, "verdict": top, "verdict_sha256": result.sha256, "exit_code": code})
+    return code
+
+
+def replay(arguments: argparse.Namespace) -> int:
+    path = Path(arguments.bundle)
+    if path.stat().st_size > bundle.MAX_BYTES:
+        raise bundle.BundleError("larger than 200 MB")
+    result = bundle.replay(path.read_bytes())
+    own_catalog = result.catalog == registry.installed_bytes()
+    lines = ["IDENTICAL" if result.difference is None else f"DIFFERENT: {result.difference}",
+             f"verdict SHA-256 {result.sha256}", result.verdict["verdict"]["line"]]
+    if not own_catalog:
+        lines.append("Note: this bundle carries another catalog than the installed one. Its marks may differ.")
+    _say(arguments, "\n".join(lines),
+         {"result": "IDENTICAL" if result.difference is None else "DIFFERENT", "difference": result.difference,
+          "verdict_sha256": result.sha256, "verdict": result.verdict["verdict"], "installed_catalog": own_catalog})
+    return 0 if result.difference is None else 1
+
+
+def list_tests(arguments: argparse.Namespace) -> int:
+    tests = registry.installed()["tests"]
+    lines = []
+    for test in tests:
+        cells = "  ".join(f"{name}: {cell or '-'}" for name, cell in test["platforms"].items())
+        lines.append(f"{test['id']:<9}{test['part']}: {test['name']}\n         {cells}")
+    lines.append(f"{len(tests)} tests in {len({test['part'] for test in tests})} parts")
+    _say(arguments, "\n".join(lines),
+         {"tests": [{key: test[key] for key in ("id", "part", "name", "platforms")} for test in tests]})
+    return 0
+
+
+def run(arguments: argparse.Namespace) -> int:
+    _say(arguments, NOT_BUILT, {"error": NOT_BUILT})
+    return OWN_ERROR
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = _Parser(prog="karoptimus", description="Judges hardware measurements and replays every verdict.")
+    parser.add_argument("--version", action="version", version=__version__)
+    commands = parser.add_subparsers(dest="command", required=True, parser_class=_Parser)
+
+    def command(name: str, function, text: str) -> argparse.ArgumentParser:
+        added = commands.add_parser(name, help=text, description=text)
+        added.add_argument("--json", action="store_true", help="answer in JSON")
+        added.set_defaults(function=function)
+        return added
+
+    command("verify-detector", verify_detector, "plant four faults and prove that all four are caught")
+    made_up = command("demo", demo, "write a bundle with made-up values, marked SYNTHETIC")
+    made_up.add_argument("--out", required=True, help="the zip file to write")
+    made_up.add_argument("--force", action="store_true", help="replace the file if it exists")
+    made_up.add_argument("--strict", action="store_true", help="a NOTE counts as exit code 1")
+    command("replay", replay, "judge a bundle again and compare").add_argument("bundle", help="the bundle's zip file")
+    command("list", list_tests, "the 71 tests with their platforms")
+    command("run", run, "test this machine (not built yet)")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = _parser()
+    arguments, unknown = parser.parse_known_args(argv)
+    if unknown and arguments.command != "run":
+        parser.error(f"unknown arguments: {' '.join(unknown)}")
+    try:
+        return arguments.function(arguments)
+    except Exception as error:  # an uncaught error would exit with 1, and here 1 means "a FAIL"
+        message = f"{type(error).__name__}: {error}"
+        if arguments.json:
+            print(write_json({"error": message}))
+        print(f"karoptimus: {message}", file=sys.stderr)
+        return OWN_ERROR
+
+
+def entry() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        with contextlib.suppress(AttributeError, ValueError):
+            stream.reconfigure(encoding="utf-8", errors="replace")    # Windows consoles may use an old code page
+    sys.exit(main())
+
+
+if __name__ == "__main__":
+    entry()
