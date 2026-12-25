@@ -1,5 +1,7 @@
 """Real hardware: pytest -m hardware. Nothing in here runs on GitHub."""
 
+import shutil
+
 import numpy as np
 import pytest
 
@@ -107,5 +109,8 @@ def test_the_other_tests_run_live_too_in_a_short_form(tmp_path):
         if test["status"] != "NOT_CHECKED":
             assert test["plant"]["caught"], test_id
     unchecked = {test_id for test_id, test in tests.items() if test["status"] == "NOT_CHECKED"}
+    if shutil.which("llama-server") is None:        # only this server gives a true test with four people at once
+        assert tests["AI-07"]["reason_code"] == "NO_ADAPTER"
+        unchecked.remove("AI-07")
     assert unchecked <= {"AI-03", "COOL-04", "GPU-05", "MIX-04", "RAM-04", "SYS-05"} | {
         test_id for test_id in unchecked if tests[test_id]["reason_code"] in ("NO_LINK", "USER_SKIPPED", "LOW_MEMORY")}
