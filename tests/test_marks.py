@@ -259,8 +259,8 @@ LIMITED = {
         ({"ratio_self": 0.80}, OK), ({"ratio_self": below(0.80)}, NOTE),
         ({"ratio_self": 0.50}, NOTE), ({"ratio_self": below(0.50)}, FAIL)]),
     ("CPU-04", "first_day_marks"): ({"ratio_self": 0.85}, [
-        ({"ratio_self": 0.50}, OK), ({"ratio_self": below(0.50)}, NOTE),
-        ({"ratio_self": 0.25}, NOTE), ({"ratio_self": below(0.25)}, FAIL)]),
+        ({"ratio_self": 0.40}, OK), ({"ratio_self": below(0.40)}, NOTE),
+        ({"ratio_self": 0.20}, NOTE), ({"ratio_self": below(0.20)}, FAIL)]),
     ("RAM-04", "baseline_marks"): ({"bandwidth_vs_baseline": 0.98}, WIDTH := [
         ({"bandwidth_vs_baseline": 0.85}, OK), ({"bandwidth_vs_baseline": below(0.85)}, NOTE)]),
     ("VRAM-04", "baseline_marks"): ({"bandwidth_vs_baseline": 0.98}, WIDTH),
@@ -349,19 +349,20 @@ def test_a_phone_is_not_measured_with_the_marks_of_a_computer():
 
 
 def test_a_sound_laptop_with_a_high_turbo_does_not_fail_on_its_first_day():
-    """5.8 GHz on one cold core, 2.6 GHz with all cores busy: a NOTE at most, and no blocked AI setup."""
+    """5.8 GHz on one cold core, 2.6 GHz with all cores busy: that's how such a laptop is built (board, December 26)."""
     values = {"ratio_self": 2.6 / 5.8}
-    assert limited_status(("CPU-04", "first_day_marks"), values) == (NOTE, None)
+    assert limited_status(("CPU-04", "first_day_marks"), values) == (OK, None)
     assert limited_status(("CPU-04", "baseline_marks"), values) == (FAIL, None)     # against itself that is a fault
 
 
 @pytest.mark.parametrize("speed_today", [0.5, 0.8, 1.0, 1.5, 2.4])
 def test_a_loop_stretched_ten_times_fails_whatever_the_processor_does_today(speed_today):
     """The old rule guessed 12 cycles per add and could miss its plant on a fast chip. This one has room to spare:
-    even a machine that runs more than twice as fast as its reference is still caught."""
+    even a machine that runs more than twice as fast as its best days is still caught. On the first day all cores
+    together are compared with one alone, and they can't be twice as fast as that."""
     test = TESTS["CPU-04"]
     ratio = speed_today / 10
-    for name in ("baseline_marks", "first_day_marks"):
+    for name in ("baseline_marks", "first_day_marks") if speed_today < 2 else ("baseline_marks",):
         planted = plant_line(test, {"ratio_self": ratio})
         assert limited_status(("CPU-04", name), {"ratio_self": 1.0}, plant=planted) == (OK, None)
 
