@@ -17,7 +17,9 @@ from karoptimus.engine import bundle, downloader, faults, matcher, runner, setup
 from karoptimus.engine.gguf_meta import read_header
 from karoptimus.engine.judge import judge
 from karoptimus.engine.recorder import Recorder
+from karoptimus.karo import chat, context, egress, tts
 from karoptimus.registry import load as registry
+from karoptimus.registry.help import installed_help
 from karoptimus.registry.models import installed_models
 from karoptimus.schemas.load import write_json
 
@@ -205,6 +207,60 @@ def set_up(arguments: argparse.Namespace) -> int:
     return 0 if done.outcome == "ready" else 1
 
 
+def karo(arguments: argparse.Namespace) -> int:
+    """One question with --prompt, or a conversation. Exit code 1 if anything tried to leave this machine."""
+    _not_as_root()
+    opened = _opened(arguments.report)
+    help_codes = installed_help()
+    if arguments.tts_out and arguments.tts in ("none", "spd-say"):
+        raise ValueError("--tts-out needs a speech program that writes files: piper-cli, sherpa-cli or espeak-ng")
+    from karoptimus.adapters.linux import models as files
+    from karoptimus.adapters.linux.tryit import Guard, LoadedModel
+    path = arguments.model or files.cached()
+    if path is None:
+        raise FileNotFoundError("no model here. Name one with --model, or run: karoptimus run --download-ref-model")
+    catalog = registry.read_catalog(opened.catalog)
+    with Guard() as guard, egress.watched() as watcher:
+        loaded = LoadedModel(path, guard, context=8192)
+        try:
+            packet = context.packet(opened.report, opened.telemetry, catalog, help_codes,
+                                    lambda text: len(loaded.engine.words(text)))
+            tokens = len(loaded.engine.words(packet))
+            talk = chat.Karo(loaded.engine, packet, guard.go_on)
+            replies = []
+            for question in [arguments.prompt] if arguments.prompt else _questions():
+                live = None if arguments.json else lambda piece: print(piece, end="", flush=True)
+                reply = talk.ask(question, live or (lambda piece: None))
+                watcher.check()
+                spoken = tts.speak(reply.text, arguments.tts, arguments.tts_out)
+                replies.append({"question": question, "answer": reply.text, "speech": spoken.told,
+                                "numbers_in_report": reply.numbers_in_report,
+                                "numbers_not_in_report": reply.numbers_not_in_report})
+                if not arguments.json:
+                    print("\n" + (reply.warning() or "Every number in this answer stands in the report."))
+        finally:
+            loaded.close()
+    proof = watcher.proof()
+    facts = chat.plain_facts(opened.report, help_codes)
+    document = {"model": path.name, "packet_tokens": tokens, "replies": replies, "facts": facts,
+                "egress": proof.document()}
+    _say(arguments, "\n".join(["", "Straight from the report:", *[f"- {fact}" for fact in facts], "",
+                               f"NIC-05 {proof.status}: {proof.told}"]), document)
+    return 0 if proof.status == "OK" or (proof.status == "NOT_CHECKED" and not arguments.verify_egress) else 1
+
+
+def _questions():
+    print("Ask about this report. An empty line ends it.")
+    while True:
+        try:
+            question = input("> ").strip()
+        except (EOFError, KeyboardInterrupt):
+            return
+        if not question:
+            return
+        yield question
+
+
 def _getter(model: dict, folder: Path, guard, download: bool, loader, context: int, kind: str):
     """Fetches the file only when it's the turn of this model, and only if the person asked for downloads."""
     def load():
@@ -282,6 +338,13 @@ def _parser() -> argparse.ArgumentParser:
     tried.add_argument("--kv", choices=matcher.KINDS, default="f16", help="how the memory of the chat is stored")
     tried.add_argument("--context", type=int, default=matcher.CONTEXT, help="tokens that get room")
     tried.add_argument("--overrule", action="store_true", help="as with match")
+    talk = command("karo", karo, "ask about a report. Works offline, and proves it")
+    talk.add_argument("--report", required=True, help="the bundle of a run, such as run.zip")
+    talk.add_argument("--prompt", help="one question. Without it a conversation begins")
+    talk.add_argument("--model", type=Path, help="a GGUF model. Without it the small reference model answers")
+    talk.add_argument("--tts", choices=tts.CHOICES, default="none", help="speech, by a program that you installed")
+    talk.add_argument("--tts-out", type=Path, help="write the speech into this .wav file")
+    talk.add_argument("--verify-egress", action="store_true", help="exit code 1 if the proof isn't complete")
     return parser
 
 

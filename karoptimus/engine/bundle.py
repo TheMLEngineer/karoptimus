@@ -9,7 +9,7 @@ import struct
 import uuid
 import zipfile
 import zlib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from karoptimus import __version__
@@ -40,6 +40,7 @@ class Replay:
     report: dict                # as stored in the bundle
     sha256: str                 # of the verdict that the replay reached
     catalog: bytes
+    telemetry: list[dict] = field(default_factory=list)
 
 
 def sha256(data: bytes) -> str:
@@ -262,7 +263,7 @@ def replay(data: bytes) -> Replay:
     if judged != files[VERDICT]:
         difference = first_difference(stored, verdict, VERDICT) or f"{VERDICT}: not in canonical form"
     difference = difference or first_difference(report, rebuilt, REPORT)
-    return Replay(difference, verdict, report, sha256(judged), files[CATALOG])
+    return Replay(difference, verdict, report, sha256(judged), files[CATALOG], telemetry)
 
 
 def first_difference(stored: object, again: object, where: str) -> str | None:

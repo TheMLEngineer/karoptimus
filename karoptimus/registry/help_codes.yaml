@@ -1,0 +1,431 @@
+# What a person can do. One entry for each KO code in the catalog, written for somebody who has never opened a
+# computer. `means` says what was found, `next` says what to do, the easiest step first. A step that costs money or needs
+# a service comes last.
+schema_version: "1.0"
+codes:
+  KO-PWR-01:
+    means: "The laptop runs on battery, or a power saver is on. Then everything is slow and nothing is broken, so speed is not judged."
+    next:
+      - "Plug in the charger that came with the machine"
+      - "Choose the normal or the performance profile"
+      - "Run the test again"
+  KO-PWR-02:
+    means: "The battery loses charge although the charger is plugged in. The charger can't feed the processor and the graphics card together."
+    next:
+      - "Use the original charger with its full watts"
+      - "Don't charge over a small USB-C charger while an AI runs"
+      - "On some gaming laptops this is by design, then only long full loads are affected"
+  KO-PWR-03:
+    means: "Sums came out wrong, or the machine restarted, when both chips started to work at the same moment. The power supply may sag."
+    next:
+      - "Try another wall socket and the original charger"
+      - "Remove any overclocking or undervolting"
+      - "If it comes back, show this report to the maker's service"
+  KO-PWR-04:
+    means: "The battery holds clearly less than when it was new. That's normal wear and doesn't touch the answers of an AI."
+    next:
+      - "Expect less time without the charger"
+      - "Have the battery replaced when it disturbs you or swells"
+      - "Stop using it at once if the case bulges"
+  KO-PWR-05:
+    means: "Sums came out wrong, or the machine restarted, when the charger was pulled."
+    next:
+      - "Save your work and stay on the charger"
+      - "Update the firmware of the laptop"
+      - "If it comes back, have battery and power supply checked"
+  KO-COOL-01:
+    means: "After some minutes of heat the machine is clearly slower than when it was cold."
+    next:
+      - "Put it on a hard surface so that air gets in below"
+      - "Clean the fans and the vents from dust"
+      - "If it stays, ask a service for new thermal paste"
+  KO-COOL-02:
+    means: "The temperature was still climbing, or a chip slowed itself down, when the heat test ended."
+    next:
+      - "Give the machine more air and a cooler room"
+      - "Clean the vents"
+      - "Repeat the cooling test with: karoptimus run --level l2 --part Cooling"
+  KO-COOL-03:
+    means: "A chip slowed itself down. Because of heat or power that is a NOTE and common in thin laptops. Without heat it's a stuck emergency brake, and that is a FAIL."
+    next:
+      - "For a NOTE: more air, clean vents, the performance profile"
+      - "For a FAIL: shut down, unplug, wait a minute, start again"
+      - "If the FAIL comes back, have charger, battery and mainboard checked"
+  KO-COOL-04:
+    means: "The chip gets hotter for each watt than it did on its best day. The paste or the contact to the cooler gets old."
+    next:
+      - "Clean the vents first"
+      - "Compare again in a room as warm as last time"
+      - "If it stays, ask a service for new thermal paste"
+  KO-COOL-05:
+    means: "The card slowed down for heat although its own sensor still had room. Another part of it, often the memory, may be hotter."
+    next:
+      - "Give the machine more air"
+      - "Ask a service to check the thermal pads over the memory"
+      - "Watch if long AI answers get slower"
+  KO-COOL-06:
+    means: "A fan did not speed up although its part was hot, and it wasn't near its top either."
+    next:
+      - "Listen if the fan turns and scrapes"
+      - "Clean it with short bursts of air"
+      - "Check if a quiet profile holds the fans down"
+  KO-CPU-01:
+    means: "At least one core gave a wrong sum. This is the kind of fault that ruins files and answers without any message."
+    next:
+      - "Don't trust results of this machine for now"
+      - "Remove any overclocking and update the firmware"
+      - "Repeat the test, and if the same core fails again, have the processor replaced"
+  KO-CPU-02:
+    means: "The part of the processor that does the sums of an AI calculated wrongly."
+    next:
+      - "Remove any overclocking or undervolting"
+      - "Update the firmware"
+      - "If it comes back, have the processor checked and don't run an AI on it"
+  KO-CPU-03:
+    means: "Data changed while one core handed it to another."
+    next:
+      - "Remove any overclocking of processor and memory"
+      - "Update the firmware"
+      - "If it comes back, have the processor checked"
+  KO-CPU-04:
+    means: "The cores work slower than they should. The system may still show a high clock."
+    next:
+      - "Plug in the charger and choose the performance profile"
+      - "Close programs that keep the processor busy"
+      - "If it stays far too slow, look at COOL-03 for a stuck brake"
+  KO-CPU-05:
+    means: "One core is clearly slower than the others of its kind."
+    next:
+      - "Close other programs and repeat the test"
+      - "If it's always the same core, keep this report for the service"
+      - "The answers aren't in danger, only the speed"
+  KO-CPU-06:
+    means: "Sums came out wrong when the load jumped up and down."
+    next:
+      - "Remove any undervolting first, it's the usual cause"
+      - "Update the firmware"
+      - "If it comes back, have the processor checked"
+  KO-GPU-01:
+    means: "The graphics card gave a wrong product. An AI on this card can write nonsense or ruin a training."
+    next:
+      - "Remove any overclocking of the card"
+      - "Install a fresh driver and repeat the test"
+      - "If it comes back, don't run an AI on this card and have it replaced"
+  KO-GPU-02:
+    means: "The 16-bit sums of the card were wrong, and most AI models use exactly these."
+    next:
+      - "Remove any overclocking of the card"
+      - "Install a fresh driver and repeat the test"
+      - "If it comes back, have the card replaced"
+  KO-GPU-03:
+    means: "The card calculates curves such as exp less exactly than its standard demands, or gives no number at all."
+    next:
+      - "Install a fresh driver, that's the usual cause"
+      - "Repeat the test"
+      - "If it stays, have the card checked"
+  KO-GPU-04:
+    means: "The card calculated wrongly or restarted its driver when the load came in bursts."
+    next:
+      - "Remove any overclocking or undervolting"
+      - "Use the original charger or a strong enough power supply"
+      - "If it comes back, have the card checked"
+  KO-GPU-05:
+    means: "Some building blocks of the AI engine give other results on the card than on the processor."
+    next:
+      - "Update the driver and the AI engine"
+      - "Repeat the test"
+      - "Until ten machines confirm this mark it's only a note"
+  KO-RAM-01:
+    means: "The main memory gave back something else than was written. Files and answers can be ruined silently."
+    next:
+      - "Save important files on another drive now"
+      - "Set the memory to its normal speed in the firmware (no XMP or EXPO)"
+      - "Test each module alone and replace the bad one"
+  KO-RAM-02:
+    means: "The memory forgot bits while it waited and was warm."
+    next:
+      - "Set the memory to its normal speed"
+      - "Give the machine more air"
+      - "If it comes back, replace the module"
+  KO-RAM-03:
+    means: "Bits changed while many programs used the memory at once."
+    next:
+      - "Set the memory to its normal speed"
+      - "Seat the modules again if they can be taken out"
+      - "If it comes back, replace the module"
+  KO-RAM-04:
+    means: "The main memory is slower than its rating. Often one module is missing in a pair."
+    next:
+      - "Use two equal modules in the right slots"
+      - "Check the memory speed in the firmware"
+      - "An AI on the graphics card doesn't suffer from this"
+  KO-RAM-05:
+    means: "There's too little free memory, so the system moved data to the drive. Everything gets slow then."
+    next:
+      - "Close programs you don't need, a browser first"
+      - "Choose a smaller model"
+      - "Look at the report for the largest programs"
+  KO-VRAM-01:
+    means: "The model doesn't fit into the free memory of the card. Other programs hold a part of it. That's the usual cause of a slow local AI."
+    next:
+      - "Close the programs that the report names"
+      - "Choose a smaller model with: karoptimus match"
+      - "Store the chat memory in fewer bits with --kv q8_0"
+  KO-VRAM-02:
+    means: "The memory of the card gave back something else than was written."
+    next:
+      - "Remove any overclocking of the card's memory"
+      - "Repeat the test"
+      - "If it comes back, don't run an AI on this card and have it replaced"
+  KO-VRAM-03:
+    means: "The memory of the card forgot bits while it waited and was warm."
+    next:
+      - "Give the card more air"
+      - "Remove any overclocking"
+      - "If it comes back, have the card replaced"
+  KO-VRAM-04:
+    means: "The memory of the card is slower than it should be. This number decides how fast an AI writes."
+    next:
+      - "Close other programs that use the card"
+      - "Plug in the charger and choose the performance profile"
+      - "Restart the machine and repeat the test"
+  KO-VRAM-05:
+    means: "The card slowed down before its memory was full. The driver moved data to the slow main memory."
+    next:
+      - "Leave 1 GB of the card's memory free"
+      - "Close other programs that use the card"
+      - "Update the driver"
+  KO-SSD-01:
+    means: "The drive itself reports damage or lost data (FAIL), or it has used up most of its life (NOTE)."
+    next:
+      - "Copy important files to another drive today"
+      - "After a FAIL plan to replace the drive now"
+      - "After a NOTE look again every month"
+  KO-SSD-02:
+    means: "A model file isn't what it was. Usually a crash or a power cut hit it."
+    next:
+      - "Delete the file and fetch it again"
+      - "Test the drive with: karoptimus run --level l2 --part SSD"
+      - "Shut the machine down properly next time"
+  KO-SSD-03:
+    means: "The drive gave back something else than was written."
+    next:
+      - "Copy important files to another drive today"
+      - "Don't store models or work on it"
+      - "Replace the drive"
+  KO-SSD-04:
+    means: "The drive reads slower than usual. A model takes longer to start, but it doesn't write slower."
+    next:
+      - "Close programs that copy files"
+      - "Leave at least a tenth of the drive free"
+      - "Check if the drive gets hot"
+  KO-SSD-05:
+    means: "Some small reads took unusually long."
+    next:
+      - "Repeat the test when no backup or update is running"
+      - "Leave at least a tenth of the drive free"
+      - "Update the firmware of the drive"
+  KO-SSD-06:
+    means: "While writing for long, the speed never became steady in the space that was allowed."
+    next:
+      - "Leave more room free and repeat the test"
+      - "Expect slower copies of very large files"
+      - "It has no effect on the answers of an AI"
+  KO-PCIE-01:
+    means: "The link to the card is narrower or older than both sides could do, even under load."
+    next:
+      - "Plug in the charger and choose the performance profile"
+      - "In a desktop: use the top slot and seat the card again"
+      - "It matters for loading a model, hardly for writing"
+  KO-PCIE-02:
+    means: "Bits changed on the way to the card or back."
+    next:
+      - "In a desktop: seat the card again and clean the contact"
+      - "Update the firmware"
+      - "If it comes back, have card and mainboard checked"
+  KO-PCIE-03:
+    means: "Copies to or from the card are slower than the link allows."
+    next:
+      - "Close programs that use the card"
+      - "Plug in the charger"
+      - "In a desktop: check that the card sits in the fast slot"
+  KO-PCIE-04:
+    means: "The link had to repair errors (NOTE), or an error couldn't be repaired (FAIL)."
+    next:
+      - "In a desktop: seat the card and the drive again"
+      - "Update the firmware"
+      - "After a FAIL have the mainboard checked"
+  KO-PCIE-05:
+    means: "A file changed somewhere between the drive and the card."
+    next:
+      - "Run the tests for memory, drive and links one by one"
+      - "Fetch the model again"
+      - "Don't trust answers until the bad part is found"
+  KO-NIC-01:
+    means: "A download wasn't the right file. It has been deleted."
+    next:
+      - "Try again, a cut line is the usual cause"
+      - "Use another network, some of them change downloads"
+      - "Never take a model from a page you don't know"
+  KO-NIC-02:
+    means: "A download that was interrupted didn't fit together again."
+    next:
+      - "Delete it and start from the beginning"
+      - "Try another network or a cable"
+      - "If it stays, test the drive too"
+  KO-NIC-03:
+    means: "Some packets to your own router got lost."
+    next:
+      - "Go closer to the router or use a cable"
+      - "Restart the router"
+      - "It only matters for downloads, a local AI needs no network"
+  KO-NIC-04:
+    means: "An AI program on this machine listens to the whole network. Others nearby could use it."
+    next:
+      - "Set the program to listen on 127.0.0.1 only"
+      - "Turn on the firewall"
+      - "Restart the program and repeat the test"
+  KO-NIC-05:
+    means: "A connection to the outside was open while the AI worked. Nothing should leave this machine."
+    next:
+      - "Stop the AI program"
+      - "Find out which program opened the connection"
+      - "Use an engine from its original source"
+  KO-SYS-01:
+    means: "The AI doesn't run completely on the chip it should. One fifth of the layers outside the card can cost half of the speed."
+    next:
+      - "Free memory on the card and load the model again"
+      - "Ask the engine for all layers on the card"
+      - "Reinstall the engine with support for this card"
+  KO-SYS-02:
+    means: "The system wrote down crashes, sudden restarts or hardware errors in the last 30 days."
+    next:
+      - "Think about whether you held the power button yourself"
+      - "Update system, driver and firmware"
+      - "If they go on, keep this report for the service"
+  KO-SYS-03:
+    means: "The system reported new hardware errors during this run. Corrected ones are a NOTE, others a FAIL."
+    next:
+      - "Repeat the run and see if they come back"
+      - "Update driver and firmware"
+      - "After a FAIL have the part named in the report checked"
+  KO-SYS-04:
+    means: "The graphics driver had to restart."
+    next:
+      - "Install a fresh driver"
+      - "Remove any overclocking of the card"
+      - "If it comes back, have the card checked"
+  KO-SYS-05:
+    means: "After some of the last starts the machine wasn't as it is on its best days."
+    next:
+      - "Restart it and repeat the test"
+      - "Update system and driver"
+      - "Look if a program starts before the driver is ready"
+  KO-SYS-06:
+    means: "Something changed since the last good run, such as a driver, or the clock of the system is wrong."
+    next:
+      - "Read in the report what changed"
+      - "Set the clock to automatic"
+      - "If the AI got worse, go back to the older driver"
+  KO-AI-01:
+    means: "The AI writes slower than this machine's own numbers allow."
+    next:
+      - "Close other programs that use the card"
+      - "Check SYS-01, layers outside the card are the usual cause"
+      - "Plug in the charger and let the machine cool down"
+  KO-AI-02:
+    means: "The same question got different answers although chance was switched off."
+    next:
+      - "Repeat the test"
+      - "Run the tests for the card with: karoptimus run --level l2 --part \"Graphics compute\""
+      - "Don't rely on the AI until this is clear"
+  KO-AI-03:
+    means: "The model on this machine rates words differently than its reference does."
+    next:
+      - "Update the driver and the engine"
+      - "Fetch the model again"
+      - "Until ten machines confirm this mark it gives no verdict"
+  KO-AI-04:
+    means: "New chats start slowly, or a closed AI doesn't give all its memory back."
+    next:
+      - "Restart the AI program"
+      - "Update the engine"
+      - "Check SSD-04 if only the first start is slow"
+  KO-AI-05:
+    means: "A long chat gets slower than the forecast, or it no longer fits on the card."
+    next:
+      - "Start a new chat more often"
+      - "Ask the engine for flash attention"
+      - "Give the chat less room or store it in fewer bits"
+  KO-AI-06:
+    means: "The AI stopped for more than a second in the middle of an answer."
+    next:
+      - "Close other programs that use the card"
+      - "Check COOL-03 for a chip that slowed down"
+      - "Repeat the test"
+  KO-AI-07:
+    means: "Not all of four people who asked at once got their full answer."
+    next:
+      - "Give the server more memory or a smaller model"
+      - "Allow fewer people at once"
+      - "Look into the log of the server"
+  KO-TRAIN-01:
+    means: "Two equal trainings didn't end equally, or a training that was continued went another way."
+    next:
+      - "Don't trust a model trained on this machine"
+      - "Run the tests for card and memory"
+      - "Check if the driver or the engine changed"
+  KO-TRAIN-02:
+    means: "The training didn't fit into memory at the size that was calculated."
+    next:
+      - "Use a smaller batch"
+      - "Close other programs that use the card"
+      - "Leave 1 GB of the card's memory free"
+  KO-TRAIN-03:
+    means: "During a longer training the memory grew, the speed fell, or numbers ran away."
+    next:
+      - "Save checkpoints often"
+      - "Give the machine more air"
+      - "Restart the training program from time to time"
+  KO-TRAIN-04:
+    means: "The 16-bit way of training drifted away from the exact one."
+    next:
+      - "Use loss scaling or BF16"
+      - "Update the driver"
+      - "Run GPU-02 to rule out a bad circuit"
+  KO-TRAIN-05:
+    means: "The training waited for its data."
+    next:
+      - "Copy the data to the fastest drive"
+      - "Read it with more workers"
+      - "Close programs that copy files"
+  KO-MIX-01:
+    means: "With everything running at once, at least one part calculated wrongly."
+    next:
+      - "Use the original charger with its full watts"
+      - "Remove any overclocking"
+      - "Test the part that the report names alone"
+  KO-MIX-02:
+    means: "While other programs worked, the AI changed its answers or paused for long."
+    next:
+      - "Close heavy programs while the AI answers"
+      - "Leave more memory free"
+      - "If the answers changed, run the tests for the card"
+  KO-MIX-03:
+    means: "After the heat the machine stayed slow (NOTE) or calculated wrongly (FAIL)."
+    next:
+      - "Let it cool down and restart it"
+      - "Check COOL-03 for a brake that stays on"
+      - "After a FAIL don't rely on it under long load"
+  KO-MIX-04:
+    means: "The run before this one didn't come to its end. The report names the test that was running."
+    next:
+      - "Think about whether you stopped it yourself"
+      - "Run the part of that test alone"
+      - "If the machine froze or switched off, keep this report for the service"
+  KO-MIX-05:
+    means: "During the night at least one check found a wrong result."
+    next:
+      - "Look at the time and the part in the report"
+      - "Test this part alone"
+      - "Don't rely on the machine for long work until it's found"
