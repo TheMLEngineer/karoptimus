@@ -23,7 +23,8 @@ from karoptimus.engine.matcher import READING_TOK_S
 LEAST_OF_FORECAST = 0.80
 MOST_STEPS_DOWN = 2
 RUNS = 3
-QUESTION = 'What is 17 + 25? Answer only with JSON in this form: {"sum": 0}'
+# No number in the example: a small model copied it instead of adding.
+QUESTION = 'Calculate 17 + 25. Reply only with JSON in the form {"sum": <number>}.'
 RIGHT = 42
 SPEED_PROMPT = "The history of the sea is long. In the beginning,"
 CODES = {1: "KO-SYS-01", 2: "KO-AI-02", 3: "KO-AI-01", 4: "KO-AI-01"}
