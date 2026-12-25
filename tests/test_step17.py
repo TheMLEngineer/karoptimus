@@ -297,6 +297,22 @@ def test_the_helper_reads_modules_without_serial_numbers():
     assert sysprobe.rated_gb_s(None) is None
 
 
+@pytest.mark.parametrize("words, shown", [
+    ("Controller0-ChannelA-DIMM0", "Controller0-ChannelA"), ("DIMM_A1", "DIMM_A1"), ("P0 CHANNEL B", "P0 CHANNEL B"),
+    ("BANK 0", "BANK 0"), ("4C530001230815", "module 3"), ("ChannelA-9F8E7D6C", "module 3"),
+    ("12345678-1234-4234-8234-123456789abc", "module 3"), ("", "")])
+def test_a_serial_number_in_the_name_of_a_slot_stays_out(words, shown):
+    assert sysprobe.slot_name(words, 3) == shown
+
+
+def test_the_helper_opens_nothing_but_its_two_files(tmp_path):
+    (tmp_path / "secret").write_text("x")
+    with pytest.raises(PermissionError):
+        sysprobe.read(tmp_path / "secret")
+    assert {str(path) for path in sysprobe.ALLOWED} == {"/sys/firmware/dmi/tables/DMI",
+                                                       "/sys/class/powercap/intel-rapl:0/energy_uj"}
+
+
 def test_the_helper_only_reads():
     source = Path(sysprobe.__file__).read_text(encoding="utf-8")
     assert not [word for word in ("write_", "subprocess", "socket", "unlink", "chmod", '"w"') if word in source]

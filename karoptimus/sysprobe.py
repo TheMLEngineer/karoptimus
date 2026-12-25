@@ -15,7 +15,24 @@ import time
 from pathlib import Path
 
 DMI, RAPL = Path("/sys/firmware/dmi/tables/DMI"), Path("/sys/class/powercap/intel-rapl:0/energy_uj")
+WORD = re.compile(r"(?:Controller|Channel|Bank|CPU|Node|Slot|Socket|Module|MC|CH|P|DIMM)?[A-Z]?\d{0,2}", re.IGNORECASE)
+ALLOWED = frozenset({DMI, RAPL})        # nothing else is ever opened, and these two only for reading
 KINDS = {0x18: "DDR3", 0x1A: "DDR4", 0x1E: "LPDDR4", 0x22: "DDR5", 0x23: "LPDDR5"}
+
+
+def read(path: Path) -> bytes:
+    if path not in ALLOWED:
+        raise PermissionError(f"{path} isn't on the list of this helper")
+    with open(path, "rb") as file:
+        return file.read()
+
+
+def slot_name(words: str, place: int) -> str:
+    """The channel in the board maker's words, if they are the usual ones. Some makers put a serial number or UUID
+    into this field, and then only the place in the table is told."""
+    channel = re.sub(r"[-_ ]*DIMM.*$", "", words, flags=re.IGNORECASE) or words
+    pieces = re.split(r"[-_ ]+", channel)
+    return channel if all(WORD.fullmatch(piece) for piece in pieces) else f"module {place}"
 
 
 def memory_modules(table: bytes) -> list[dict]:
@@ -34,7 +51,7 @@ def memory_modules(table: bytes) -> list[dict]:
             place = table[at + 0x10]
             slot = words[place - 1].decode("ascii", "replace") if 0 < place <= len(words) else ""
             if size not in (0, 0xFFFF) and speed not in (0, 0xFFFF):
-                found.append({"channel": re.sub(r"[-_ ]*DIMM.*$", "", slot, flags=re.IGNORECASE) or slot,
+                found.append({"channel": slot_name(slot, len(found)),
                               "type": KINDS.get(table[at + 0x12], "unknown"), "mt_s": speed, "bits": width})
         at = end + 2
     return found
@@ -59,11 +76,11 @@ def stored(folder: Path) -> dict | None:
 def main() -> int:
     facts: dict = {}
     try:
-        facts["memory"] = memory_modules(DMI.read_bytes())
+        facts["memory"] = memory_modules(read(DMI))
         if RAPL.exists():
-            before, start = int(RAPL.read_text()), time.monotonic()
+            before, start = int(read(RAPL)), time.monotonic()
             time.sleep(1)
-            facts["processor_w"] = round((int(RAPL.read_text()) - before) / 1e6 / (time.monotonic() - start), 1)
+            facts["processor_w"] = round((int(read(RAPL)) - before) / 1e6 / (time.monotonic() - start), 1)
     except PermissionError:
         print("Only root may read these facts: sudo karoptimus-sysprobe", file=sys.stderr)
         return 2
