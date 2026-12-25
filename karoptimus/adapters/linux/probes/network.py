@@ -1,9 +1,11 @@
 """Downloads, the way to the own router, and who listens or calls home. No name and no address is written down."""
 
 import hashlib
+import ipaddress
 import os
 import re
 import socket
+import struct
 import subprocess
 import time
 from pathlib import Path
@@ -17,7 +19,7 @@ from karoptimus.adapters.linux.files import text
 MANIFEST = "https://pypi.org/pypi/numpy/2.0.0/json"      # says which files belong to it, with their SHA-256
 KNOWN_AI = {"ollama", "llama-server", "lm-studio", "lmstudio", "vllm", "koboldcpp", "jan", "comfyui", "localai",
             "text-generation", "open-webui"}
-LISTEN, HOME = "0A", ("127.", "::1", "::ffff:127.")
+LISTEN = "0A"
 
 
 def published_file() -> tuple[str, str, int]:
@@ -119,9 +121,24 @@ def sockets(folder: Path = Path("/proc/net")) -> list[dict]:
 
 
 def address(field: str) -> str:
-    raw = bytes.fromhex(field.split(":")[0])
-    turned = b"".join(raw[at:at + 4][::-1] for at in range(0, len(raw), 4))
-    return socket.inet_ntop(socket.AF_INET if len(raw) == 4 else socket.AF_INET6, turned)
+    """The kernel prints an address as whole numbers of 32 bits, in the byte order of this machine: one for IPv4,
+    four for IPv6."""
+    digits = field.split(":")[0]
+    numbers = [int(digits[at:at + 8], 16) for at in range(0, len(digits), 8)]
+    raw = struct.pack(f"={len(numbers)}I", *numbers)
+    return socket.inet_ntop(socket.AF_INET if len(raw) == 4 else socket.AF_INET6, raw)
+
+
+def at_home(address_: str) -> bool:
+    """Loopback only: 127.0.0.0/8, ::1, and the first kind written as IPv6. "All addresses" isn't home."""
+    found = ipaddress.ip_address(address_)
+    return (getattr(found, "ipv4_mapped", None) or found).is_loopback
+
+
+def nowhere(address_: str) -> bool:
+    """The far end of a socket without a partner: all zeros."""
+    found = ipaddress.ip_address(address_)
+    return (getattr(found, "ipv4_mapped", None) or found).is_unspecified
 
 
 def inodes_of(pid: int | str) -> set[str]:
@@ -138,7 +155,7 @@ def inodes_of(pid: int | str) -> set[str]:
 
 def open_listeners(entries: list[dict], inodes: set[str]) -> int:
     return sum(entry["tcp"] and entry["state"] == LISTEN and entry["inode"] in inodes
-               and not entry["local"].startswith(HOME) for entry in entries)
+               and not at_home(entry["local"]) for entry in entries)
 
 
 @probe("NIC-04")
@@ -167,9 +184,12 @@ def door_closed(bench: Linux) -> Found:
 
 def calls_outside() -> set[str]:
     """Connections of this program that go beyond this machine."""
-    ours = inodes_of("self")
-    return {entry["inode"] for entry in sockets() if entry["inode"] in ours and entry["state"] != LISTEN
-            and not entry["far"].startswith((*HOME, "0.0.0.0")) and entry["far"] != "::"}
+    return going_out(sockets(), inodes_of("self"))
+
+
+def going_out(entries: list[dict], inodes: set[str]) -> set[str]:
+    return {entry["inode"] for entry in entries if entry["inode"] in inodes and entry["state"] != LISTEN
+            and not at_home(entry["far"]) and not nowhere(entry["far"])}
 
 
 @probe("NIC-05")

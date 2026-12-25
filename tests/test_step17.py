@@ -114,6 +114,41 @@ def test_listeners_and_addresses(tmp_path):
     assert network.address("00000000000000000000000001000000:1F90") == "::1"
 
 
+@pytest.mark.parametrize("field, shown, home", [
+    ("0100007F", "127.0.0.1", True), ("0200007F", "127.0.0.2", True), ("00000000", "0.0.0.0", False),
+    ("0101A8C0", "192.168.1.1", False),
+    ("00000000000000000000000001000000", "::1", True),
+    ("0000000000000000FFFF00000100007F", "::ffff:127.0.0.1", True),
+    ("0000000000000000FFFF00000101A8C0", "::ffff:192.168.1.1", False),
+    ("0000000000000000FFFF000000000000", "::ffff:0.0.0.0", False),
+    ("00000000000000000000000000000000", "::", False),
+    ("B80D0120000000000000000001000000", "2001:db8::1", False),
+    ("00000000000000000000010034120000", "::1:0:0" , None),
+])
+def test_only_loopback_is_home(field, shown, home):
+    """Addresses as a little-endian machine prints them. Whoever starts with ::1 isn't ::1."""
+    import sys
+    if sys.byteorder != "little":
+        pytest.fail("write the addresses of this machine's byte order into this test")
+    told = network.address(field + ":1F90")
+    if home is None:
+        assert told.startswith("::1:") and not network.at_home(told)
+        return
+    assert (told, network.at_home(told)) == (shown, home)
+
+
+def test_what_goes_out_and_what_stays():
+    def entry(far, state="01", inode="1"):
+        return {"far": far, "local": "0.0.0.0", "state": state, "tcp": True, "inode": inode}
+    quiet = [entry("127.0.0.1"), entry("::1"), entry("::ffff:127.0.0.1"), entry("0.0.0.0"), entry("::"),
+             entry("::ffff:0.0.0.0"), entry("8.8.8.8", inode="somebody else's")]
+    assert network.going_out(quiet, {"1"}) == set()
+    for far in ("8.8.8.8", "2001:db8::1", "::ffff:8.8.8.8", "192.168.1.1"):
+        assert network.going_out([entry(far)], {"1"}) == {"1"}
+    everywhere = [entry("0.0.0.0", "0A") | {"local": local} for local in ("0.0.0.0", "::", "::ffff:0.0.0.0")]
+    assert network.open_listeners(everywhere, {"1"}) == 3
+
+
 # ---- AI and training ----
 
 def test_kl_is_zero_for_equal_chances_and_grows_with_distance():
