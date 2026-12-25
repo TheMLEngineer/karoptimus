@@ -4,7 +4,7 @@ Resume at the first open step. Every tick carries one line of proof, taken from 
 
 ## Blocked
 
-Nothing in the build.
+**The workflow file isn't on GitHub yet.** GitHub refused `.github/workflows/tests.yml`, because this laptop's GitHub sign-in lacks the `workflow` permission. Only the owner can grant it. Until then the file waits in the local branch `github-tests`, and the tests have run on Linux only, not on Windows or macOS. Two commands finish it: `gh auth refresh -h github.com -s workflow`, then `git push origin github-tests:main`.
 
 ## Steps
 
