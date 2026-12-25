@@ -1,6 +1,6 @@
 # State of Milestone 1
 
-Resume at the first open step. Every tick carries one line of proof, taken from a command on December 25, 2026.
+Milestone 1 is closed with step 12. Step 13 starts only after Karthikeyan's go-ahead; the order of all steps is in `ROADMAP.md`. Every tick carries one line of proof, taken from a command on December 25, 2026.
 
 ## Blocked
 
@@ -13,15 +13,30 @@ Nothing.
 - [x] 2. Catalog. 71 rows in 13 parts, compared with the matrix row by row in `tests/test_catalog.py`.
 - [x] 3. Recorder. 8 threads, no gap; a killed process leaves a readable file; `tests/test_recorder.py`.
 - [x] 4. The four faults. `karoptimus verify-detector` prints `4 of 4 = VERIFIED`, exit 0.
-- [x] 5. Judge. All 71 sets of marks tried on the edge and one step beyond; the core has 54 lines.
+- [x] 5. Judge. All 71 sets of marks tried on the edge and one step beyond; the core has 59 lines, and a test keeps it under 60.
 - [x] 6. Watchdog. Every limit just below and just above, with a fake clock; silence stops the run.
 - [x] 7. Bundle, replay, command line. `demo`, then `replay`, prints `IDENTICAL`, exit 0.
-- [x] 8. Tests. `pytest -q` prints `1083 passed`, none skipped, none xfailed. Same number on Python 3.12, 3.13 and 3.14. Also green on GitHub's Ubuntu, Windows and macOS 15 machines, with Python 3.12 and 3.14 ([first run](https://github.com/TheMLEngineer/karoptimus/actions/runs/51764947089)).
+- [x] 8. Tests. `pytest -q` printed `1083 passed` at step 8 (now: step 12), none skipped, none xfailed. Same number on Python 3.12, 3.13 and 3.14. Also green on GitHub's Ubuntu, Windows and macOS 15 machines, with Python 3.12 and 3.14 ([first run](https://github.com/TheMLEngineer/karoptimus/actions/runs/51764947089)).
 - [x] 9. Sabotage. `python tools/sabotage.py` prints `10 of 10 noticed`; the table is in `docs/EXPLAIN.md`.
 - [x] 10. `docs/EXPLAIN.md` and `README.md`.
 - [x] 11. The eight points proven, before any remote existed. Then published (decision 1).
 
+### Step 12: the board's answers and the gaps from the audit
+
+- [x] Roadmap. `ROADMAP.md`, 6 milestones, 38 steps.
+- [x] Workflow. Only texts that no test reads are ignored, so a change of the spec starts the tests.
+- [x] `method_params` for CPU-04, GPU-01, RAM-04, VRAM-02, VRAM-03 and GPU-03, compared with the words of the matrix in `tests/test_catalog.py`.
+- [x] Watchdog. Only devices under test and the processor may not go silent; `tests/test_watchdog.py` has both cases.
+- [x] Long runs. 1 Hz at L3 and L4. Logs of 1,000,000 bytes or more are stored with gzip; eleven other ways to pack the same log are refused.
+- [x] Raw values. Every ratio in the demo can be calculated again from the values next to it.
+- [x] The eight answers, in spec (version 3, section 13), schemas, catalog, judge, faults and tests.
+- [x] `python tools/extract_spec.py --check`: 6 times `same`. `pytest -q`: `1223 passed`, none skipped, none xfailed.
+- [x] `karoptimus verify-detector`: `4 of 4 = VERIFIED`, exit 0. `demo`, then `replay`: `IDENTICAL`, exit 0, verdict SHA-256 `593a5fc776dc2c02580430933b82a8f302524f22c39eb2f1ce54c7267bae144a`. A bundle from before step 12 still replays as `IDENTICAL`.
+- [x] `python tools/sabotage.py`: `10 of 10 noticed`. Eleven more, one for each new rule, were tried by hand in a copy: all noticed.
+
 ## The eight points of "Done means"
+
+As proven at step 11. The numbers of today are in step 12.
 
 1. `1083 passed`, nothing skipped, nothing xfailed.
 2. Four faults, each caught, `4 of 4 = VERIFIED`, exit 0.
@@ -40,30 +55,48 @@ Nothing.
 4. **Commit line.** Commits carry the `Co-Authored-By` line because the build prompt asks for it.
 5. **Build backend `uv_build`.** The installed `uv` contains it, so nothing beyond the five allowed packages (and what they need) was downloaded.
 6. **Files beyond the layout:** `.gitattributes` (the same bytes on every system, because files are hashed), `tools/sabotage.py`, `tests/fixtures`.
-7. **NaN from a calculation counts as outside the limit** (GPU-03, GPU-05, AI-03 like a FAIL, TRAIN-04 like a NOTE). Everywhere else a NaN ends as `NO_SENSOR`.
+7. **NaN from a calculation counts as outside the limit** (GPU-03, GPU-05, AI-03 like a FAIL, TRAIN-04 like a NOTE). For GPU-03 confirmed by the board. Everywhere else a NaN ends as `NO_SENSOR`.
 8. **GPU-01 has one value, `wrong_products`,** for both paths, as in the spec's own example. The adapter must count a product as wrong if path (a) or path (b) says so, and must name a missing path in `limited`.
-9. **Marks that compare two measured values became one value:** for example `headroom_gb` (free minus needed) for VRAM-01 and `bandwidth_ratio` for RAM-04. The adapter divides, the judge compares.
+9. **Marks that compare two measured values became one value:** for example `headroom_gb` (free minus needed) for VRAM-01 and `bandwidth_ratio` for RAM-04. The adapter divides, the judge compares. Since step 12 the raw values must stand next to it.
 10. **Gaps in the texts get a NOTE, never an OK:** SYS-01 when layers are outside the card and VRAM-01 says the model doesn't fit; SSD-01 when the spare is at or below the drive's limit; SSD-04 for a drive that is neither NVMe nor SATA; AI-01 above the physical limit; AI-02 with no output at all.
-11. **The AI setup is also blocked** after a stop by the watchdog and when no test reached a verdict. The spec is silent there, and blocking is the safer choice.
+11. **The AI setup is also blocked** after a stop by the watchdog and when no test reached a verdict. Confirmed by the board.
 12. **A test with a plant but no real line** ends as `NO_SENSOR`, or as `WATCHDOG_ABORT` after a stop. There is no reason code for "broken off".
 13. **`confirmed_machines` is a table in the catalog,** next to the watchdog's limits and the sentences.
 14. **The demo plays level L3,** so 67 tests and not 71, because the report must name a real level. All 71 are judged in the tests.
-15. **The watchdog also stops** when a temperature that was there disappears for 3 seconds, although other readings go on.
-16. **The replay compares the report too,** not only the verdict, and rebuilds the zip to catch a changed byte in its headers. That's why bundles aren't compressed.
+15. **The watchdog also stops** when a temperature that was there disappears for 3 seconds, although other readings go on. Since step 12 only for devices under test and the processor.
+16. **The replay compares the report too,** not only the verdict, and rebuilds the zip to catch a changed byte in its headers. That's why the zip isn't compressed. Large logs are packed on their own, and the replay never packs again.
 17. **Date check.** `jsonschema` skips `date-time` without an extra package, so the project has its own check.
-18. **The LLM council was not asked.** The open points below are choices for the board, and every one has a safe setting for now.
+18. **The LLM council was not asked.** The open points were choices for the board, and the board has answered them.
+
+New in step 12:
+
+19. **Three sets of marks for less evidence:** `limited_marks`, and for a comparison with the machine itself `baseline_marks` and `first_day_marks`. The line names its case in `mode` and `reference`, two new optional fields.
+20. **The plant must be caught in the same mode** as the real value. So each of these sets has planted values of its own.
+21. **A hard fault still counts in a limited run:** if a value crosses a FAIL mark of the full set, it's a FAIL, even next to `health_ok: true`.
+22. **AI-03's proposed mark is a KL value of 0.10,** taken from the board's limit for the clean run. It gives no verdict until ten machines have confirmed it.
+23. **Plants for phones are stronger than the old text.** Half the speed can still be above the floor of the first day, and 5 ms more can still be below 10 ms. The spec now says 0.10 GB/s and 20 ms.
+24. **Memory growth in TRAIN-03** is a NOTE if it's above 64 MiB and above 5% of the working set. That's the same as the larger of both.
+25. **The threshold for gzip is 1,000,000 bytes.** Below it a log must be plain, above it must be packed, so there is only one valid form.
+
+## Resolved by the board
+
+On December 25, 2026. The details are in section 13 of the spec.
+
+1. **RUN:LIMITED:** marks of its own, only for a line that declares it and says what was missing. A full run stays strict.
+2. **Best day:** the median of the three best clean runs, with marks of its own.
+3. **AI-03 without a confirmed mark:** `NOT_CHECKED:NO_BASELINE`, with the value on record. The plant must stand clearly apart.
+4. **TRAIN-03:** numbers for growth and slope.
+5. **NaN from GPU-03:** a FAIL that blocks the AI setup.
+6. **After a watchdog stop and without a verdict:** blocked.
+7. **`simulated`:** a field in telemetry and measurement lines.
+8. **CPU-04 without a calibrated factor:** compared with itself; the rule with 12 cycles is gone.
 
 ## Questions for the board
 
-1. **RUN:LIMITED against "a missing value is never an OK".** On Windows and macOS, SSD-01 gets only "healthy or not". The marks need four values, so it would always end as `NO_SENSOR` and not as a limited verdict. Should limited systems get their own marks?
-2. **"Against best day" has no number of its own.** For now the same mark applies to the ratio against the best day (CPU-04, RAM-04, VRAM-04). For CPU-04 that means 1.0, so nearly every day that isn't the best one would give a NOTE. For phones, SSD-04 and SSD-05 have no usable mark yet.
-3. **AI-03 can't miss its plant while no mark exists,** because every line gives a NOTE until then. Should it stay `NOT_CHECKED:NO_BASELINE` instead?
-4. **TRAIN-03 says "flat"** for the memory without a number. For now the adapter answers yes or no.
-5. **Is a NaN from GPU-03 a FAIL?** It is one for now (decision 7), and it blocks the AI setup.
-6. **Is blocking right** after a watchdog stop and without any verdict (decision 11)?
-7. **`simulated` has no field** in the schemas for telemetry and measurement lines. Planted lines carry `planted: true`, and only the report says `simulated: true`.
-8. **CPU-04 without a calibrated factor:** the plant (10 times slower) must give a FAIL, but 12 cycles per add is a very generous assumption. On a chip that needs 2 cycles or fewer, the plant might not reach the FAIL and the test would end as `PLANT_MISSED`.
+None.
 
 ## What Milestone 2 needs first
 
 The Linux adapter with a real reading of temperature, battery, memory and drive, because the watchdog must see before anything puts a load on the machine. Then the runner, then CPU-02 as the first real test.
+
+**To measure there:** CPU-04 without a calibrated factor compares all cores under load with a short burst on one cold core. A laptop whose clock under full load is less than half of that burst would get a FAIL and a blocked AI setup without being broken. And a brake that is already on during the burst stays unseen. Real machines must show how often that happens.

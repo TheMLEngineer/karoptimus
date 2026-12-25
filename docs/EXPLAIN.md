@@ -214,9 +214,9 @@ A test suite that can't fail proves nothing. `tools/sabotage.py` breaks a copy o
 
 | # | What was broken | Tests that went red | One of them |
 | --- | --- | --- | --- |
-| 1 | The judge reads `>=` as `>` | 269 | `test_bundle.py::test_a_forged_verdict_or_report_shows_the_first_difference` |
-| 2 | The judge skips the plant check | 72 | `test_judge.py::test_a_test_without_its_plant_or_without_its_real_line` |
-| 3 | A missing value counts as 0 | 221 | `test_bundle.py::test_a_forged_verdict_or_report_shows_the_first_difference` |
+| 1 | The judge reads `>=` as `>` | 281 | `test_bundle.py::test_a_forged_verdict_or_report_shows_the_first_difference` |
+| 2 | The judge skips the plant check | 89 | `test_judge.py::test_a_test_without_its_plant_or_without_its_real_line` |
+| 3 | A missing value counts as 0 | 230 | `test_bundle.py::test_less_evidence_survives_the_bundle` |
 | 4 | An unverified detector no longer blocks the run | 5 | `test_judge.py::test_one_missed_fault_makes_the_whole_run_not_checked[BITFLIP]` |
 | 5 | The recorder has no lock | 3 | `test_recorder.py::test_eight_threads_leave_no_gap` |
 | 6 | The recorder's filter lets user names through | 3 | `test_bundle.py::test_the_machine_description_is_cleaned` |

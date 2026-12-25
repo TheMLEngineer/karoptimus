@@ -70,8 +70,9 @@ def test_every_ratio_can_be_calculated_again(demo_bundle):
             calculated.add(name)
     # The rest belongs to plants, to runs with less evidence, to the fan that the made-up laptop doesn't have,
     # or to SSD-06, which L3 leaves out.
-    assert raw_inputs.keys() - calculated == {"kl_separation", "ratio_self", "bandwidth_vs_baseline", "weakest_fan_ratio",
-                                              "read_vs_baseline", "p99_vs_baseline", "round_spread", "round_trend"}
+    assert raw_inputs.keys() - calculated == {
+        "kl_separation", "ratio_self", "bandwidth_vs_baseline", "weakest_fan_ratio",
+        "read_vs_baseline", "p99_vs_baseline", "round_spread", "round_trend"}
 
 
 def test_less_evidence_survives_the_bundle(tmp_path):
