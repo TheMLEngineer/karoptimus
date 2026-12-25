@@ -5,7 +5,7 @@ Locked by Karthikeyan Muthu on December 25, 2026. Every session follows this ord
 | Milestone | Steps | Status |
 | --- | --- | --- |
 | M1 The core that decides | 0 to 11, closed by step 12 | see [STATE.md](STATE.md) |
-| M2 A real Linux machine | 12 to 18 | step 13 waits for Karthikeyan's go-ahead |
+| M2 A real Linux machine | 12 to 18 | done, see [STATE.md](STATE.md) |
 | M3 An AI proven to fit | 19 to 23 | not started |
 | M4 One window, three desktop systems | 24 to 28 | not started |
 | M5 Android | 29 to 33 | not started |

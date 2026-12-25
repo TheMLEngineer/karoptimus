@@ -116,7 +116,36 @@ One fifth of the layers outside the card already costs more than half of the spe
 
 **One expectation was wrong, not the test.** At first the tool expected a NOTE for the busy core. CPU-05 measures how fast a core works, not how much of its time others take. One early run did give that NOTE, but for another core than the busy one. Now the case checks that no core is accused.
 
-**A real stop:** on December 26 a backup filled the drive during a run. The watchdog ended that run and every new one until there was more than 15% free space.
+**A real stop:** on December 26 a backup filled the drive during a run. The watchdog ended that run and every new one until there was more than 15% free space. (That rule has changed since, see below.)
+
+### The night of December 26: an audit, and the board's four answers
+
+Seven areas were looked at once more. What was wrong, and what it is now:
+
+- [x] `b46fddc` CPU-04 and CPU-05 time a chain of additions (`np.add.accumulate`, 16 KiB at most), and refuse a time that doesn't grow with the length: `t(1024)` must be more than 1.5 times `t(256)`.
+- [x] `9f15083` SSD-06 stops when five rounds are steady (within 20% of their mean, slope within 10%), as SNIA asks. The buffers for `O_DIRECT` were aligned already, and a FAIL of SSD-01 already forbade writes.
+- [x] `7eb772c`, `1320cd7` NIC-04 and NIC-05: addresses of IPv6 are read in the right byte order, so only real loopback counts as home. A file that closes while the list is read no longer hides the sockets after it.
+- [x] `3dee1e1` SYS-02 and SYS-03: the card's error numbers are sorted into hard and soft ones and named. A log that can't be read is `PRIVILEGE`, not zero errors.
+- [x] TRAIN-03 had the demanded rule already. Nothing changed.
+- [x] `2d73912` AI-07 needs llama.cpp's own server with four slots. **It isn't installed here, so AI-07 now says `NO_ADAPTER`.** Before, a small server of our own answered, and that wasn't a true test. `9326192`: VRAM-02, VRAM-03 and GPU-07 give the card's memory back on every way out.
+- [x] `1005574`, `58d2161` The watchdog stops at once 2 °C before a shutdown. `karoptimus-sysprobe` opens two files and nothing else.
+- [x] `6bd8e77` Found on the way: the cooling part claimed 3,000 s of checking for one heat run of 900 s, because four tests read the same run. Now its time counts once.
+
+| What | Before | After |
+| --- | --- | --- |
+| Drive with 171 GB of usable room, 14.2% | every run refused | runs, with a floor by level |
+| CPU-04 on the first day | 0.467, NOTE | 0.561 to 0.585, OK |
+| PCIE-03 to the card and back | 0.647 and 0.826 | 0.786 and 0.82 of 15.75 GB/s |
+| AI-05 after 16,000 tokens | 253 tokens/s, 0.63 to 0.75 of the forecast, NOTE | 392.6 tokens/s at 1.02 on a calm card, 298.6 at 0.86 right after the heat run, OK |
+| COOL-06, fans at 4,700 rpm before and after | NOTE | OK: they were near their top already |
+
+AI-05 was slow because flash attention was off. With it, one token after 15,900 others takes 2.24 ms.
+
+- [x] `python tools/extract_spec.py --check`: 6 times `same`. `pytest -q`: `1411 passed`, none skipped, none xfailed. `python tools/sabotage.py`: `10 of 10 noticed`. `verify-detector`: `4 of 4 = VERIFIED`.
+- [x] `karoptimus run --level l1 --bundle out/m2_fixed_l1.zip`: exit 0, 13 OK, 1 NOTE (COOL-03). `replay`: `IDENTICAL`, verdict SHA-256 `aed10bbcf732a4496ee34a4b9d8187ae442b7fcdbb95ba692921b44e40c83629`.
+- [x] `run --level l2 --part Cooling`: exit 0, COOL-06 OK, NOTE for COOL-02 and COOL-03: processor and card slowed themselves down for heat. After 15 minutes the card held 87 °C at 65 W, 14% more degrees per watt than in the best earlier run. `IDENTICAL`, `6c21ddce…`.
+- [x] `run --level l2 --part "AI answers"`: exit 0, AI-05 OK, NOTE for AI-04 (the first answers after a start differ by 24% in speed). AI-03 waits for a confirmed mark, AI-07 for `llama-server`. `IDENTICAL`, `34380466…`.
+- [x] `pytest -m hardware -q`: `6 passed`. The first try had one failure: the test still expected an answer from AI-07.
 
 ## The eight points of "Done means"
 
@@ -179,15 +208,20 @@ The board's sign-off on the three notes of step 12, also on December 25, 2026:
 
 9. **AI-03:** the proposed mark, a KL value of 0.10, is approved as built.
 10. **SSD-04 and SSD-05:** the stronger plants for phones are approved as built.
-11. **CPU-04 on the first day,** all cores against one cold core: OK from 0.50, NOTE from 0.25, FAIL below 0.25. Against `baseline_ref` the marks stay at 0.80 and 0.50.
+11. **CPU-04 on the first day,** all cores against one cold core: OK from 0.50, NOTE from 0.25. Replaced by answer 13.
+
+On December 26, 2026. The details are in section 14 of the spec.
+
+12. **Room on the drive:** by level, and only what this user may still use.
+13. **CPU-04 on the first day:** OK from 0.40, NOTE from 0.20, FAIL below. Against `baseline_ref` 0.80 and 0.50 stay.
+14. **The forecast** has two parts, a fixed time for each token and the time for reading. Flash attention is asked for.
+15. **PCIE-03** times the card's own copies. Through `wgpu` it's OK from 0.45.
+16. **COOL-06** judges each fan by what it has to cool. A fan that already runs near its top needn't speed up.
 
 ## Questions for the board
 
-1. **The 15% rule for the drive.** The watchdog stops below 20 GB or 15% free. Linux keeps 5% of the drive for itself, so "free" has two meanings: this laptop has 13.8% usable and 18.8% really empty space. Claude reads the 20 GB as usable space and the 15% as really empty space. With the other reading, every run on this laptop would stop.
-2. **CPU-04 on the first day sits on its mark.** All cores against one cold core gave 0.47, 0.60 and 0.64 on this laptop, depending on how warm it was. The mark for a NOTE is 0.50. Nothing is broken, the 16 small cores simply get little power when all 24 work. Should the mark go down, or should a warm laptop get this NOTE?
-3. **AI-05 is a NOTE on a machine without a fault.** After 16,000 tokens the card reaches 63% to 75% of the forecast. The forecast counts only the bytes that must be read. With a small model the calculation over the long chat costs more than the reading. Should the forecast get a second factor for long chats?
-4. **PCIE-03 sits close to its mark.** 0.63 to 0.65 to the card, with a NOTE below 0.60, because the processor writes with one thread. Is that mark meant for this way of measuring?
+None from Milestone 2.
 
 ## What comes next
 
-Milestone 3 in [ROADMAP.md](ROADMAP.md), steps 19 to 23. It hasn't started and waits for a go-ahead.
+Milestone 3 in [ROADMAP.md](ROADMAP.md), steps 19 to 23, on the branch `milestone-3`.

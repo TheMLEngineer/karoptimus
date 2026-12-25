@@ -136,7 +136,7 @@ A value can fit both rules. A stuck emergency brake is also "a brake is on". The
 
 **The problem.** A hardware test makes heat, drains the battery and fills the memory. The program that does that must know when to stop.
 
-**How it works.** It takes readings and compares them with the limits from the catalog: temperature at the chip's own limit for 5 seconds, battery below 50% without mains, too little free memory or drive space, a closed lid. After a stop it writes one event, and every unfinished test becomes `NOT_CHECKED:WATCHDOG_ABORT`. The exit code is 3.
+**How it works.** It takes readings and compares them with the limits from the catalog: temperature at the chip's own limit for 5 seconds without a break, or at once within 2 °C of the point where the chip switches itself off, battery below 50% without mains, too little free memory, a closed lid. The drive needs more room for a long run than for a short one, and only the space that this user may still use counts. After a stop it writes one event, and every unfinished test becomes `NOT_CHECKED:WATCHDOG_ABORT`. The exit code is 3.
 
 **The decision that matters.** Silence is a reason to stop. If no reading arrives for 3 seconds, the run ends, and the same goes for the temperature of the processor or of the part under test, if it was there and disappears. A part that isn't under test may go quiet, because an idle laptop graphics chip switches itself off. The other choice, to go on until somebody reports danger, fails exactly when the sensor or its driver has crashed.
 
@@ -270,8 +270,8 @@ A test suite that can't fail proves nothing. `tools/sabotage.py` breaks a copy o
 
 | # | What was broken | Tests that went red | One of them |
 | --- | --- | --- | --- |
-| 1 | The judge reads `>=` as `>` | 291 | `test_bundle.py::test_a_forged_verdict_or_report_shows_the_first_difference` |
-| 2 | The judge skips the plant check | 90 | `test_judge.py::test_a_test_without_its_plant_or_without_its_real_line` |
+| 1 | The judge reads `>=` as `>` | 307 | `test_bundle.py::test_a_forged_verdict_or_report_shows_the_first_difference` |
+| 2 | The judge skips the plant check | 91 | `test_judge.py::test_a_test_without_its_plant_or_without_its_real_line` |
 | 3 | A missing value counts as 0 | 242 | `test_bundle.py::test_less_evidence_survives_the_bundle` |
 | 4 | An unverified detector no longer blocks the run | 5 | `test_judge.py::test_one_missed_fault_makes_the_whole_run_not_checked[BITFLIP]` |
 | 5 | The recorder has no lock | 3 | `test_recorder.py::test_eight_threads_leave_no_gap` |

@@ -1904,3 +1904,13 @@ Example (made-up values):
 | 6 AI setup after a stop, or without a verdict | Blocked |
 | 7 Made-up lines | `simulated: true` in telemetry and measurement lines. `planted: true` stays for live checks |
 | 8 CPU-04 without a calibrated factor | The rule with 12 cycles per add is gone. `ratio_self` compares the machine with itself, so a loop stretched 10 times gives about 0.10 on every processor. On the first day, all cores under load are compared with one cold core, so the marks are lower there: 0.50 and 0.25 at first, 0.40 and 0.20 since December 26, because a sound laptop may drop from 5.8 to 2.6 GHz (section 14) |
+
+## 14. The review board's answers of December 26, 2026
+
+| Question | Answer |
+| --- | --- |
+| 1 Room on the drive | Only the space that this user may still use counts, not the part that Linux keeps for itself. L1, L2 and Pulse need the larger of 2 GB and 5% of the drive, but never more than 10 GB. L3, L4 and SSD-03 need the larger of 8 GB and 10%, never more than 20 GB. SSD-06 writes at most a quarter of the room and 64 GB, and leaves 10 GB. A model download needs 1.5 times its size and 2 GB. A drive that turned read-only or can't take 1,000 more files stops the run too |
+| 2 CPU-04 on the first day | OK from 0.40, NOTE from 0.20, FAIL below. Against the best day the marks stay at 0.80 and 0.50 |
+| 3 The forecast | Two parts: a fixed time for each token, and the time to read weights and chat memory: `t0_ms + 1000 × (W / (eta_w × B) + K / (eta_kv × B))`. `K` counts the tokens that are really there. `eta_w` is 0.80 on a card and 0.70 on a processor, `eta_kv` is 0.80 of it. Flash attention is asked for by name. Without it `eta_kv` is 0.45 and the scores are read too |
+| 4 PCIE-03 | The card's own copies are timed, without the processor's part, each way alone. OK from 0.60 where the memory is pinned, from 0.45 on the way through `wgpu` |
+| COOL-06 | A fan is fine if it speeds up by 15% or 300 rpm, starts from a standstill, already runs near its top (4,000 rpm and 90% of before), or if its part stays cool. Otherwise NOTE. Fans are asked once a second |
