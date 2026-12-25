@@ -12,7 +12,7 @@ adapter measures  ->  recorder writes  ->  judge decides  ->  bundle packs  ->  
               faults prove the detector    catalog holds the marks          watchdog can stop everything
 ```
 
-Today the adapter is a stand-in with made-up values. Measuring a real machine is Milestone 2.
+The runner calls these parts in this order. The Linux adapter measures for real. The stand-in for the demo has made-up values.
 
 ---
 
@@ -140,7 +140,7 @@ A value can fit both rules. A stuck emergency brake is also "a brake is on". The
 
 **The decision that matters.** Silence is a reason to stop. If no reading arrives for 3 seconds, the run ends, and the same goes for the temperature of the processor or of the part under test, if it was there and disappears. A part that isn't under test may go quiet, because an idle laptop graphics chip switches itself off. The other choice, to go on until somebody reports danger, fails exactly when the sensor or its driver has crashed.
 
-**What it can't catch.** Anything faster than its readings, and a sensor that keeps sending the same wrong value. And today nothing feeds it: the part that reads real sensors comes with Milestone 2. It has only been tested with made-up readings.
+**What it can't catch.** Anything faster than its readings, and a sensor that keeps sending the same wrong value. It has never stopped a machine that was really overheating, only planted readings.
 
 **How do you test "5 seconds" without waiting?**
 The clock is a parameter. The test turns it by hand, so the whole file runs in well under a second.
@@ -176,7 +176,7 @@ The order of a set in Python can change from start to start, and formats can dep
 
 **The problem.** Every system reads its sensors in another way. That mess must not reach the judge.
 
-**How it works.** `base.py` says what an adapter offers: run a test with its planted fault, run it for real, read the sensors once. An adapter measures and never judges. The only one that works today is `mock_replay.py`. It has a table of made-up values for the demo and the tests, and it writes SYNTHETIC and `simulated: true` into every made-up line. The planted faults of the live check say `planted: true` instead. The four files for Linux, Windows, macOS and Android are placeholders that raise "Milestone 2".
+**How it works.** `base.py` says what an adapter offers: its sensors, and one probe for each test, which gives back two measurements, with the planted fault and without. An adapter measures and never judges. `linux.py` is the real one (chapter 10). `mock_replay.py` is for the demo. It has a table of made-up values for the demo and the tests, and it writes SYNTHETIC and `simulated: true` into every made-up line. The planted faults of the live check say `planted: true` instead. The files for Windows, macOS and Android are placeholders that raise "Milestone 2".
 
 **The decision that matters.** The word SYNTHETIC sits in the measurement lines, and the judge puts it into the line on top. With a warning only on the screen, the demo's zip could be passed on as a real result.
 
@@ -186,7 +186,7 @@ The order of a set in Python can change from start to start, and formats can dep
 Right. Its 67 tests have made-up values. Only the four detector faults are real checks.
 
 **How would you add a new system?**
-Write one class with three functions. The judge, the catalog and the bundle stay as they are. That's the plan, and Milestone 2 will show whether it holds.
+Write one class like `Linux`. Linux itself was the proof of the plan: judge and bundle didn't change for it, and the catalog only got new names for values that are shown.
 
 ---
 
@@ -200,11 +200,32 @@ Write one class with three functions. The judge, the catalog and the bundle stay
 
 **What it can't catch.** A script that ignores the exit code.
 
-**Why does `run` exist if it can't do anything?**
-So that nobody mistakes the demo for a test. It says "Not built yet: Milestone 2" and exits with 4.
+**Why does `run` refuse root?**
+It only needs to read. A test program with all rights could do more damage than the faults it looks for.
 
 **What does exit code 0 promise?**
 That no test gave a FAIL. A NOTE also gives 0, unless you add `--strict`. It doesn't promise that the machine has no fault.
+
+---
+
+## 10. A real run: `engine/runner.py`, `engine/telemetry.py`, `engine/history.py` and `adapters/linux.py`
+
+**The problem.** A real machine is messy. Sensors are missing, other programs run, and a test can break off in the middle.
+
+**How it works.** The runner plants the four faults first. If one is missed, no test runs. Then a second thread, the sidecar, asks the sensors ten times a second, writes each answer down and shows it to the watchdog. Meanwhile the runner does one test after the other: first with the planted fault, then for real. In the end it packs the bundle and replays it once before handing it out.
+
+**The decision that matters.** The planted fault takes the same way as the real measurement. A flipped bit is flipped in the card's own memory, a delay is a real wait, and a false reading goes through the same function as the true one. If the test misses its plant, its real result doesn't count.
+
+**What it can't catch.** Anything that needs more than a short look. The whole level takes about 40 seconds. A fault that shows up after an hour of heat stays hidden, and that's what the longer levels are for.
+
+**Why does `fresh` exist?**
+Asking ten times a second doesn't mean ten new values. The drive answers every time, but its temperature may be minutes old. So a value counts as fresh only if it changed, and the time between changes is written next to it.
+
+**What did the real hardware teach that the plan didn't know?**
+Four things. The first clock test used `np.add.accumulate`, and small cores gave 0.56 or 1.77 ns for the same work, because they sometimes predict a step through memory. Now the running value stays in a register. The link test saw generation 3 instead of 4, because a card with nothing else to do saves power, so now the card works while copying. A web page from a cache told a time that was 10 seconds old, so now two servers are asked. And the filter for private words had cut the processor's name.
+
+**Why is the speed forecast only a third of the limit?**
+The limit says how fast the memory could deliver the weights. A small model spends most of its time on other things, such as starting each piece of work. The share that this machine reaches, η, is measured with the reference model and kept. On the first day it comes from the same run with another prompt, and the report says so.
 
 ---
 

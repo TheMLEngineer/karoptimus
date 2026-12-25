@@ -6,12 +6,15 @@ measurement. The planted fault is a changed copy of the real snapshot, sent thro
 
 import json
 import os
+import re
 import shutil
 import subprocess
+import time
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 from karoptimus.adapters.base import Context, Measurement, NotChecked, Probe, metric
-from karoptimus.adapters.linux_sensors import LinuxSensors, text
+from karoptimus.adapters.linux_sensors import LinuxSensors, number, text
 
 SAVERS = ("low-power", "quiet", "power-saver", "power")
 UDISKS = "org.freedesktop.UDisks2"
@@ -159,3 +162,158 @@ def ssd_01(context: Context, folder: Path) -> Probe:
         raise RuntimeError("a sick record would not block the writes")
     context.writes_allowed = not is_sick(record)
     return Probe(drive_health(bad), drive_health(record))
+
+
+# ---- PCIE-01 ----
+
+GENERATIONS = {2.5: 1, 5.0: 2, 8.0: 3, 16.0: 4, 32.0: 5, 64.0: 6}
+
+
+def link_limits(card: Path) -> tuple[int, int]:
+    """The best generation and width that both ends can do: the card, and the slot it sits in."""
+    ends = []
+    for end in (card.resolve(), card.resolve().parent):
+        speed, width = text(end / "max_link_speed"), number(end / "max_link_width")
+        generation = GENERATIONS.get(float(speed.split()[0])) if speed else None
+        if generation and width:
+            ends.append((generation, int(width)))
+    if len(ends) < 2:
+        raise NotChecked("NO_LINK", "the link doesn't tell its limits")
+    return min(end[0] for end in ends), min(end[1] for end in ends)
+
+
+def link_state(samples: list[dict], limits: tuple[int, int], gb_s: float, seconds: float) -> Measurement:
+    """The most common state while copying. At rest a link sleeps in generation 1, which says nothing."""
+    states = [(values["pcie_gen"], values["pcie_lanes"]) for values in samples
+              if "pcie_gen" in values and "pcie_lanes" in values]
+    if not states:
+        raise NotChecked("NO_SENSOR", "nobody could say how fast the link runs")
+    generation, lanes = max(set(states), key=states.count)
+    return Measurement([
+        metric("lanes_ratio", lanes / limits[1], "ratio"), metric("gen_ratio", generation / limits[0], "ratio"),
+        metric("lanes_now", lanes, "count"), metric("lanes_max", limits[1], "count"),
+        metric("gen_now", generation, "count"), metric("gen_max", limits[0], "count"),
+        metric("copy_gb_s", round(gb_s, 1), "GB/s"),
+    ], round(seconds, 1), f"{len(states)} readings during {seconds:.0f} s of copying to the card")
+
+
+# ---- SYS-03 ----
+
+# Xids that mean the hardware. Others, such as 13, 31 or 43, usually come from a program, so they only make a note.
+HARD_XIDS = {48, 62, 64, 74, 79, 94, 95}
+XID = re.compile(r"NVRM: Xid \([^)]*\): (\d+)")
+UNCORRECTED = re.compile(r"uncorrect(ed|able)|hardware error.*fatal|machine check: processor context corrupt"
+                         r"|critical medium error|I/O error, dev (nvme|sd)", re.IGNORECASE)
+CORRECTED = re.compile(r"(?<!un)correct(ed|able) error|PCIe Bus Error: severity=Corrected", re.IGNORECASE)
+
+
+def count_log(lines: list[str]) -> tuple[int, int]:
+    """Corrected and uncorrected errors in kernel lines. Only the counts leave this function."""
+    corrected = uncorrected = 0
+    for line in lines:
+        xid = XID.search(line)
+        if xid:
+            hard = int(xid[1]) in HARD_XIDS
+            corrected, uncorrected = corrected + (not hard), uncorrected + hard
+        elif UNCORRECTED.search(line):
+            uncorrected += 1
+        elif CORRECTED.search(line):
+            corrected += 1
+    return corrected, uncorrected
+
+
+def kernel_lines(since: float) -> list[str]:
+    if shutil.which("journalctl") is None:
+        raise NotChecked("NO_SENSOR", "journalctl isn't installed")
+    answer = subprocess.run(["journalctl", "-k", "-b", "-q", "-o", "cat", "--no-pager", f"--since=@{since:.0f}"],
+                            capture_output=True, text=True, errors="replace", timeout=60, check=False,
+                            env={**os.environ, "LC_ALL": "C"})
+    if answer.returncode:
+        raise NotChecked("PRIVILEGE", "the kernel log isn't readable")
+    return answer.stdout.splitlines()
+
+
+def can_read_kernel_log() -> bool:
+    """A user without the right gets an empty answer, not an error. Every boot writes lines, so empty means locked."""
+    return bool(ask("journalctl", "-k", "-b", "-q", "-o", "cat", "--no-pager", "-n", "1").strip())
+
+
+def counters(sys: Path, card: Path | None) -> dict[str, int]:
+    """Error counters that the kernel keeps: PCI Express for the card, and memory with error correction."""
+    found = {}
+    for name, kind in (("aer_dev_correctable", "corrected"), ("aer_dev_nonfatal", "uncorrected"),
+                       ("aer_dev_fatal", "uncorrected")):
+        for line in (text(card / name) or "").splitlines() if card else []:
+            if line.startswith("TOTAL"):
+                found[f"{kind} {name}"] = int(line.split()[1])
+    for place, kind in (("ce_count", "corrected"), ("ue_count", "uncorrected")):
+        for file in sorted((sys / "devices/system/edac/mc").glob(f"mc*/{place}")):
+            found[f"{kind} {file.parent.name}"] = int(number(file) or 0)
+    return found
+
+
+def new_errors(before: dict[str, int], after: dict[str, int], lines: list[str], seconds: float) -> Measurement:
+    grown = {name: max(0, after[name] - before.get(name, 0)) for name in after}
+    corrected, uncorrected = count_log(lines)
+    corrected += sum(count for name, count in grown.items() if name.startswith("corrected"))
+    uncorrected += sum(count for name, count in grown.items() if name.startswith("uncorrected"))
+    return Measurement([metric("corrected_errors", corrected, "count"),
+                        metric("uncorrected_errors", uncorrected, "count")], 0,
+                       f"{len(lines)} new kernel lines and {len(after)} counters over {seconds:.0f} s")
+
+
+def sys_03(sys: Path, card: Path | None, before: dict[str, int], since: float) -> Probe:
+    if not can_read_kernel_log():
+        raise NotChecked("PRIVILEGE", "the kernel log isn't readable for this user")
+    lines, after, seconds = kernel_lines(since), counters(sys, card), time.time() - since
+    planted = [*lines, "{1}[Hardware Error]: event severity: uncorrected"]
+    return Probe(new_errors(before, after, planted, seconds), new_errors(before, after, lines, seconds))
+
+
+# ---- SYS-06 ----
+
+# Two servers, because a front page may come from a cache with an old time: github.com once lagged by 10 s.
+CLOCK_SOURCES = ("https://www.cloudflare.com/cdn-cgi/trace", "https://www.google.com/generate_204")
+
+
+def clock_skew(client=None) -> float:
+    """How far this clock is from the servers'. The closer one counts: a cached answer lags, a wrong clock here is
+    wrong for both. The answers have whole seconds, so up to 1 s means nothing."""
+    try:
+        import httpx
+    except ImportError:
+        raise NotChecked("NO_SENSOR", "httpx isn't installed") from None
+    found = []
+    with client or httpx.Client(headers={"User-Agent": "karoptimus"}, timeout=10) as asking:
+        for address in CLOCK_SOURCES:
+            try:
+                before = time.time()
+                answer = asking.head(address)
+                middle = (before + time.time()) / 2
+                there = parsedate_to_datetime(answer.headers["date"]).timestamp() + 0.5
+                found.append(round(abs(middle - there), 1))
+            except (httpx.HTTPError, KeyError, ValueError):
+                continue
+    if not found:
+        raise NotChecked("NO_SENSOR", "no server told the time")
+    return min(found)
+
+
+def differences(now: dict[str, str], then: dict[str, str]) -> list[str]:
+    return sorted(name for name in now.keys() | then.keys() if now.get(name) != then.get(name))
+
+
+def what_changed(now: dict[str, str], then: dict[str, str], skew: float) -> Measurement:
+    changed = differences(now, then)
+    return Measurement([metric("changed_items", len(changed), "count"), metric("clock_skew_abs_s", skew, "s"),
+                        metric("changed_item", ", ".join(changed) or "none", "text")], 0,
+                       f"{len(now)} versions against the last clean run, and the time of two servers")
+
+
+def sys_06(context: Context, now: dict[str, str]) -> Probe:
+    skew, then = clock_skew(), context.history.last_versions()
+    if then is None:
+        raise NotChecked("NO_BASELINE", "first run on this machine: nothing to compare the versions with yet",
+                         [metric("clock_skew_abs_s", skew, "s")])
+    name = "gpu driver" if "gpu driver" in then else sorted(then)[0]
+    return Probe(what_changed(now, {**then, name: "older"}, skew), what_changed(now, then, skew))

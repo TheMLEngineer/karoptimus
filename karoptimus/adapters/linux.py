@@ -1,10 +1,16 @@
-"""The Linux adapter. It measures and never judges, needs no root, and imports each heavy package only when used."""
+"""The Linux adapter: which probe belongs to which test, and what kind of machine this is.
+
+It measures and never judges, needs no root, and imports each heavy package only when it's used.
+"""
 
 import platform
+import time
+from importlib import metadata
 from pathlib import Path
 
-from karoptimus.adapters import probes_compute, probes_readings
+from karoptimus.adapters import graphics, models, probes_ai, probes_compute, probes_readings
 from karoptimus.adapters.base import Context, NotChecked, Probe
+from karoptimus.adapters.engine_llama import Engine
 from karoptimus.adapters.linux_sensors import LinuxSensors, graphics_source, number, text
 from karoptimus.adapters.nvidia import NoNvidia, Nvidia
 from karoptimus.engine.telemetry import Source
@@ -23,6 +29,9 @@ class Linux:
         self.nvidia: Nvidia | None = None
         self.card_folder: Path | None = None
         self._run_started: float | None = None
+        self._errors_before: dict[str, int] = {}
+        self._card: graphics.Card | None = None
+        self._engine: Engine | None = None
         try:
             self.nvidia = Nvidia()
             self.card_folder = self._folder_of(self.nvidia.value("nvmlDeviceGetPciInfo_v3"))
@@ -61,20 +70,86 @@ class Linux:
 
     def probe(self, test_id: str, context: Context) -> Probe:
         if self._run_started is None:
-            self._run_started = context.sidecar.now()
+            self._run_started, self._wall_started = context.sidecar.now(), time.time()
+            self._errors_before = probes_readings.counters(self.sensors.sys, self.card_folder)
         tests = {
             "PWR-01": lambda: probes_readings.pwr_01(self.sensors),
             "SSD-01": lambda: probes_readings.ssd_01(context, Path.home()),
             "CPU-02": lambda: probes_compute.cpu_02(context),
-            "COOL-03": lambda: self._cool_03(context),
+            "CPU-04": lambda: probes_compute.cpu_04(context),
+            "GPU-01": lambda: probes_compute.gpu_01(context, self.card()),
+            "VRAM-01": lambda: probes_compute.vram_01(context, self.card(), self.free_gb, self.needed_gb(context),
+                                                      self.programs()),
+            "VRAM-02": lambda: probes_compute.vram_02(context, self.card(), self.free_gb(), self.memory().total / 1e9),
+            "VRAM-04": lambda: probes_compute.vram_04(context, self.card()),
+            "SYS-01": lambda: probes_ai.sys_01(context, self.engine(context), self.card().name),
+            "AI-01": lambda: probes_ai.ai_01(context, self.engine(context), context.model is None),
+            "AI-02": lambda: probes_ai.ai_02(context, self.engine(context), probes_ai.find_model(context)),
+            "SYS-06": lambda: probes_readings.sys_06(context, self.versions()),
+            "COOL-03": lambda: probes_readings.cool_03(context, self.nvidia.heat_limit_c() if self.nvidia else None,
+                                                       self._run_started),
+            "PCIE-01": lambda: self._pcie_01(context),
+            "SYS-03": lambda: probes_readings.sys_03(self.sensors.sys, self.card_folder, self._errors_before,
+                                                     self._wall_started),
         }
         if test_id not in tests:
             raise NotChecked("NO_ADAPTER")
         return tests[test_id]()
 
-    def _cool_03(self, context: Context) -> Probe:
-        return probes_readings.cool_03(context, self.nvidia.heat_limit_c() if self.nvidia else None,
-                                       self._run_started)
+    def _pcie_01(self, context: Context) -> Probe:
+        if self.card_folder is None:
+            raise NotChecked("NO_LINK")
+        limits = probes_readings.link_limits(self.card_folder)
+        card = self.card()
+        probes_compute.copy_to_card(context, card, 1)     # wakes the link up; it needs a moment to reach full speed
+        started = context.sidecar.now()
+        gb_s = probes_compute.copy_to_card(context, card, 3)
+        seconds, samples = context.sidecar.now() - started, context.sidecar.since(started, "gpu0")
+        halved = [{**values, "pcie_lanes": max(1, limits[1] // 2)} for values in samples]
+        return Probe(probes_readings.link_state(halved, limits, gb_s, seconds),
+                     probes_readings.link_state(samples, limits, gb_s, seconds))
+
+    # ---- What the tests share: the card, the engine, the memory ----
+
+    def card(self) -> graphics.Card:
+        if self._card is None:
+            try:
+                self._card = graphics.Card("NVIDIA")
+            except ImportError as error:
+                raise NotChecked("NO_ADAPTER", "wgpu isn't installed") from error
+            except graphics.NoCard as error:
+                raise NotChecked("NO_GPU", str(error)) from error
+        return self._card
+
+    def engine(self, context: Context) -> Engine:
+        if self._engine is None:
+            self._engine = probes_ai.open_engine(probes_ai.find_model(context))
+        return self._engine
+
+    def memory(self):
+        found = self.nvidia.value("nvmlDeviceGetMemoryInfo") if self.nvidia else None
+        if found is None:
+            raise NotChecked("NO_SENSOR", "the card doesn't tell its free memory")
+        return found
+
+    def free_gb(self) -> float:
+        return self.memory().free / 1e9
+
+    @staticmethod
+    def needed_gb(context: Context) -> float:
+        """Weights, the running text and 1 GB for the rest. The running text is small at 1024 tokens."""
+        weights = context.model.stat().st_size if context.model else models.REFERENCE.size
+        return weights * 1.05 / 1e9 + 1
+
+    def programs(self) -> str:
+        """The programs on the card by name and size. The plain name only: a path would show private folders."""
+        found = []
+        held_by = self.nvidia.programs() if self.nvidia else {}
+        for pid, held in sorted(held_by.items(), key=lambda one: -(one[1] or 0)):
+            name = text(Path(f"/proc/{pid}/comm")) or "unknown"
+            if held and held >= 0.1:
+                found.append(f"{name} {held:.1f} GB")
+        return ", ".join(found[:5]) or "none above 0.1 GB"
 
     # ---- What kind of machine this is ----
 
@@ -117,8 +192,17 @@ class Linux:
             nv = self.nvidia._nv
             found["gpu driver"] = self.nvidia.text(nv.nvmlSystemGetDriverVersion())
             found["gpu firmware"] = self.nvidia.text(self.nvidia.value("nvmlDeviceGetVbiosVersion"))
+        for name, package in (("engine", "llama-cpp-python"), ("wgpu", "wgpu")):
+            try:
+                found[name] = metadata.version(package)
+            except metadata.PackageNotFoundError:
+                pass
         return {name: value for name, value in found.items() if value and value != "None"}
 
     def close(self) -> None:
+        if self._engine:
+            self._engine.close()
+        if self._card:
+            self._card.close()
         if self.nvidia:
             self.nvidia.close()

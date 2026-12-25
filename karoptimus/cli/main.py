@@ -130,11 +130,11 @@ def run(arguments: argparse.Namespace) -> int:
     try:
         finished = runner.run(adapter, LEVELS[arguments.level], part, arguments.strict, model,
                               arguments.download_ref_model, say=lambda text: print(text, file=sys.stderr))
+        if out:         # before anything is closed: a driver that crashes on the way out must not take the evidence
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_bytes(finished.data)
     finally:
         adapter.close()
-    if out:
-        out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_bytes(finished.data)
     report, top = finished.result.report, finished.result.verdict["verdict"]
     lines = [f"{test['id']:<8} {test['status']}{':' + test['reason_code'] if test.get('reason_code') else ''}"
              for test in report["tests"]]

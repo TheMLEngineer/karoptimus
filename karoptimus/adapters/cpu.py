@@ -1,7 +1,11 @@
 """How fast does the processor really count? A chain of additions in which each one needs the result before it.
 
-Such a chain can't be done in parallel, so its speed follows the clock. The numbers stay in the smallest cache
-(16 KiB for input and output). Two lengths are timed and subtracted, which removes the cost of calling NumPy.
+Such a chain can't be done in parallel, so its speed follows the clock. The numbers stay in the smallest cache.
+Two lengths are timed and subtracted, which removes the cost of calling NumPy.
+
+The chain is 0 - 1 - 1 - 1 … in floating point (subtracting is adding the negative). A processor may not reorder it,
+and the running value stays in a register. np.add.accumulate was our first choice and a wrong one: it passes every
+step through memory, and small cores sometimes predict that away. One and the same core then took 0.56 or 1.77 ns.
 Every worker is a process of its own, tied to one core.
 """
 
@@ -39,14 +43,13 @@ def one_per_core() -> dict[int, str]:
 
 def _worker(cpu: int, n_short: int, n_long: int, seconds: float, stretch: int, gate, answers) -> None:
     os.sched_setaffinity(0, {cpu})
-    numbers = {n: np.arange(n, dtype=np.int64) for n in (n_short, n_long)}
-    sums = {n: np.zeros(n, dtype=np.int64) for n in (n_short, n_long)}
+    numbers = {n: np.ones(n) for n in (n_short, n_long)}
 
     def timed(n: int) -> int:
-        source, target, add_up = numbers[n], sums[n], np.add.accumulate
+        source, chain = numbers[n], np.subtract.reduce
         start = time.perf_counter_ns()
         for _ in range(CALLS * stretch):
-            add_up(source, out=target)
+            chain(source)
         return time.perf_counter_ns() - start
 
     timed(n_long)

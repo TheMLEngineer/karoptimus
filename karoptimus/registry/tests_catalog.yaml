@@ -103,7 +103,8 @@ levels:
 # Values that a report may show but no mark uses.
 shown_metrics: [charger_w, first_10_s_ratio, free_gb, gb_tested, gb_fitted, mb_s, jitter_ms, tok_s, ttft_ms, peak_gb,
                 power_profile, temp_limit_c, temp_at_c, brakes_seen, brake_share_pct, available_spare_pct,
-                spare_threshold_pct]
+                spare_threshold_pct, longest_dispatch_ms, filled_gb, programs_on_card, copy_gb_s, chip_in_use, eta,
+                gb_per_token, distinct_token_lists, runs]
 
 # The raw values behind every derived one. A line that holds a derived value must hold these too, so that a reader can
 # calculate it again. If nothing else is said, the derived value is the first one divided by the second.

@@ -1,4 +1,4 @@
-# State of Milestone 1
+# State of the work
 
 Milestone 1 is closed with step 12. The board gave its go for steps 13 to 16 and wants to look at the first real report after step 16, so step 17 waits. The order of all steps is in `ROADMAP.md`. Every tick carries one line of proof, taken from a command on December 25, 2026.
 
@@ -91,6 +91,25 @@ This processor's memory has no ECC, so EDAC offers no counters, with or without 
 
 **A new file on the machine:** `~/.local/state/karoptimus/history.json` keeps the values of clean runs, because "against the best day" needs earlier days. It holds a random machine ID, versions and speeds, and it's never part of a bundle.
 
+### Step 16: all 14 tests of `L1_SMOKE` on real hardware
+
+- [x] `karoptimus run --level l1 --download-ref-model --json --bundle out/rtx4090_l1.zip`: exit 0 after 44 s. 12 OK, 1 NOTE (COOL-03), 1 `NO_BASELINE` (SYS-06, first day). A second run judged all 14.
+- [x] `karoptimus replay out/rtx4090_l1.zip`: `IDENTICAL`, exit 0. All 1,463 sensor lines, 31 measurement lines and the report fit their schemas.
+- [x] `pytest -m hardware -q`: 5 passed on the RTX 4090. `python tools/sabotage.py`: 10 of 10 noticed.
+- [x] The reference model (491,400,032 bytes, Apache-2.0) was downloaded once and is checked against its SHA-256 before each use.
+
+| Value, first run | Result |
+| --- | --- |
+| CPU-04, all cores against one | 0.54 on the small cores, which decide. 0.63 to 0.64 on the fast ones, measured separately. Loop stretched 10 times: 0.06 |
+| GPU-01 | 9 products of 4096 × 4096, none wrong, longest piece of work 110 ms |
+| VRAM-02 | 7.0 GB written and compared 46 times, no wrong bit |
+| VRAM-04 | 497.7 GB/s, 86% of the rated 576 |
+| PCIE-01 | generation 4 with 8 lanes, the most that card and slot can do together; 8.9 GB/s to the card |
+| SYS-01, AI-01, AI-02 | 25 of 25 layers on the card; 418 tokens/s, 33% of the memory's limit; 20 equal outputs |
+| Hottest moments | processor 97 °C with a limit of 100, card 81 °C with a limit of 97 |
+
+**Corrected after step 13:** the clock test of the spike used `np.add.accumulate`. On small cores, one and the same core then took 0.56 or 1.77 ns, so the ratios in the table of step 13 can't be trusted for them. The new chain gives 2.2 clocks per step on the fast cores and 4.4 on the small ones, every time.
+
 ## The eight points of "Done means"
 
 As proven at step 11. The numbers of today are in step 12.
@@ -135,6 +154,12 @@ New in step 12:
 24. **Memory growth in TRAIN-03** is a NOTE if it's above 64 MiB and above 5% of the working set. That's the same as the larger of both.
 25. **The threshold for gzip is 1,000,000 bytes.** Below it a log must be plain, above it must be packed, so there is only one valid form.
 26. **Room on the drive is two values** (step 14). 20 GB counts what programs may still use. 15% counts what is really empty, with the 5% that Linux keeps for itself, because that rule protects the drive. On this laptop the difference decides: 13.8% usable, 18.8% empty. The marks are unchanged.
+27. **The clock test uses `np.subtract.reduce` on floating-point numbers** (step 16), because it keeps the running value in a register. The spec's tool column says so now.
+28. **The link test keeps the card busy while copying.** Otherwise the card saves power, and a perfect link shows generation 3.
+29. **VRAM-01 plants a program that leaves 1 GB too little,** at least 6 GB. With 6 GB alone, a card with 10 GB of room would still say OK, and the plant would be missed.
+30. **Xids of the driver:** 48, 62, 64, 74, 79, 94 and 95 count as uncorrected, all others as corrected, because programs cause most of them.
+31. **η on the first day** comes from the same run with another prompt. The report declares that as `RUN:LIMITED`.
+32. **Sensors are read as files,** without psutil. That's one package less, and the reason for each missing value stays visible.
 
 ## Resolved by the board
 
