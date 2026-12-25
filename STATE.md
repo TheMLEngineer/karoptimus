@@ -1,4 +1,4 @@
-# State of Milestones 1 and 2
+# State of Milestones 1 to 3
 
 Milestone 1 is closed with step 12. Milestone 2, steps 13 to 18, was built a second time from scratch, on the branch `milestone-2`. The first attempt is kept on the branch `milestone-2-first-attempt`. The order of all steps is in `ROADMAP.md`. Every tick carries one line of proof, taken from a command on December 25 or 26, 2026.
 
@@ -149,6 +149,48 @@ AI-05 was slow because flash attention was off. With it, one token after 15,900 
 - [x] `run --level l2 --part "AI answers"`: exit 0, AI-05 OK, NOTE for AI-04 (the first answers after a start differ by 24% in speed). AI-03 waits for a confirmed mark, AI-07 for `llama-server`. `IDENTICAL`, `34380466…`.
 - [x] `pytest -m hardware -q`: `6 passed`. The first try had one failure: the test still expected an answer from AI-07.
 
+### Step 19: which AI fits
+
+- [x] `karoptimus match --report out/m3_rtx4090.zip`: 12.3 GB free, read at 506 GB/s. Best: `qwen3-14b-q4_k_m`, 10.3 GB with its chat, about 43 tokens/s. Also `qwen3-8b` (74) and `qwen2.5-7b` (82). Exit 0.
+- [x] The list has 10 public models with licence, size and SHA-256. The choice is written into the report, and the replay works it out again.
+- [x] A FAIL blocks the choice. Five kinds of FAIL can be overruled with `--overrule`, all others can't.
+- [x] Models of your own: `match --own` reads only the header.
+
+**Not proven:** only the small reference model has really run here. The speeds of the large ones are forecasts.
+
+### Step 20: download and trial
+
+- [x] A download goes on where it stopped, only if the server's ETag is still the same, needs 1.5 times the free room, and is deleted if one byte is wrong. Tested against a server of our own that breaks off, lies and changes the file.
+- [x] `karoptimus setup --report out/m3_rtx4090.zip --model qwen2.5-0.5b-instruct-q4_k_m`: 25 of 25 layers, three equal and right answers, 487.8 tokens/s, 0.99 of the forecast, exit 0.
+- [x] Too large or too slow means one step down, twice at most. A wrong answer ends it at once.
+
+### Step 21: Karo
+
+- [x] `karoptimus karo --report out/m3_rtx4090.zip --prompt "Summarize my hardware health and explain any NOTE." --tts none --verify-egress --json`: NIC-05 OK, 0 connections to the outside, planted connection caught, 853 tokens of facts, no number that isn't in the report. Exit 0.
+- [x] While it answers, a hook refuses connections, programs and written files, and a watcher reads the kernel's lists 20 times a second.
+
+**Not proven:** speech. No voice program is installed here, so only the silent way ran for real. **Known weakness:** the reference model has half a billion parameters and can call a machine good that has a NOTE. So the verdict and each NOTE always stand below its answer, from fixed texts.
+
+### Step 22: Pulse
+
+- [x] `karoptimus pulse --bundle out/m3_pulse.zip --json`: 5.4 s, no drift, exit 0. `replay`: `IDENTICAL`, verdict SHA-256 `46d842f8777fb1dc0733ad9701dc7d8e63c5e4804fdaf1e54831fc25c651bd67`.
+- [x] The history is SQLite in WAL mode. The file itself refuses to change or delete a row. The old `history.json` was taken over and still lies there.
+- [x] The two autostart files pass `systemd-analyze verify` and `desktop-file-validate`, in a temporary folder. **Autostart isn't switched on here.** That needs `karoptimus pulse install-autostart`.
+
+**Not proven:** a real drift on real hardware. It was tested with made-up histories only.
+
+### Step 23: the page, and all 11 commands
+
+- [x] `run --html` and `report --out`: one file of 47 kB. `grep -c -i -E "https?:|//"` finds 0 lines. A rule in the page forbids loading anything.
+- [x] The replay draws the page again and compares every byte. One changed byte in `report.html`: refused, exit 4.
+- [x] Looked at in light and dark, and 390 pixels wide.
+
+### Last proofs of Milestone 3
+
+- [x] `python tools/extract_spec.py --check`: 6 times `same`. `verify-detector`: `4 of 4 = VERIFIED`.
+- [x] `karoptimus run --level l1 --download-ref-model --html --bundle out/m3_rtx4090.zip`: exit 0, 13 OK, 1 NOTE (COOL-03: the processor reached its heat limit and slowed itself down), 37 s of checking. `replay`: `IDENTICAL`, verdict SHA-256 `0e3c94a137eebc1ed966f8a54c073fe8d5a927dbc8180d56059c35e52f25e9e0`.
+- [x] `pytest -q`: `1714 passed`, none skipped, none xfailed. `pytest -m hardware -q`: `6 passed`. `python tools/sabotage.py`: `10 of 10 noticed`.
+
 ## The eight points of "Done means"
 
 As proven at step 11. The numbers of today are in step 12.
@@ -193,6 +235,15 @@ New in step 12:
 24. **Memory growth in TRAIN-03** is a NOTE if it's above 64 MiB and above 5% of the working set. That's the same as the larger of both.
 25. **The threshold for gzip is 1,000,000 bytes.** Below it a log must be plain, above it must be packed, so there is only one valid form.
 
+New in Milestone 3:
+
+26. **Pulse has 27 s for its work.** What doesn't fit is `NOT_CHECKED:USER_SKIPPED`, and never an OK.
+27. **A drift is a hint, not a FAIL.** Exit 0, and 1 only with `--strict`.
+28. **Two ways to start Pulse, one Pulse.** The second one sees that this start has been checked already.
+29. **Pulse asks two time servers,** as SYS-06 always did. That's its only contact with the network.
+30. **After a redirect the ETag of the last server counts,** because that one sends the file.
+31. **NIC-05 watches this program and its children,** and the native part of the engine too, because it reads the kernel's list and not our own code.
+
 ## Resolved by the board
 
 On December 25, 2026. The details are in section 13 of the spec.
@@ -222,8 +273,10 @@ On December 26, 2026. The details are in section 14 of the spec.
 
 ## Questions for the board
 
-None from Milestone 2.
+1. **May a larger model be tried once?** The best choice for this laptop is 9 GB. Only the reference model may be downloaded so far, so the forecast of 43 tokens/s is unproven.
+2. **Which model should Karo use by default?** With the reference model (0.4 GB) it answers in about 2 seconds, and it reads poorly. The one that `match` picks would be better, but holds 10 GB of the card.
+3. **Should the rebuild become `main`?** Both branches are pushed, `main` is untouched.
 
 ## What comes next
 
-Milestone 3 in [ROADMAP.md](ROADMAP.md), steps 19 to 23, on the branch `milestone-3`.
+Milestone 4 in [ROADMAP.md](ROADMAP.md), steps 24 to 28: one window with Flet, Windows and macOS. It hasn't started and waits for a go-ahead.
