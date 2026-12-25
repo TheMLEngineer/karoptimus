@@ -33,6 +33,7 @@ Nothing.
 - [x] `python tools/extract_spec.py --check`: 6 times `same`. `pytest -q`: `1223 passed`, none skipped, none xfailed.
 - [x] `karoptimus verify-detector`: `4 of 4 = VERIFIED`, exit 0. `demo`, then `replay`: `IDENTICAL`, exit 0, verdict SHA-256 `593a5fc776dc2c02580430933b82a8f302524f22c39eb2f1ce54c7267bae144a`. A bundle from before step 12 still replays as `IDENTICAL`.
 - [x] `python tools/sabotage.py`: `10 of 10 noticed`. Eleven more, one for each new rule, were tried by hand in a copy: all noticed.
+- [x] GitHub, on Linux, Windows and macOS 15 with Python 3.12 and 3.14: `1223 passed` in all six jobs, twice. The [second run](https://github.com/TheMLEngineer/karoptimus/actions/runs/51789645038) was started by a commit that changed only the spec.
 
 ## The eight points of "Done means"
 
