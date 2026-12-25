@@ -1,5 +1,6 @@
 """The arithmetic behind the other 56 Linux tests, with made-up readings. No hardware is needed."""
 
+import ipaddress
 import struct
 from pathlib import Path
 from types import SimpleNamespace
@@ -134,7 +135,8 @@ def test_only_loopback_is_home(field, shown, home):
     if home is None:
         assert told.startswith("::1:") and not network.at_home(told)
         return
-    assert (told, network.at_home(told)) == (shown, home)
+    # Systems spell ::ffff:0.0.0.0 differently, so the addresses are compared and not their spelling.
+    assert (ipaddress.ip_address(told), network.at_home(told)) == (ipaddress.ip_address(shown), home)
 
 
 def test_what_goes_out_and_what_stays():
@@ -368,7 +370,7 @@ def test_the_helper_opens_nothing_but_its_two_files(tmp_path):
     (tmp_path / "secret").write_text("x")
     with pytest.raises(PermissionError):
         sysprobe.read(tmp_path / "secret")
-    assert {str(path) for path in sysprobe.ALLOWED} == {"/sys/firmware/dmi/tables/DMI",
+    assert {path.as_posix() for path in sysprobe.ALLOWED} == {"/sys/firmware/dmi/tables/DMI",
                                                        "/sys/class/powercap/intel-rapl:0/energy_uj"}
 
 
