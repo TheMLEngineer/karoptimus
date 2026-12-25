@@ -1,0 +1,169 @@
+"""The catalog matches the spec, row by row, and a broken catalog is refused."""
+
+from collections import Counter
+
+import extract_spec
+import pytest
+import yaml
+
+from karoptimus.registry.load import (
+    FAULT_CLASSES,
+    CatalogError,
+    ids_for_level,
+    installed,
+    installed_bytes,
+    metric_names,
+    read_catalog,
+)
+from karoptimus.schemas.load import schema
+
+MATRIX = extract_spec.matrix()
+TESTS = {test["id"]: test for test in installed()["tests"]}
+
+
+def test_71_rows_in_13_parts_in_the_order_of_the_spec():
+    assert len(MATRIX) == 71
+    assert list(TESTS) == [row["id"] for row in MATRIX]
+    assert len({test["part"] for test in TESTS.values()}) == 13
+
+
+@pytest.mark.parametrize("row", MATRIX, ids=lambda row: row["id"])
+def test_every_row_matches_the_matrix(row):
+    test = TESTS[row["id"]]
+    for key in ("part", "name", "threshold_text", "platforms"):
+        assert test[key] == row[key], key
+    fault_class, plant_text = row["plant_text"].split(":", 1)
+    assert test["plant"]["fault_class"] == fault_class
+    for status in ("NOTE", "FAIL"):
+        if f"must give {status}" in plant_text:
+            assert test["plant"]["expect"] == status
+
+
+@pytest.mark.parametrize("test", TESTS.values(), ids=lambda test: test["id"])
+def test_marks_only_use_what_the_text_offers(test):
+    statuses = {mark["status"] for mark in test["marks"]}
+    text = test["threshold_text"]
+    if "FAIL: never" in text or "FAIL" not in text:
+        assert statuses == {"NOTE"}
+    else:
+        assert "FAIL" in statuses
+    needed = {condition["metric"] for mark in test["marks"] for condition in mark["all"]}
+    assert needed <= {metric["name"] for metric in test["plant"]["metrics"]}, "the plant leaves out a value"
+
+
+def test_the_counts_of_section_1():
+    counts = {name: Counter(test["platforms"][name] for test in TESTS.values()) for name in extract_spec.PLATFORMS}
+    assert counts["linux"] == {"RUN": 70, "RUN:LIMITED": 1}
+    assert counts["windows"] == {"RUN": 67, "RUN:LIMITED": 3, "NOT_CHECKED:NO_SENSOR": 1}
+    assert counts["macos"] == {"RUN": 48, "RUN:LIMITED": 14, "N/A:NO_LINK": 5, "NOT_CHECKED:NO_SENSOR": 2,
+                               "NOT_CHECKED:PRIVILEGE": 1, "N/A:NO_PINNING": 1}
+    assert counts["android"] == {
+        "RUN": 23, "RUN:LIMITED": 16, "NOT_CHECKED:NO_ADAPTER": 12, "NOT_CHECKED:SANDBOX": 6, "N/A:UNIFIED_MEMORY": 5,
+        "N/A:NO_LINK": 5, "N/A:NO_FAN": 1, "NOT_CHECKED:WEAR": 1, "NOT_CHECKED:LOW_MEMORY": 1,
+        "NOT_CHECKED:UNATTENDED": 1}
+    assert counts["web"] == {None: 65, "RUN:LIMITED": 6}
+
+
+def test_the_counts_of_section_4():
+    wanted = {row[0].strip("`"): int(row[3]) for row in extract_spec.table("## 4.")}
+    assert wanted == {"BITFLIP": 21, "STALL": 17, "CORRUPT": 9, "READING": 24}
+    assert Counter(test["plant"]["fault_class"] for test in TESTS.values()) == wanted
+
+
+def test_the_reason_codes_of_section_6():
+    wanted = {row[0].strip("`"): {"part_exists": row[2] == "yes", "meaning": row[1]}
+              for row in extract_spec.table("## 6.")}
+    assert installed()["reason_codes"] == wanted
+    assert list(wanted) == schema("report")["$defs"]["reason_code"]["enum"]
+
+
+def test_which_fail_blocks_the_ai_setup():
+    repairable = {"SSD-02", "NIC-01", "NIC-02", "NIC-05", "SYS-01"}
+    for test in TESTS.values():
+        can_fail = any(mark["status"] == "FAIL" for mark in test["marks"])
+        assert test["blocks_ai"] == (can_fail and test["id"] not in repairable), test["id"]
+
+
+def test_the_suspects_and_the_ten_machines():
+    def ids(*names):
+        return {test_id for test_id in TESTS if test_id in names or test_id.split("-")[0] in names}
+    wanted = {
+        "thermal": ids("CPU-04", "COOL-01", "COOL-02", "COOL-03", "COOL-04", "COOL-05"),
+        "driver": ids("GPU-05", "VRAM-05", "SYS", "NIC-05", "AI-01", "AI-02", "AI-03", "AI-04", "AI-06"),
+        "load": ids("PWR-01", "PWR-02", "RAM-05", "VRAM-01", "AI-05", "AI-07", "TRAIN-02", "TRAIN-05", "MIX-02"),
+        "unknown": ids("NIC-01", "NIC-02", "NIC-03", "NIC-04", "TRAIN-03", "MIX-04"),
+    }
+    wanted["hardware"] = set(TESTS) - set().union(*wanted.values())
+    for suspect, members in wanted.items():
+        assert {test_id for test_id in TESTS if TESTS[test_id]["suspect"] == suspect} == members
+    assert {test_id: test["needs_machines"] for test_id, test in TESTS.items() if test["needs_machines"]} == {
+        "GPU-05": 10, "AI-02": 10, "AI-03": 10}
+    assert set(installed()["confirmed_machines"].values()) == {0}
+
+
+def test_the_levels_of_section_2():
+    rows = {row[0]: row for row in extract_spec.table("## 2.")}
+    catalog = installed()
+    smoke = ids_for_level(catalog, "L1_SMOKE")
+    assert len(smoke) == 14
+    assert smoke == rows["L1 Smoke"][2].split(": ")[1].split(", ")
+    without = ids_for_level(catalog, "L1_SMOKE", graphics=False)
+    assert {old: new for old, new in zip(smoke, without, strict=True) if old != new} == {
+        "GPU-01": "CPU-02", "VRAM-01": "RAM-05", "VRAM-02": "RAM-01", "VRAM-04": "RAM-04"}
+    soak = ids_for_level(catalog, "L3_SOAK")
+    assert len(soak) == 67 and not {"SSD-06", "PWR-05", "SYS-05", "MIX-05"} & set(soak)
+    assert ids_for_level(catalog, "L4_BURN_IN") == ["MIX-05"]
+    assert set(ids_for_level(catalog, "PULSE")) == {"SYS-01", "SYS-06", "AI-02", "AI-01"}
+    assert len(ids_for_level(catalog, "L2_PART", part="Cooling")) == 6
+    with pytest.raises(ValueError, match="unknown part"):
+        ids_for_level(catalog, "L2_PART", part="Kitchen")
+
+
+def test_the_limits_of_the_watchdog():
+    assert installed()["watchdog"] == {
+        "temp_hold_s": 5, "battery_min_pct": 50, "memory_free_min_gb": 1, "memory_free_min_share": 0.05,
+        "drive_free_min_gb": 20, "drive_free_min_share": 0.15, "max_silence_s": 3}
+
+
+def test_the_four_fault_classes_and_the_metric_names():
+    assert tuple(fault["class"] for fault in installed()["detector"]) == FAULT_CLASSES
+    assert {"mismatches", "clean_wrong_products", "core_id", "jitter_ms"} <= metric_names(installed())
+
+
+@pytest.mark.parametrize("old, new", [
+    ("op: \">=\"", "op: \"=>\""),
+    ("status: FAIL", "status: MAYBE"),
+    ("value: 15}", "value: .nan}"),
+    ("value: 15}", "value: '15'}"),
+    ("metric: margin_c", "metric: __class__"),
+    ("id: COOL-03", "id: COOL-02"),
+    ("id: COOL-03", "id: COOL-08"),
+    ("expect: FAIL", "expect: OK"),
+    ("suspect: thermal", "suspect: ghost"),
+    ("max_silence_s: 3", "max_silence_s: 0"),
+    ("max_silence_s: 3", "patience_s: 3"),
+    ("RUN:LIMITED", "RUN:SOMEHOW"),
+    ("N/A:NO_LINK", "NOT_CHECKED:NO_LINK"),
+    ("GPU-05: 0, ", ""),
+    ("blocks_ai: true", "blocks_ai: maybe"),
+    ("class: STALL", "class: BITFLIP"),
+    ('registry_version: "1"', 'registry_version: "1"\nregistry_version: "2"'),
+    ('registry_version: "1"', "registry_version: !!python/object/apply:os.getcwd []"),
+    ('registry_version: "1"', "registry_version: &a [1]\nother: *a"),
+    ("\ntests:\n", "\nother:\n"),
+])
+def test_a_broken_catalog_is_refused(old, new):
+    text = installed_bytes().decode("utf-8")
+    assert old in text
+    with pytest.raises(CatalogError):
+        read_catalog(text.replace(old, new, 1).encode("utf-8"))
+
+
+@pytest.mark.parametrize("data", [b"", b"[]", b"\xff", b"a: [", b"[" * 100_000, b"x" * 2_000_001, b"? [a]\n: 1"])
+def test_nonsense_is_not_a_catalog(data):
+    with pytest.raises(CatalogError):
+        read_catalog(data)
+
+
+def test_plain_yaml_reads_the_same_values():
+    assert yaml.safe_load(installed_bytes()) == installed()
