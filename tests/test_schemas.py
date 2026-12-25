@@ -6,6 +6,7 @@ import extract_spec
 import pytest
 from conftest import example
 
+from karoptimus.registry.load import installed, missing_raw_inputs
 from karoptimus.schemas.load import SchemaError, check, read_json, read_lines
 
 
@@ -22,6 +23,13 @@ def test_the_examples_from_the_spec_pass():
         check("telemetry", line)
     for line in example("measurements.example.jsonl"):
         check("measurement", line)
+
+
+def test_the_examples_hold_the_raw_values_behind_their_ratios():
+    for line in example("measurements.example.jsonl"):
+        assert missing_raw_inputs(installed(), line) == []
+    for test in example("report.example.json")["tests"]:
+        assert missing_raw_inputs(installed(), test | {"phase": "real"}) == []
 
 
 def change(document, path: str, value):

@@ -130,6 +130,10 @@ def _check_catalog(catalog: object) -> None:
     _need(set(catalog["watchdog"]) == set(LIMITS), "the watchdog limits are incomplete")
     _need(all(_is_number(limit) and limit > 0 for limit in catalog["watchdog"].values()), "a watchdog limit is broken")
     _need(all(isinstance(catalog["lines"].get(name), str) for name in LINES), "a sentence is missing")
+    raw_inputs = catalog.get("raw_inputs", {})
+    _need(isinstance(raw_inputs, dict) and all(
+        METRIC_NAME.fullmatch(str(name)) and isinstance(raw, list) and len(raw) > 0
+        and all(METRIC_NAME.fullmatch(str(item)) for item in raw) for name, raw in raw_inputs.items()), "raw_inputs")
     for name, level in catalog["levels"].items():
         loop_hz = level.get("loop_hz", MAX_LOOP_HZ) if isinstance(level, dict) else None
         _need(_is_number(loop_hz) and 0 < loop_hz <= MAX_LOOP_HZ, f"{str(name)[:20]}: loop_hz")
@@ -167,13 +171,25 @@ def installed() -> dict:
 
 def metric_names(catalog: dict) -> set[str]:
     """Every name a measurement may use. The recorder drops all others."""
-    names = set(catalog["shown_metrics"])
+    names = set(catalog["shown_metrics"]).union(*catalog.get("raw_inputs", {}).values())
     for entry in [*catalog["detector"], *catalog["tests"]]:
         plant = entry.get("plant", {})
         sets = [entry["marks"], plant.get("marks", []), *(entry.get(name, []) for name in LIMITED_SETS)]
         names |= {condition["metric"] for marks in sets for mark in marks for condition in mark["all"]}
         names |= {metric["name"] for key, metrics in plant.items() if key.endswith("metrics") for metric in metrics}
     return names
+
+
+def missing_raw_inputs(catalog: dict, line: dict) -> list[str]:
+    """The raw values that a measured line should hold next to its derived ones, but doesn't.
+
+    The judge doesn't need them. A person who wants to check a ratio does.
+    """
+    if line["phase"] != "real":
+        return []       # the detector and the plants show made or changed values on purpose
+    names = {metric["name"] for metric in line["metrics"] if metric["value"] is not None}
+    wanted = {raw for name in names for raw in catalog.get("raw_inputs", {}).get(name, [])}
+    return sorted(wanted - names)
 
 
 def loop_hz_for(catalog: dict, level: str) -> float:

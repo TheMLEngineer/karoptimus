@@ -103,6 +103,44 @@ levels:
 # Values that a report may show but no mark uses.
 shown_metrics: [charger_w, first_10_s_ratio, free_gb, gb_tested, gb_fitted, mb_s, jitter_ms, tok_s, ttft_ms, peak_gb]
 
+# The raw values behind every derived one. A line that holds a derived value must hold these too, so that a reader can
+# calculate it again. If nothing else is said, the derived value is the first one divided by the second.
+raw_inputs:
+  headroom_gb: [free_gb, needed_gb]                       # the one that is a difference
+  wrong_products: [exact_wrong_products, bounded_wrong_products, products_checked]
+  capacity_ratio: [full_charge_wh, design_wh]
+  hot_speed_ratio: [hot_speed, cold_speed]
+  heat_resistance_vs_best: [c_per_w, best_c_per_w]
+  weakest_fan_ratio: [rpm_load, rpm_idle]
+  clock_ratio: [effective_ghz, base_ghz]
+  ratio_self: [ns_per_add_ref, ns_per_add_now]
+  slowest_core_ratio: [slowest_core_s, median_core_s]
+  ulp_error_over_limit: [ulp_error, ulp_limit]
+  error_over_limit: [normalized_error, error_limit]
+  bandwidth_ratio: [measured_gb_s, rated_gb_s]
+  bandwidth_vs_baseline: [measured_gb_s, baseline_ref_gb_s]
+  block_slowdown: [slowest_block_ms, usual_block_ms]
+  slowdown_at_share_of_free: [filled_gb, free_gb]
+  old_over_fresh: [old_gb_s, fresh_gb_s]
+  read_vs_baseline: [read_gb_s, baseline_ref_gb_s]
+  p99_vs_baseline: [p99_ms, baseline_ref_ms]
+  round_spread: [round_range_mb_s, round_mean_mb_s]
+  round_trend: [round_drift_mb_s, round_mean_mb_s]
+  lanes_ratio: [lanes_now, lanes_max]
+  gen_ratio: [gen_now, gen_max]
+  to_card_ratio: [to_card_gb_s, link_gb_s]
+  from_card_ratio: [from_card_gb_s, link_gb_s]
+  layers_on_card_ratio: [layers_on_card, layers_total]
+  forecast_ratio: [tok_s, forecast_tok_s]
+  share_of_limit: [tok_s, limit_tok_s]
+  speed_spread: [tok_s_range, tok_s_median]
+  ttft_spread: [ttft_range_ms, ttft_median_ms]
+  kl_separation: [kl_planted, kl_clean]                   # kl_clean counts as 0.000001 at least
+  step_time_drift: [step_change_ms, step_start_ms]
+  mem_growth_ratio: [mem_net_growth_mib, working_set_mib]
+  rel_l2_grad_diff: [grad_diff_l2, grad_ref_l2]
+  step_time_ratio: [staged_step_ms, vram_step_ms]
+
 tests:
 
 - id: PWR-01

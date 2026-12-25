@@ -7,7 +7,7 @@ Designed by Karthikeyan Muthu with AI help. The code was written by Claude, an A
 ## What works today
 
 - **It proves its own detector first.** Four faults are planted: a flipped bit in a real matrix product, a real delay, a changed byte in a real file, and a false sensor reading (simulated, nothing is heated). All four must be caught, and the same checks must stay quiet on clean data.
-- **It judges measurements for 71 tests** with marks that are written down in [one file](karoptimus/registry/tests_catalog.yaml). A missing value is never an OK.
+- **It judges measurements for 71 tests** with marks that are written down in [one file](karoptimus/registry/tests_catalog.yaml). A missing value is never an OK. If a machine can only give less evidence, the line must say so and gets marks of its own.
 - **It can stop a run** when a limit is crossed, and also when no sensor answers.
 - **It writes everything down**, so that anybody can replay a run and must reach the same verdict, byte by byte.
 
@@ -63,7 +63,8 @@ An OK says that these tests found nothing in this time, and the report says how 
 
 - [docs/EXPLAIN.md](docs/EXPLAIN.md) explains every module from the ground up.
 - [spec/MASTER_SPEC_MATRIX.md](spec/MASTER_SPEC_MATRIX.md) is the approved spec.
-- [STATE.md](STATE.md) lists the steps, the decisions and the open questions.
+- [ROADMAP.md](ROADMAP.md) lists the six milestones.
+- [STATE.md](STATE.md) lists the steps, the decisions and the board's answers.
 
 ## Tests
 

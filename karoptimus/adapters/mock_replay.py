@@ -80,9 +80,44 @@ CLEAN = {
     "MIX-05": {"errors": 0},
 }
 
+# Made-up second values for the ratios above. The first one of each pair follows from the ratio.
+SECOND = {
+    "design_wh": 90, "cold_speed": 100, "best_c_per_w": 0.5, "rpm_idle": 1500, "base_ghz": 2.5, "median_core_s": 2,
+    "ulp_limit": 4, "error_limit": 0.0005, "rated_gb_s": 100, "usual_block_ms": 80, "free_gb": 15, "fresh_gb_s": 3,
+    "round_mean_mb_s": 1500, "lanes_max": 16, "gen_max": 4, "link_gb_s": 31.5, "layers_total": 49,
+    "forecast_tok_s": 50, "tok_s_median": 48, "ttft_median_ms": 200, "step_start_ms": 50, "grad_ref_l2": 2,
+    "vram_step_ms": 40,
+}
+UNITS = {"gb_s": "GB/s", "mb_s": "MB/s", "tok_s": "tok/s", "gb": "GB", "ms": "ms", "s": "s", "wh": "Wh", "ghz": "GHz",
+         "mib": "MiB", "w": "C/W", "divergence": "nats"}
+
+
+def _unit(name: str) -> str:
+    return next((unit for ending, unit in UNITS.items() if name == ending or name.endswith(f"_{ending}")), "x")
+
+
+def with_raw(values: dict, raw_inputs: dict) -> dict:
+    """Adds the raw values that lead to these ratios."""
+    values = dict(values)
+    for name in [name for name in values if name in raw_inputs]:
+        first, second = raw_inputs[name][:2]
+        if name == "headroom_gb":
+            values |= {"needed_gb": 14.0, "free_gb": round(14.0 + values[name], 6)}
+        elif name == "wrong_products":
+            values |= {"exact_wrong_products": values[name], "bounded_wrong_products": 0, "products_checked": 600}
+        elif first in values:
+            values[second] = round(values[first] / values[name], 6)
+        else:
+            values[second] = SECOND[second]
+            values[first] = round(values[name] * SECOND[second], 6)
+    return values
+
+
 # The demo tells a small story: another program holds graphics memory, and the made-up laptop has no fan.
 STORY = {
-    "VRAM-01": Measurement([{"name": "headroom_gb", "value": -0.4, "unit": "GB", "limit": ">= 0"}]),
+    "VRAM-01": Measurement([{"name": "headroom_gb", "value": -0.4, "unit": "GB", "limit": ">= 0"},
+                            {"name": "free_gb", "value": 5.6, "unit": "GB"},
+                            {"name": "needed_gb", "value": 6.0, "unit": "GB"}]),
     "COOL-06": Measurement(reason_code="NO_FAN"),
 }
 
@@ -97,6 +132,7 @@ class MockReplay:
 
     def __init__(self, catalog: dict, story: dict[str, Measurement] | None = None):
         self._tests = {test["id"]: test for test in catalog["tests"]}
+        self._raw_inputs = catalog.get("raw_inputs", {})
         self._story = STORY if story is None else story
 
     def plant(self, test_id: str) -> Measurement:
@@ -108,8 +144,8 @@ class MockReplay:
         if told and told.reason_code:
             return Measurement(reason_code=told.reason_code, simulated=True)
         units = {metric["name"]: metric["unit"] for metric in self._tests[test_id]["plant"]["metrics"]}
-        metrics = told.metrics if told else [{"name": name, "value": value, "unit": units.get(name, "nats")}
-                                             for name, value in CLEAN[test_id].items()]
+        metrics = told.metrics if told else [{"name": name, "value": value, "unit": units.get(name) or _unit(name)}
+                                             for name, value in with_raw(CLEAN[test_id], self._raw_inputs).items()]
         return Measurement(metrics, 30, f"{LABEL}: made-up values, 0 s on real hardware",
                            simulated=True)
 

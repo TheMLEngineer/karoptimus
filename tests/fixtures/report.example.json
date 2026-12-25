@@ -88,6 +88,21 @@
      "value": 0,
      "unit": "count",
      "expected": 0
+    },
+    {
+     "name": "exact_wrong_products",
+     "value": 0,
+     "unit": "count"
+    },
+    {
+     "name": "bounded_wrong_products",
+     "value": 0,
+     "unit": "count"
+    },
+    {
+     "name": "products_checked",
+     "value": 600,
+     "unit": "count"
     }
    ],
    "plant": {
@@ -104,10 +119,20 @@
    "coverage": "16 of 16 GB",
    "metrics": [
     {
+     "name": "headroom_gb",
+     "value": -0.4,
+     "unit": "GB",
+     "limit": ">= 0"
+    },
+    {
      "name": "free_gb",
      "value": 9.8,
-     "unit": "GB",
-     "limit": ">= 10.2"
+     "unit": "GB"
+    },
+    {
+     "name": "needed_gb",
+     "value": 10.2,
+     "unit": "GB"
     }
    ],
    "plant": {

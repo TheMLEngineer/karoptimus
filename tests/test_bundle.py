@@ -19,7 +19,7 @@ from karoptimus.adapters.mock_replay import MACHINE
 from karoptimus.engine import bundle
 from karoptimus.engine.bundle import BundleError, canonical, replay
 from karoptimus.engine.recorder import Recorder
-from karoptimus.registry.load import installed, installed_bytes, metric_names
+from karoptimus.registry.load import installed, installed_bytes, metric_names, missing_raw_inputs
 
 
 def unpack(data: bytes) -> dict[str, bytes]:
@@ -53,6 +53,25 @@ def test_made_up_lines_say_simulated_and_live_checks_say_planted(demo_bundle):
             assert line.get("simulated", False) != line.get("planted", False), line     # one of both, never both
     for line in measured:
         assert line.get("simulated", False) == (line["phase"] != "detector")    # the four faults are live checks
+
+
+def test_every_ratio_can_be_calculated_again(demo_bundle):
+    """From the recorder through the bundle into the report: the raw values arrive, and they lead to the ratio."""
+    raw_inputs, calculated = installed()["raw_inputs"], set()
+    files = unpack(demo_bundle)
+    for line in map(json.loads, files["measurements.jsonl"].splitlines()):
+        assert missing_raw_inputs(installed(), line) == []
+    for test in json.loads(files["report.json"])["tests"]:
+        values = {metric["name"]: metric["value"] for metric in test["metrics"]}
+        for name in values.keys() & raw_inputs.keys():
+            first, second = (values[raw] for raw in raw_inputs[name][:2])
+            rule = {"headroom_gb": lambda a, b: a - b, "wrong_products": max}.get(name, lambda a, b: a / b)
+            assert values[name] == pytest.approx(rule(first, second), abs=1e-4), name
+            calculated.add(name)
+    # The rest belongs to plants, to runs with less evidence, to the fan that the made-up laptop doesn't have,
+    # or to SSD-06, which L3 leaves out.
+    assert raw_inputs.keys() - calculated == {"kl_separation", "ratio_self", "bandwidth_vs_baseline", "weakest_fan_ratio",
+                                              "read_vs_baseline", "p99_vs_baseline", "round_spread", "round_trend"}
 
 
 def test_less_evidence_survives_the_bundle(tmp_path):

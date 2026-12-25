@@ -44,7 +44,9 @@ Yes, a fraction of a millisecond per line. At 10 lines per second that doesn't m
 
 **The decision that matters.** Marks are data, not code. That gives two things: you can change a limit without touching Python, and each bundle can carry the exact marks it was judged with. With limits in the code, a bundle from last year would be judged with this year's limits, and "replay" would mean nothing.
 
-**What it can't catch.** A mark that is wrong. The tests prove that the rule does what the text says, on the edge and one step beyond. They don't prove that 0.80 is the right number. Every mark is a proposal until real machines confirm it. That's why GPU-05, AI-02 and AI-03 can't give a FAIL before ten machines have confirmed them.
+The catalog also holds numbers that aren't limits. `method_params` fixes how a test is done, for example 256 MiB per memory block, so that every adapter does the same. `raw_inputs` names the values behind each ratio. A line with `bandwidth_ratio` must also show the measured and the rated speed, so you can divide them yourself. A test checks that for the demo. The judge doesn't check it for a real machine.
+
+**What it can't catch.** A mark that is wrong. The tests prove that the rule does what the text says, on the edge and one step beyond. They don't prove that 0.80 is the right number. Every mark is a proposal until real machines confirm it. That's why GPU-05 and AI-02 can't give a FAIL before ten machines have confirmed them, and AI-03 gives no verdict at all until then. Its value is still on record.
 
 **Where do the limits come from?**
 From the spec. Exact tests need no experience: one wrong sum is one too many. The limits for speed and heat are proposals, and most of them give a NOTE at most.
@@ -112,11 +114,15 @@ Flipping the sign of a zero changes nothing, because -0 equals 0. The plant avoi
 3. Only now the real value: FAIL if a FAIL rule fits, else NOTE if a NOTE rule fits.
 4. OK, but only if every value that a rule needs is there.
 
-The worst status becomes the status of the run. If one of the four detector faults was missed, the run is NOT_CHECKED and the AI setup is blocked, even if every test looks fine.
+Some machines can't give every value. Without admin rights, Windows only says whether a drive is healthy or not. A line may then declare `RUN:LIMITED` and must say in words what was missing. Only then does the judge use the smaller set of marks for that case, and the planted fault must be caught by that same set. If a value that is there crosses a hard limit of the full set, it's still a FAIL.
+
+Where no rated speed is known, a machine is compared with its own best day. That is the median of its three best clean runs, so one lucky run doesn't raise the bar (`engine/baseline.py`).
+
+The worst status becomes the status of the run. If one of the four detector faults was missed, the run is NOT_CHECKED and the AI setup is blocked, even if every test looks fine. It's also blocked after a stop by the watchdog and when no test reached a verdict.
 
 **The decision that matters.** A missing value is never an OK. It would be easy to skip a rule whose value is missing. Then a machine without any sensor would pass everything. Here it ends as `NOT_CHECKED:NO_SENSOR`.
 
-**What it can't catch.** The judge believes the measurements. If an adapter reads the wrong sensor, the verdict is wrong and perfectly repeatable.
+**What it can't catch.** The judge believes the measurements. If an adapter reads the wrong sensor, the verdict is wrong and perfectly repeatable. And a machine compared with itself hides a fault that was there from the first day.
 
 **Change it live: how do you make a limit stricter?**
 In the catalog, not in the judge. Change `value: 0.80` to `0.85` and run `pytest -q`. The edge test for that limit goes red, because it holds the number from the spec. That's intended.
@@ -170,7 +176,7 @@ The order of a set in Python can change from start to start, and formats can dep
 
 **The problem.** Every system reads its sensors in another way. That mess must not reach the judge.
 
-**How it works.** `base.py` says what an adapter offers: run a test with its planted fault, run it for real, read the sensors once. An adapter measures and never judges. The only one that works today is `mock_replay.py`. It has a table of made-up values for the demo and the tests, and it writes SYNTHETIC into every line. The four files for Linux, Windows, macOS and Android are placeholders that raise "Milestone 2".
+**How it works.** `base.py` says what an adapter offers: run a test with its planted fault, run it for real, read the sensors once. An adapter measures and never judges. The only one that works today is `mock_replay.py`. It has a table of made-up values for the demo and the tests, and it writes SYNTHETIC and `simulated: true` into every made-up line. The planted faults of the live check say `planted: true` instead. The four files for Linux, Windows, macOS and Android are placeholders that raise "Milestone 2".
 
 **The decision that matters.** The word SYNTHETIC sits in the measurement lines, and the judge puts it into the line on top. With a warning only on the screen, the demo's zip could be passed on as a real result.
 

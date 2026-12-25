@@ -1135,6 +1135,21 @@ Example (made-up values):
      "value": 0,
      "unit": "count",
      "expected": 0
+    },
+    {
+     "name": "exact_wrong_products",
+     "value": 0,
+     "unit": "count"
+    },
+    {
+     "name": "bounded_wrong_products",
+     "value": 0,
+     "unit": "count"
+    },
+    {
+     "name": "products_checked",
+     "value": 600,
+     "unit": "count"
     }
    ],
    "plant": {
@@ -1151,10 +1166,20 @@ Example (made-up values):
    "coverage": "16 of 16 GB",
    "metrics": [
     {
+     "name": "headroom_gb",
+     "value": -0.4,
+     "unit": "GB",
+     "limit": ">= 0"
+    },
+    {
      "name": "free_gb",
      "value": 9.8,
-     "unit": "GB",
-     "limit": ">= 10.2"
+     "unit": "GB"
+    },
+    {
+     "name": "needed_gb",
+     "value": 10.2,
+     "unit": "GB"
     }
    ],
    "plant": {
@@ -1517,6 +1542,8 @@ A replay judges the measurements again, so the bundle keeps them unjudged.
 
 **Large logs:** from 1,000,000 bytes on, the telemetry is stored with gzip: level 6, no name, no time, always the same head. The other files stay as they are. SHA-256 covers the packed bytes. A replay unpacks them and never packs again, because another zlib version may pack the same text into other bytes. It refuses a strange head, a second gzip file behind the first, and more than 200 MB in total.
 
+**Raw values travel along:** a real line that holds a derived value (a ratio, `headroom_gb`, `wrong_products`) also holds the values it was calculated from, for example `measured_gb_s` and `rated_gb_s` next to `bandwidth_ratio`. The catalog lists them as `raw_inputs`. The judge reads only the derived value; the raw ones let a person check it.
+
 **A plant is caught** when the judge gives its line at least the status that the registry expects, NOTE or FAIL.
 
 ```json
@@ -1819,7 +1846,7 @@ Example (made-up values):
 ```json
 {"v": 1, "run_id": "0b0e7a52-6c1d-4d5e-9a57-3f0d2c9b1a11", "seq": 0, "t_mono_ns": 500, "phase": "detector", "test_id": null, "fault_class": "BITFLIP", "metrics": [{"name": "wrong_products", "value": 1, "unit": "count", "expected": 0}], "ms_to_detect": 41}
 {"v": 1, "run_id": "0b0e7a52-6c1d-4d5e-9a57-3f0d2c9b1a11", "seq": 1, "t_mono_ns": 900, "phase": "plant", "test_id": "GPU-01", "fault_class": "BITFLIP", "metrics": [{"name": "wrong_products", "value": 1, "unit": "count", "expected": 0}]}
-{"v": 1, "run_id": "0b0e7a52-6c1d-4d5e-9a57-3f0d2c9b1a11", "seq": 2, "t_mono_ns": 1000, "phase": "real", "test_id": "GPU-01", "fault_class": null, "metrics": [{"name": "wrong_products", "value": 0, "unit": "count", "expected": 0}], "seconds": 30, "coverage": "30 s, 20 checks per product", "adapter": "wgpu"}
+{"v": 1, "run_id": "0b0e7a52-6c1d-4d5e-9a57-3f0d2c9b1a11", "seq": 2, "t_mono_ns": 1000, "phase": "real", "test_id": "GPU-01", "fault_class": null, "metrics": [{"name": "wrong_products", "value": 0, "unit": "count", "expected": 0}, {"name": "exact_wrong_products", "value": 0, "unit": "count"}, {"name": "bounded_wrong_products", "value": 0, "unit": "count"}, {"name": "products_checked", "value": 600, "unit": "count"}], "seconds": 30, "coverage": "30 s, 20 checks per product", "adapter": "wgpu"}
 {"v": 1, "run_id": "0b0e7a52-6c1d-4d5e-9a57-3f0d2c9b1a11", "seq": 3, "t_mono_ns": 1100, "phase": "real", "test_id": "PWR-04", "fault_class": null, "metrics": [], "reason_code": "NO_BATTERY"}
 ```
 

@@ -17,6 +17,7 @@ from karoptimus.registry.load import (
     installed_bytes,
     loop_hz_for,
     metric_names,
+    missing_raw_inputs,
     read_catalog,
 )
 from karoptimus.schemas.load import schema
@@ -182,6 +183,28 @@ def test_the_levels_of_section_2():
         ids_for_level(catalog, "L2_PART", part="Kitchen")
 
 
+def test_every_ratio_names_its_raw_inputs():
+    """A new ratio in a mark without its raw values turns this red."""
+    raw_inputs = installed()["raw_inputs"]
+    metrics = [metric for test in TESTS.values() for key, values in test["plant"].items() if key.endswith("metrics")
+               for metric in values]
+    ratios = {metric["name"] for metric in metrics if metric["unit"] == "ratio"} - {"mem_slope_r2"}     # a fit
+    assert set(raw_inputs) == ratios | {"headroom_gb", "wrong_products"}
+    assert raw_inputs["headroom_gb"] == ["free_gb", "needed_gb"]
+    assert raw_inputs["bandwidth_ratio"] == ["measured_gb_s", "rated_gb_s"]
+    assert set().union(*raw_inputs.values()) <= metric_names(installed())       # or the recorder would drop them
+
+
+def test_a_missing_raw_input_is_named():
+    line = {"phase": "real", "metrics": [{"name": "headroom_gb", "value": -1}, {"name": "free_gb", "value": 5}]}
+    assert missing_raw_inputs(installed(), line) == ["needed_gb"]
+    line["metrics"].append({"name": "needed_gb", "value": None})        # an empty value is a missing one
+    assert missing_raw_inputs(installed(), line) == ["needed_gb"]
+    line["metrics"][-1]["value"] = 6
+    assert missing_raw_inputs(installed(), line) == []
+    assert missing_raw_inputs(installed(), {"phase": "plant", "metrics": line["metrics"][:1]}) == []
+
+
 def test_how_often_the_loop_asks(catalog):
     """10 Hz for the short levels, 1 Hz for the long ones, so that a night fits into a bundle."""
     assert {level: loop_hz_for(catalog, level) for level in catalog["levels"]} == {
@@ -217,6 +240,8 @@ def test_the_four_fault_classes_and_the_metric_names():
     ("l1_max_kib: 16", "l1_max_kib: [16]"),
     ("l1_max_kib: 16", "__class__: 16"),
     ("method_params: {l1_max_kib: 16, n_short: 256, n_long: 1024}", "method_params: {}"),
+    ("capacity_ratio: [full_charge_wh, design_wh]", "capacity_ratio: []"),
+    ("[full_charge_wh, design_wh]", "[full_charge_wh, 7]"),
     ("loop_hz: 10", "loop_hz: 11"),
     ("loop_hz: 1,", "loop_hz: 0,"),
     ('"RUN:LIMITED"', '"RUN:SOMEHOW"'),
