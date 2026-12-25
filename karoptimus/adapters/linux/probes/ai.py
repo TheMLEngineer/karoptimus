@@ -46,7 +46,7 @@ def the_forecast(bench: Linux, tokens: int = 256) -> Found:
     engine, header, go_on = bench.engine(), bench.header(), bench.run.go_on
     gb_s = bench.run.values.get("vram_gb_s") or bench.card().copy_gb_s()
     flash, before = engine.flash_attn, len(engine.words(OTHER))
-    load = header.load(before + tokens / 2, flash)
+    load = header.shape.load(before + tokens / 2, flash)
     engine.write(OTHER, 32, go_on)      # the first words also pay for waking up
     first = statistics.median(engine.write(OTHER, tokens, go_on).tok_s for _ in range(3))
     now, name = roofline.calibrate(first, gb_s, load, flash_attn=flash), f"t0_ms {bench.model_name()}"

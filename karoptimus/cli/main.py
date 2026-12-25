@@ -13,10 +13,12 @@ from pathlib import Path
 
 from karoptimus import __version__
 from karoptimus.adapters import mock_replay
-from karoptimus.engine import bundle, faults, runner
+from karoptimus.engine import bundle, faults, matcher, runner
+from karoptimus.engine.gguf_meta import read_header
 from karoptimus.engine.judge import judge
 from karoptimus.engine.recorder import Recorder
 from karoptimus.registry import load as registry
+from karoptimus.registry.models import installed_models
 from karoptimus.schemas.load import write_json
 
 OWN_ERROR = 4
@@ -138,6 +140,29 @@ def run(arguments: argparse.Namespace) -> int:
     return report["run"]["exit_code"]
 
 
+def _opened(name: str) -> bundle.Replay:
+    """A bundle that was checked first. Nothing is built on one that doesn't replay."""
+    path = Path(name)
+    if path.stat().st_size > bundle.MAX_BYTES:
+        raise bundle.BundleError("larger than 200 MB")
+    result = bundle.replay(path.read_bytes())
+    if result.difference is not None:
+        raise bundle.BundleError(f"this bundle doesn't replay, so nothing is built on it: {result.difference}")
+    return result
+
+
+def match(arguments: argparse.Namespace) -> int:
+    report = _opened(arguments.report).report
+    own = (arguments.own.name, read_header(arguments.own).shape) if arguments.own else None
+    found = matcher.match(report, installed_models(), own, matcher.KINDS[arguments.kv], arguments.context,
+                          arguments.chat, arguments.include_research, arguments.overrule)
+    synthetic = any("SYNTHETIC" in test.get("adapter", "") for test in report["tests"])
+    _say(arguments, "\n".join(found.lines),
+         {"answer": found.answer, "lines": found.lines, "match": found.match, "programs": found.programs,
+          "reclaimable_gb": found.reclaimable_gb, "kv": matcher.KINDS[arguments.kv], "synthetic": synthetic})
+    return 0 if found.answer == "yes" else 1
+
+
 def _part(words: str | None) -> str | None:
     """The part by its name, or by the first letters of its test IDs: "Processor" or "cpu"."""
     if words is None:
@@ -174,6 +199,15 @@ def _parser() -> argparse.ArgumentParser:
     live.add_argument("--force", action="store_true", help="replace the file if it exists")
     live.add_argument("--model", type=Path, help="a GGUF model for the AI tests")
     live.add_argument("--download-ref-model", action="store_true", help="fetch the small reference model once")
+    fits = command("match", match, "which AI fits this machine, from a bundle of a run")
+    fits.add_argument("--report", required=True, help="the bundle of a run, such as run.zip")
+    fits.add_argument("--own", type=Path, help="your own GGUF file. Only its header is read")
+    fits.add_argument("--kv", choices=matcher.KINDS, default="f16", help="how the memory of the chat is stored")
+    fits.add_argument("--context", type=int, default=matcher.CONTEXT, help="tokens that get room")
+    fits.add_argument("--chat", type=int, default=matcher.CHAT_TOKENS, help="tokens in the chat of the forecast")
+    fits.add_argument("--include-research", action="store_true", help="also models without a licence for business")
+    fits.add_argument("--overrule", action="store_true",
+                      help=f"go on after a FAIL in {', '.join(sorted(matcher.MAY_BE_OVERRULED))}, and only there")
     return parser
 
 

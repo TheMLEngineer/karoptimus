@@ -9,6 +9,7 @@ import threading
 import time
 import zlib
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import numpy as np
 
@@ -17,6 +18,7 @@ from karoptimus.adapters.base import Found, Measurement, NotChecked, metric
 from karoptimus.adapters.linux.bench import Linux, probe
 from karoptimus.adapters.linux.clock import cores, pace
 from karoptimus.adapters.linux.crew import Crew, pause
+from karoptimus.adapters.linux.files import text
 
 MIB = 1024 ** 2
 
@@ -338,6 +340,21 @@ def stream_copy(bench: Linux) -> Found:
     return Found(measured(slow), measured(fast))
 
 
+def largest_programs(proc: Path = Path("/proc"), most: int = 5) -> str:
+    """Who holds most of the memory. Only names, never command lines. Programs of the same name count together."""
+    held: dict[str, float] = {}
+    for status in proc.glob("[0-9]*/status"):
+        if status.parent.name == str(os.getpid()):
+            continue
+        told = dict(line.split(":", 1) for line in (text(status) or "").splitlines() if ":" in line)
+        size = told.get("RssAnon", "").split()          # its own memory, without what it shares with others
+        if size:
+            name = told["Name"].strip()
+            held[name] = held.get(name, 0) + int(size[0]) * 1024 / 1e9
+    names = sorted(((gb, name) for name, gb in held.items() if gb >= 0.3), reverse=True)
+    return ", ".join(f"{name} {gb:.1f} GB" for gb, name in names[:most])
+
+
 @probe("RAM-05")
 def room_in_memory(bench: Linux) -> Found:
     """Fills as much as a model of this size needs, and watches whether the system starts to swap."""
@@ -349,8 +366,11 @@ def room_in_memory(bench: Linux) -> Found:
         pause(max(2.0, 3 * bench.run.sidecar.period_s), bench.run.go_on)
     rates = [look["swap_in_mb_s"] for look in bench.run.sidecar.since(start, "machine") if "swap_in_mb_s" in look]
 
+    names = largest_programs()
+
     def measured(seen: list[float]) -> Measurement:
         return Measurement([metric("swap_in_mb_s", statistics.mean(seen) if seen else None, "MB/s", 2),
                             metric("free_gb", free, "GB", 2), metric("filled_gb", size, "GB", 2)], 2,
-                           f"{size:.1f} GB filled, {len(seen)} readings of the swap counter")
+                           f"{size:.1f} GB filled, {len(seen)} readings of the swap counter"
+                           + (f"; most memory: {names}" if names else ""))
     return Found(measured([200.0] * max(1, len(rates))), measured(rates))

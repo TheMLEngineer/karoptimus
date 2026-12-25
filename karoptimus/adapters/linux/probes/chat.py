@@ -112,7 +112,7 @@ def long_chat(bench: Linux) -> Found:
     short = bench.engine()
     short.write(OTHER, 32, go_on)
     first = statistics.median(short.write(OTHER, 128, go_on).tok_s for _ in range(3))
-    few = header.load(len(short.words(OTHER)) + 64, short.flash_attn)
+    few = header.shape.load(len(short.words(OTHER)) + 64, short.flash_attn)
     machine = roofline.calibrate(first, gb_s, few, flash_attn=short.flash_attn)
     engine = Engine(bench.model(), context=context)
     try:
@@ -124,7 +124,7 @@ def long_chat(bench: Linux) -> Found:
         speed, flash = engine.write(text, 256, go_on).tok_s, engine.flash_attn
     finally:
         engine.close()
-    many = header.load(len(text) + 128, flash)      # only what is really in the chat, not the room for it
+    many = header.shape.load(len(text) + 128, flash)    # only what is really in the chat, not the room for it
     plan = roofline.forecast(machine, many)
     bench.run.values[f"eta_kv {bench.model_name()}"] = roofline.refine(machine, (few, first), (many, speed)).eta_kv
 
