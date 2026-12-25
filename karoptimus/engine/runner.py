@@ -35,6 +35,7 @@ class Run:
     model: Path | None = None
     download: bool = False
     writes_allowed: bool = True
+    say: Callable[[str], None] = lambda text: None      # for a person who has to do something by hand
     values: dict[str, float] = field(default_factory=dict)      # for the history, if the run is clean
     seen: dict[str, dict] = field(default_factory=dict)         # test: its real metrics by name
 
@@ -73,7 +74,7 @@ def run(machine: RealMachine, level: str, part: str | None = None, only: list[st
             if all(fault["caught"] for fault in proof):
                 watchdog = Watchdog(catalog["watchdog"])
                 with Sidecar(recorder, watchdog, machine.sources(), period_s) as sidecar:
-                    shared = Run(catalog, level, sidecar, watchdog, history, model, download)
+                    shared = Run(catalog, level, sidecar, watchdog, history, model, download, say=say)
                     machine.attach(shared)
                     _all_tests(machine, shared, recorder, test_ids, say)
             else:       # a detector that sleeps must not judge anything

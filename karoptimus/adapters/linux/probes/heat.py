@@ -57,7 +57,7 @@ def heat_run(bench: Linux) -> HeatRun:
     side, sums = bench.run.sidecar, KnownSums()
     seen, slow_s = HeatRun(bench.lasting(900)), bench.lasting(60)
     seen.fans_calm = settle(bench, bench.lasting(60), bench.lasting(300))
-    devices = ("cpu", "gpu0") if bench.has_graphics() else ("cpu",)
+    devices = ("cpu", "machine", "gpu0") if bench.has_graphics() else ("cpu", "machine")
     seen.calm = {device: side.since(side.now() - 5, device) for device in devices}
     job = None
     if bench.has_graphics():
@@ -140,8 +140,9 @@ def levels_off(bench: Linux) -> Found:
     seen = heat_run(bench)
     climbing = {device: [{**look, "temp_c": look["temp_c"] + 6 * place / len(looks), "throttle": []}
                          for place, look in enumerate(looks) if "temp_c" in look]
-                for device, looks in seen.late.items()}
-    return Found(levelling(climbing, seen.load_s / 3), levelling(seen.late, seen.load_s / 3))
+                for device, looks in seen.late.items() if device != "machine"}
+    return Found(levelling(climbing, seen.load_s / 3), levelling(
+        {device: looks for device, looks in seen.late.items() if device != "machine"}, seen.load_s / 3))
 
 
 @probe("COOL-04")

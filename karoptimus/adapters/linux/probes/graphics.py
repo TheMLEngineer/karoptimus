@@ -237,7 +237,7 @@ def link_under_load(bench: Linux, seconds: float = 3) -> Found:
         other.destroy()
     if not seen:
         raise NotChecked("NO_SENSOR", "the card doesn't tell about its link")
-    lanes_max, gen_max = link_limits(Path("/sys/bus/pci/devices") / bench.nvidia.pci_address())
+    lanes_max, gen_max = link_limits(bench.pci_folder())
     lanes, gen = max(seen[len(seen) // 3:])     # the first third may still be waking up
     return Found(link(lanes_max, lanes_max * 2, gen_max, gen_max, "as if the slot had twice the lanes"),
                  link(lanes, lanes_max, gen, gen_max, f"{len(seen)} looks at the link while copying"))

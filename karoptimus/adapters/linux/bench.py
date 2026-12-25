@@ -22,7 +22,8 @@ from karoptimus.adapters.linux.nvidia import NoNvidia, Nvidia
 from karoptimus.adapters.linux.sensors import Sensors, card_source, link_errors, words
 
 PROBES: dict[str, Callable[["Linux"], Found]] = {}
-MODULES = ("readings", "processor", "host", "heat", "graphics", "ai")
+MODULES = ("readings", "processor", "host", "heat", "power", "graphics", "circuits", "roads", "drive", "network",
+           "ai")
 # Health before writes and room before a load come first. What looks back at the run comes last.
 FIRST, LAST = ("PWR-01", "SSD-01", "VRAM-01"), ("COOL-03", "SYS-03")
 ON_CARD = ("GPU", "VRAM", "PCIE", "AI", "TRAIN", "MIX", "COOL")
@@ -84,6 +85,15 @@ class Linux:
 
     def lasting(self, seconds: float) -> float:
         return max(1.0, round(seconds * self.shorter, 1))
+
+    def pci_folder(self) -> Path:
+        return Path("/sys/bus/pci/devices") / self.nvidia.pci_address()
+
+    def drive_bus(self) -> str:
+        """nvme or sata, for the drive that holds the home folder."""
+        number_ = os.stat(Path.home()).st_dev
+        device = Path(f"/sys/dev/block/{os.major(number_)}:{os.minor(number_)}").resolve()
+        return "nvme" if "nvme" in str(device) else "sata"
 
     def cache_bytes(self) -> int:
         """The largest cache of the processor."""

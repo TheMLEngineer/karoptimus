@@ -102,7 +102,8 @@ levels:
 
 # Values that a report may show but no mark uses.
 shown_metrics: [charger_w, first_10_s_ratio, free_gb, gb_tested, gb_fitted, mb_s, jitter_ms, tok_s, ttft_ms, peak_gb,
-                temp_limit_c, longest_dispatch_ms, filled_gb, chip_in_use, eta, gb_per_token, runs, temp_idle_c, temp_hot_c, power_w, fan]
+                temp_limit_c, longest_dispatch_ms, filled_gb, chip_in_use, eta, gb_per_token, runs, temp_idle_c, temp_hot_c, power_w, fan,
+                worst_curve, speed_after_ratio, charge_start_pct, p50_ms]
 
 # The raw values behind every derived one. A line that holds a derived value must hold these too, so that a reader can
 # calculate it again. If nothing else is said, the derived value is the first one divided by the second.
