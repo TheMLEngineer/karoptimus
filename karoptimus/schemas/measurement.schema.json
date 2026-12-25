@@ -82,7 +82,27 @@
    "type": "string"
   },
   "limited": {
-   "type": "string"
+   "type": "string",
+   "pattern": "\\S",
+   "description": "what was missing, in words"
+  },
+  "mode": {
+   "enum": [
+    "RUN",
+    "RUN:LIMITED"
+   ],
+   "description": "absent: RUN, judged by the full marks"
+  },
+  "reference": {
+   "enum": [
+    "baseline",
+    "first_day"
+   ],
+   "description": "what a limited value is compared with, if not with a fixed mark"
+  },
+  "simulated": {
+   "type": "boolean",
+   "description": "true: made up offline, for example in the demo. Nothing was measured"
   },
   "reason_code": {
    "enum": [
@@ -108,6 +128,40 @@
   }
  },
  "allOf": [
+  {
+   "if": {
+    "required": [
+     "mode"
+    ],
+    "properties": {
+     "mode": {
+      "const": "RUN:LIMITED"
+     }
+    }
+   },
+   "then": {
+    "required": [
+     "limited"
+    ]
+   }
+  },
+  {
+   "if": {
+    "required": [
+     "reference"
+    ]
+   },
+   "then": {
+    "required": [
+     "mode"
+    ],
+    "properties": {
+     "mode": {
+      "const": "RUN:LIMITED"
+     }
+    }
+   }
+  },
   {
    "if": {
     "properties": {

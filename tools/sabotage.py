@@ -21,7 +21,7 @@ PARTS = ("karoptimus", "tests", "tools", "spec", "pyproject.toml")
 SABOTAGES = [
     ("The judge reads `>=` as `>`", "engine/judge.py", '">=": operator.ge', '">=": operator.gt'),
     ("The judge skips the plant check", "engine/judge.py",
-     'if not is_caught(test["marks"], test["plant"]["expect"], plant):', "if False:"),
+     'if not is_caught(test["plant"].get("marks", marks), test["plant"]["expect"], plant):', "if False:"),
     ("A missing value counts as 0", "engine/judge.py",
      'metrics = {metric["name"]: metric["value"] for metric in line["metrics"]}',
      'metrics = {metric["name"]: metric["value"] or 0 for metric in line["metrics"]}'),

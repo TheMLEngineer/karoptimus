@@ -11,6 +11,7 @@ OPERATORS = {"==": operator.eq, "!=": operator.ne, "<": operator.lt, "<=": opera
              ">": operator.gt, ">=": operator.ge}
 RANK = {"NOT_CHECKED": 0, "OK": 1, "NOTE": 2, "FAIL": 3}
 NOT_FINITE = ("NaN", "Infinity", "-Infinity")
+LIMITED_SETS = {None: "limited_marks", "baseline": "baseline_marks", "first_day": "first_day_marks"}
 
 
 def kind(value: object) -> str | None:
@@ -39,6 +40,13 @@ def holds(condition: dict, metrics: dict) -> bool:
     return value == value and OPERATORS[condition["op"]](value, wanted)
 
 
+def marks_for(test: dict, line: dict) -> list:
+    """The full marks, unless the line declares RUN:LIMITED, says in words what was missing, and has marks for that."""
+    if line.get("mode") != "RUN:LIMITED" or not line.get("limited", "").strip():
+        return test["marks"]
+    return test.get(LIMITED_SETS[line.get("reference")], test["marks"])
+
+
 # ---- The core. Everything that decides is between here and the next line of dashes. ----
 
 def judge_line(marks: list, line: dict) -> tuple[str, str | None]:
@@ -64,11 +72,16 @@ def judge_test(test: dict, confirmed: int, plant: dict | None, real: dict | None
         return "NOT_CHECKED", "WATCHDOG_ABORT" if stopped else "NO_SENSOR"
     if "reason_code" in real:
         return "NOT_CHECKED", real["reason_code"]
-    if not is_caught(test["marks"], test["plant"]["expect"], plant):
+    marks = marks_for(test, real)    # the plant must be caught in the same mode in which the real value is judged
+    if not is_caught(test["plant"].get("marks", marks), test["plant"]["expect"], plant):
         return "NOT_CHECKED", "PLANT_MISSED"
-    status, reason = judge_line(test["marks"], real)
-    if status == "FAIL" and confirmed < test["needs_machines"]:
-        status = "NOTE"
+    status, reason = judge_line(marks, real)
+    if judge_line([mark for mark in test["marks"] if mark["status"] == "FAIL"], real)[0] == "FAIL":
+        status, reason = "FAIL", None    # less evidence never hides a hard fault that was seen
+    if confirmed < test["needs_machines"]:
+        if "unconfirmed" in test:
+            return "NOT_CHECKED", reason or test["unconfirmed"]
+        status = "NOTE" if status == "FAIL" else status
     return status, reason
 
 
@@ -149,7 +162,7 @@ def top_line(sentences: dict, status: str, verified: bool, stopped: bool,
     for word, value in {"{count}": len(evidence), "{judged}": len(judged), "{seconds}": f"{seconds:.0f}",
                         "{id}": evidence[0] if evidence else ""}.items():
         line = line.replace(word, str(value))
-    if any("SYNTHETIC" in real.get("adapter", "") for real in reals.values()):
+    if any(real.get("simulated") or "SYNTHETIC" in real.get("adapter", "") for real in reals.values()):
         line = sentences["synthetic_prefix"] + line
     if len(line) > 120:
         raise ValueError("the line on top is longer than 120 characters")

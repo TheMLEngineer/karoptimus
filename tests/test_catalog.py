@@ -10,6 +10,7 @@ import yaml
 from karoptimus.engine import faults
 from karoptimus.registry.load import (
     FAULT_CLASSES,
+    LIMITED_SETS,
     CatalogError,
     ids_for_level,
     installed,
@@ -50,8 +51,21 @@ def test_marks_only_use_what_the_text_offers(test):
         assert statuses == {"NOTE"}
     else:
         assert "FAIL" in statuses
-    needed = {condition["metric"] for mark in test["marks"] for condition in mark["all"]}
-    assert needed <= {metric["name"] for metric in test["plant"]["metrics"]}, "the plant leaves out a value"
+    plant = test["plant"]
+    for marks, metrics in [(plant.get("marks", test["marks"]), plant["metrics"]),
+                           *((test[name], plant[values]) for name, values in LIMITED_SETS.items() if name in test)]:
+        needed = {condition["metric"] for mark in marks for condition in mark["all"]}
+        assert needed <= {metric["name"] for metric in metrics}, "the plant leaves out a value"
+
+
+def test_which_tests_have_marks_for_less_evidence():
+    assert {name: [test["id"] for test in TESTS.values() if name in test] for name in LIMITED_SETS} == {
+        "limited_marks": ["SSD-01"],
+        "baseline_marks": ["CPU-04", "RAM-04", "VRAM-04", "SSD-04", "SSD-05"],
+        "first_day_marks": ["CPU-04", "SSD-04", "SSD-05"]}
+    for test in TESTS.values():
+        if set(LIMITED_SETS) & set(test):
+            assert "RUN:LIMITED" in test["platforms"].values() and "(RUN:LIMITED)" in test["threshold_text"]
 
 
 # For each fixed number: the words of the matrix that hold it.
@@ -64,6 +78,11 @@ METHOD_TEXTS = {
     "VRAM-02": {"slab_mib": r"(\d+) MiB buffers", "max_window_mib": r"\((\d+) MiB by default\)",
                 "max_dispatch_ms": r"each dispatch < (\d+) ms", "aim_dispatch_ms": r"aim (\d+) ms"},
 }
+METHOD_TEXTS["GPU-03"] = {
+    "exp_x_min": r"exp for x in \[−(\d+), ", "exp_x_max": r"exp for x in \[−10, (\d+)\]",
+    "exp_ulp_f32": r"limit (\d+) \+ 2 × abs\(x\) ULP in FP32", "exp_ulp_f16": r"and (\d+) \+ 2 × abs\(x\) in FP16",
+    "exp_ulp_per_abs_x": r"limit 3 \+ (\d+) × abs\(x\)", "inverse_sqrt_x_min": r"inverseSqrt for x in \[([\d.]+), ",
+    "inverse_sqrt_x_max": r"inverseSqrt for x in \[0.0001, ([\d,]+)\]", "inverse_sqrt_ulp": r"limit (\d+) ULP(?! in)"}
 METHOD_WORDS = {"FP64": "float64", "numpy.copyto in worker threads": "copyto_mt"}
 
 
@@ -74,9 +93,11 @@ def test_the_method_params_match_the_matrix(test_id):
     for name, pattern in METHOD_TEXTS[test_id].items():
         found = re.findall(pattern, f"{row['metric']} {row['adapter']}")
         assert len(found) == 1, f"{name}: {found}"
-        wanted[name] = METHOD_WORDS.get(found[0]) or int(found[0].replace(",", ""))
+        wanted[name] = METHOD_WORDS.get(found[0]) or float(found[0].replace(",", ""))
     if test_id == "GPU-01":
         wanted["exact_max_partial_sum"] = 2 ** wanted["exact_max_partial_sum"]
+    if test_id == "GPU-03":
+        wanted["exp_x_min"] *= -1       # the matrix prints a real minus sign
     assert TESTS[test_id]["method_params"] == wanted
 
 
@@ -198,14 +219,19 @@ def test_the_four_fault_classes_and_the_metric_names():
     ("method_params: {l1_max_kib: 16, n_short: 256, n_long: 1024}", "method_params: {}"),
     ("loop_hz: 10", "loop_hz: 11"),
     ("loop_hz: 1,", "loop_hz: 0,"),
-    ("RUN:LIMITED", "RUN:SOMEHOW"),
+    ('"RUN:LIMITED"', '"RUN:SOMEHOW"'),
+    ("  limited_marks:", "  limited_rules:"),
+    ("    limited_metrics:", "    limited_values:"),
+    ("  first_day_marks:", "  second_day_marks:"),
+    ("unconfirmed: NO_BASELINE", "unconfirmed: NO_IDEA"),
+    ("needs_machines: 10\n  help_code: KO-AI-03", "needs_machines: 0\n  help_code: KO-AI-03"),
     ("N/A:NO_LINK", "NOT_CHECKED:NO_LINK"),
     ("GPU-05: 0, ", ""),
     ("blocks_ai: true", "blocks_ai: maybe"),
     ("class: STALL", "class: BITFLIP"),
-    ('registry_version: "1"', 'registry_version: "1"\nregistry_version: "2"'),
-    ('registry_version: "1"', "registry_version: !!python/object/apply:os.getcwd []"),
-    ('registry_version: "1"', "registry_version: &a [1]\nother: *a"),
+    ('registry_version: "2"', 'registry_version: "2"\nregistry_version: "3"'),
+    ('registry_version: "2"', "registry_version: !!python/object/apply:os.getcwd []"),
+    ('registry_version: "2"', "registry_version: &a [1]\nother: *a"),
     ("\ntests:\n", "\nother:\n"),
 ])
 def test_a_broken_catalog_is_refused(old, new):

@@ -44,6 +44,39 @@ def test_the_replay_is_identical(demo_bundle):
     assert result.report["run"]["ended_utc"] is not None
 
 
+def test_made_up_lines_say_simulated_and_live_checks_say_planted(demo_bundle):
+    files = unpack(demo_bundle)
+    telemetry, measured = ([json.loads(line) for line in files[name].splitlines()]
+                           for name in ("telemetry.jsonl", "measurements.jsonl"))
+    for line in telemetry:
+        if line["kind"] == "sample":
+            assert line.get("simulated", False) != line.get("planted", False), line     # one of both, never both
+    for line in measured:
+        assert line.get("simulated", False) == (line["phase"] != "detector")    # the four faults are live checks
+
+
+def test_less_evidence_survives_the_bundle(tmp_path):
+    with Recorder(tmp_path, RUN_ID, metric_names(installed())) as recorder:
+        recorder.begin()
+        for line in detector_lines():
+            recorder.measure("detector", None, line["metrics"], line["fault_class"], ms_to_detect=1)
+        declared = {"mode": "RUN:LIMITED", "limited": "no admin rights", "coverage": "1 record"}
+        for phase, healthy, fault in (("plant", False, "READING"), ("real", True, None)):
+            metrics = [{"name": "health_ok", "value": healthy, "unit": "bool"}]
+            recorder.measure(phase, "SSD-01", metrics, fault, **declared)
+        recorder.end()
+    result = replay(bundle.build(tmp_path, installed_bytes(), MACHINE, "L2_PART"))
+    entry = result.report["tests"][0]
+    assert result.difference is None
+    assert (entry["status"], entry["limited"]) == ("OK", "no admin rights")
+
+
+def test_ai_03_keeps_its_value_without_a_verdict(demo_bundle):
+    entry = next(test for test in replay(demo_bundle).report["tests"] if test["id"] == "AI-03")
+    assert (entry["status"], entry["reason_code"]) == ("NOT_CHECKED", "NO_BASELINE")
+    assert entry["metrics"][0]["name"] == "kl_divergence" and entry["plant"]["caught"] is True
+
+
 def test_the_verdict_is_in_canonical_form(demo_bundle):
     text = unpack(demo_bundle)["verdict.json"]
     document = json.loads(text)

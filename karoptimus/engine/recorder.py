@@ -27,7 +27,8 @@ DATABASE = "recorder.sqlite3"
 REMOVED = "[removed]"
 
 # These fields hold only names from a fixed list in the schema, so there is nothing to clean.
-_FIXED = {"kind", "event", "phase", "fault_class", "reason_code", "test_id", "missing", "throttle"}
+_FIXED = {"kind", "event", "phase", "fault_class", "reason_code", "test_id", "missing", "throttle", "mode",
+          "reference"}
 _PATTERNS = [re.compile(pattern) for pattern in (
     r"(?i)\b[a-z]:[\\/][^\s\"']*",                          # C:\Users\name
     r"\\\\[^\s\"']+",                                       # \\server\share

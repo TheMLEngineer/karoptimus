@@ -53,6 +53,10 @@
    "type": "boolean",
    "description": "true: this line belongs to an injected fault"
   },
+  "simulated": {
+   "type": "boolean",
+   "description": "true: made up offline, for example in the demo. A live check with an injected fault says planted"
+  },
   "source": {
    "type": "string",
    "description": "adapter that read it, for example 'pynvml'"

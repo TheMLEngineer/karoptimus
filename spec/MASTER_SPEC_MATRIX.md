@@ -1,6 +1,6 @@
 # KarOptimus: master spec matrix
 
-Version 2, December 25, 2026, with the review board's 8 patches (section 12). This is a plan; nothing is built. **Every mark in the matrix is a proposal.** Exact tests (0 mismatches, equal fingerprints) and a stuck brake can FAIL from the first day, because arithmetic needs no reference machine. GPU-05, AI-02 and AI-03 earn at most a NOTE until ten healthy machines of different makes have confirmed their marks. The values in the JSON examples are made up.
+Version 3, December 25, 2026, with the review board's 8 patches (section 12) and its answers to 8 questions (section 13). The core that judges is built. The tests on real machines are a plan. **Every mark in the matrix is a proposal.** Exact tests (0 mismatches, equal fingerprints) and a stuck brake can FAIL from the first day, because arithmetic needs no reference machine. GPU-05 and AI-02 earn at most a NOTE, and AI-03 no verdict at all, until ten healthy machines of different makes have confirmed their marks. The values in the JSON examples are made up.
 
 ## 1. Counts
 
@@ -49,29 +49,29 @@ The safety watchdog runs at every level. It stops the run on a thermal limit, on
 | CPU-01 | Processor | Same sum on every core | One marginal core among many (SDC) | mismatches = Σ(result ≠ known answer) over SHA-256, integer GEMM, inflate; per core | OK: 0 · FAIL: ≥ 1, with core id | RUN | RUN | RUN:LIMITED | RUN:LIMITED | – | numpy, hashlib, zlib; psutil / os.sched_setaffinity (macOS cannot pin, Android only the cores it grants) | BITFLIP: flip one bit in one core's result, core id must be named |
 | CPU-02 | Processor | The AI circuit, checked exactly | FMA / SIMD units (SDC) | mismatches in FP32 GEMM on integers, all partial sums ≤ 2^24, so rounding is no excuse | OK: 0 · FAIL: ≥ 1 | RUN | RUN | RUN | RUN | RUN:LIMITED | numpy (BLAS); web: WASM SIMD | BITFLIP: lowest mantissa bit of one element |
 | CPU-03 | Processor | Hand-over between cores | Caches and on-chip wires | checksum mismatches on blocks passed core to core | OK: 0 · FAIL: ≥ 1 | RUN | RUN | RUN | RUN | – | numpy buffers, zlib.crc32, threads | CORRUPT: change one byte in flight |
-| CPU-04 | Processor | The true clock | Stuck brake, power limit; the OS may report a false clock | dependent add chain, input and output together ≤ 16 KiB so they stay in L1: ns_per_add = (t(1,024) − t(256)) ÷ 768, median of many calls, all cores busy; f_eff = cycles_per_add ÷ ns_per_add; ratio = f_eff ÷ f_base | OK: ≥ 1.0 · NOTE: 0.5 to 1.0 · FAIL: < 0.5. Without a calibrated cycles_per_add: against best day, NOTE at most, except FAIL if even 12 cycles per add gives < 0.5 | RUN | RUN | RUN:LIMITED | RUN:LIMITED | – | numpy.add.accumulate on int64, or a calibrated scalar loop; cycles_per_add stored per NumPy version and chip family; Linux witness: cpufreq scaling_cur_freq (from APERF/MPERF on x86); base clock: cpufreq, WMI | STALL: stretch the timed loop 10×, must give FAIL |
+| CPU-04 | Processor | The true clock | Stuck brake, power limit; the OS may report a false clock | dependent add chain, input and output together ≤ 16 KiB so they stay in L1: ns_per_add = (t(1,024) − t(256)) ÷ 768, median of many calls, all cores busy; f_eff = cycles_per_add ÷ ns_per_add; ratio = f_eff ÷ f_base. Not calibrated: ratio_self = ns_per_add_ref ÷ ns_per_add_now, where ns_per_add_ref is baseline_ref or, before one exists, a burst on one cold core at the start of this run | OK: ≥ 1.0 · NOTE: 0.5 to 1.0 · FAIL: < 0.5. Without a calibrated cycles_per_add (RUN:LIMITED): ratio_self, OK: ≥ 0.80 · NOTE: 0.50 to 0.80 · FAIL: < 0.50 | RUN | RUN | RUN:LIMITED | RUN:LIMITED | – | numpy.add.accumulate on int64, or a calibrated scalar loop; cycles_per_add stored per NumPy version and chip family; Linux witness: cpufreq scaling_cur_freq (from APERF/MPERF on x86); base clock: cpufreq, WMI | STALL: stretch the timed loop 10×, must give FAIL |
 | CPU-05 | Processor | The weakest core | One core slower than its twins | t_core ÷ median(t of same core type) | OK: ≤ 1.15 · NOTE: > 1.15 · FAIL: never | RUN | RUN | N/A:NO_PINNING | RUN:LIMITED | – | numpy; psutil affinity | STALL: slow one core by 30%, core id must be named |
 | CPU-06 | Processor | Stop and go | Voltage dips at load steps (di/dt) | mismatches over 1 s on / 1 s off cycles | OK: 0 · FAIL: ≥ 1 | RUN | RUN | RUN | RUN | – | numpy, hashlib | BITFLIP: flip one bit in one burst |
 | GPU-01 | Graphics compute | Checked GEMM | Multipliers and adders (SDC) | (a) exact: integers through the i32 and FP32 units, every partial sum ≤ 2^24, A·(B·r) = C·r for 20 random r in {0,1}, p(miss) ≤ 2^−20. (b) general FP32: ‖A(Br) − Cr‖∞ ≤ γn × ‖A‖∞ × ‖B‖∞ × ‖r‖∞, γn = n·u ÷ (1 − n·u), u = 2^−24, check done in FP64 | OK: (a) all equal and (b) inside the bound · FAIL: ≥ 1 unequal in (a), or (b) outside. Flips smaller than the bound are invisible in (b); (a) is there for them | RUN | RUN | RUN | NOT_CHECKED:NO_ADAPTER | RUN:LIMITED | wgpu (Vulkan, D3D12, Metal); check on CPU in numpy; web: WebGPU, path (a) only | BITFLIP: flip one bit of C on the card in path (a), and one exponent bit in path (b) |
 | GPU-02 | Graphics compute | FP16 GEMM | 16-bit circuits, where the chip offers them | mismatches on integers ≤ 2,048, exact in FP16 | OK: 0 · FAIL: ≥ 1 | RUN | RUN | RUN | NOT_CHECKED:NO_ADAPTER | – | wgpu with shader-f16; otherwise NO_ADAPTER | BITFLIP: flip one FP16 mantissa bit |
-| GPU-03 | Graphics compute | Curves | exp and inverse square root units | max ULP error, card against CPU | OK: inside the WGSL accuracy limits · FAIL: outside | RUN | RUN | RUN | NOT_CHECKED:NO_ADAPTER | – | wgpu; numpy | BITFLIP: shift one result beyond the limit |
+| GPU-03 | Graphics compute | Curves | exp and inverse square root units | max ULP error ÷ limit, card against CPU: exp for x in [−10, 10], limit 3 + 2 × abs(x) ULP in FP32 and 1 + 2 × abs(x) in FP16; inverseSqrt for x in [0.0001, 10,000], limit 2 ULP | OK: inside the WGSL accuracy limits · FAIL: outside, or NaN for an input inside the tested range | RUN | RUN | RUN | NOT_CHECKED:NO_ADAPTER | – | wgpu; numpy | BITFLIP: shift one result beyond the limit |
 | GPU-04 | Graphics compute | Pulses | Droop at GPU load steps, driver reset | mismatches in burst / pause cycles; device-lost events | OK: 0 and 0 · FAIL: ≥ 1 of either | RUN | RUN | RUN | NOT_CHECKED:NO_ADAPTER | – | wgpu; pynvml | BITFLIP: flip one bit in one burst |
 | GPU-05 | Graphics compute | The engine's own exam | Faulty driver or wrong shortcut for this chip, matrix units included | normalized error per operation, card against CPU, llama.cpp's own limits | OK: all inside · NOTE: outside, until ten healthy machines confirm the limit · FAIL: only after that | RUN | RUN | RUN | NOT_CHECKED:NO_ADAPTER | – | llama.cpp test-backend-ops, shipped as its own program (not part of llama-cpp-python) | BITFLIP: corrupt one operation's output |
 | RAM-01 | Memory | Write, read, compare | Stuck cells, coupled neighbours, address faults | mismatched bits over GB_tested, random pattern and its inverse | OK: 0, with GB tested of GB fitted · FAIL: ≥ 1 | RUN | RUN | RUN | RUN | RUN:LIMITED | numpy; web: a small slice in WASM | BITFLIP: flip one bit in the buffer between write and read |
 | RAM-02 | Memory | Long hold | Cells that leak faster than the refresh when hot | mismatched bits after a 4 min hold under load | OK: 0 · FAIL: ≥ 1 | RUN | RUN | RUN | RUN | – | numpy | BITFLIP: flip one bit during the hold |
 | RAM-03 | Memory | Rush hour | Signal faults on a crowded bus | mismatches while all cores copy and compare | OK: 0 · FAIL: ≥ 1 | RUN | RUN | RUN | RUN | – | numpy; second witness on Linux: stressapptest | CORRUPT: change one byte in one copy |
-| RAM-04 | Memory | STREAM Copy bandwidth | Missing channel, slow memory setting | GB/s = 16 × N ÷ t (STREAM Copy, 8-byte elements, 8 read + 8 written), one thread per core, arrays ≥ 4 × last-level cache; ratio = GB/s ÷ (channels × MT/s × 8 B) | OK: ≥ 0.60 · NOTE: < 0.60 (rated speed unknown: against best day) · FAIL: never. If the copy doesn't use streaming stores, the bus really moves 24 B per element and the ratio reads a third too low | RUN:LIMITED | RUN | RUN:LIMITED | RUN:LIMITED | – | numpy.copyto in worker threads (releases the GIL); WMI Win32_PhysicalMemory; Linux: karoptimus-sysprobe for the rated speed | STALL: double the copy time, must give NOTE |
+| RAM-04 | Memory | STREAM Copy bandwidth | Missing channel, slow memory setting | GB/s = 16 × N ÷ t (STREAM Copy, 8-byte elements, 8 read + 8 written), one thread per core, arrays ≥ 4 × last-level cache; ratio = GB/s ÷ (channels × MT/s × 8 B) | OK: ≥ 0.60 · NOTE: < 0.60 · FAIL: never. Rated speed unknown (RUN:LIMITED): against baseline_ref, OK: ≥ 0.85 · NOTE: < 0.85. If the copy doesn't use streaming stores, the bus really moves 24 B per element and the ratio reads a third too low | RUN:LIMITED | RUN | RUN:LIMITED | RUN:LIMITED | – | numpy.copyto in worker threads (releases the GIL); WMI Win32_PhysicalMemory; Linux: karoptimus-sysprobe for the rated speed | STALL: double the copy time, must give NOTE |
 | RAM-05 | Memory | Room | Other programs, swapping to the SSD | free_GB = MemAvailable; swap_in_mb_s during a fill | OK: no swapping while the model fits on paper · NOTE: swapping · FAIL: never | RUN | RUN | RUN | RUN:LIMITED | – | psutil; Android ActivityManager (own share only) | READING: replay 'swap 200 MB/s', must give NOTE |
 | VRAM-01 | Graphics memory | Room | Other programs on the card, the usual cause of slow local AI | free_after_real_fill ≥ weights + KV-cache + 1 GB; MB per process | OK: fits · NOTE: does not, with the programs named · FAIL: never | RUN | RUN | RUN:LIMITED | N/A:UNIFIED_MEMORY | – | pynvml; amdsmi (Linux); Windows GPU process counters; Metal recommendedMaxWorkingSetSize | READING: replay '6 GB held by another program', must give NOTE |
 | VRAM-02 | Graphics memory | Write, read, compare | Bad cells, crossed address lines, faked capacity | mismatched bits over GB_tested; time per block. 256 MiB buffers, each bound in windows ≤ maxStorageBufferBindingSize (128 MiB by default); fill all buffers before checking any; each dispatch < 250 ms, aim 100 ms | OK: 0, with GB tested of GB fitted · FAIL: ≥ 1 | RUN | RUN | RUN:LIMITED | N/A:UNIFIED_MEMORY | – | wgpu; second witness: memtest_vulkan; ECC counters where fitted | BITFLIP: flip one bit in one block on the card |
 | VRAM-03 | Graphics memory | Long hold | Cells that leak when hot | mismatched bits after a 4 min hold, card kept hot. Same buffers, windows and < 250 ms dispatches as VRAM-02 | OK: 0 · FAIL: ≥ 1 | RUN | RUN | RUN:LIMITED | N/A:UNIFIED_MEMORY | – | wgpu | BITFLIP: flip one bit during the hold |
-| VRAM-04 | Graphics memory | Device-to-device bandwidth | Dropped memory clock, errors hidden by retries | GB/s = bytes ÷ t on buffers larger than the caches; ratio = GB/s ÷ rated | OK: ≥ 0.70 · NOTE: < 0.70 (rated unknown: against best day) · FAIL: never | RUN | RUN | RUN:LIMITED | N/A:UNIFIED_MEMORY | RUN:LIMITED | wgpu; mem_clock_mhz from pynvml or amdsmi (Linux); dated table of rated speeds; web: WebGPU, no rated value | STALL: double the copy time, must give NOTE |
+| VRAM-04 | Graphics memory | Device-to-device bandwidth | Dropped memory clock, errors hidden by retries | GB/s = bytes ÷ t on buffers larger than the caches; ratio = GB/s ÷ rated | OK: ≥ 0.70 · NOTE: < 0.70 · FAIL: never. Rated speed unknown (RUN:LIMITED): against baseline_ref, OK: ≥ 0.85 · NOTE: < 0.85 | RUN | RUN | RUN:LIMITED | N/A:UNIFIED_MEMORY | RUN:LIMITED | wgpu; mem_clock_mhz from pynvml or amdsmi (Linux); dated table of rated speeds; web: WebGPU, no rated value | STALL: double the copy time, must give NOTE |
 | VRAM-05 | Graphics memory | The cliff | Driver quietly moving data to system memory | GB filled at which time per block jumps ≥ 3×, against reported free GB | OK: no jump before reported free · NOTE: earlier · FAIL: never | RUN | RUN | RUN:LIMITED | N/A:UNIFIED_MEMORY | – | wgpu; pynvml; amdsmi (Linux) | STALL: slow all blocks after 50% fill, must give NOTE |
-| SSD-01 | SSD | SMART health record, before any write | Worn cells, spares used up, lost data | critical_warning, media_errors, available_spare, percentage_used | OK: 0, 0, spare above the drive's own limit · NOTE: percentage_used ≥ 80 · FAIL: warning ≠ 0, or media_errors > 0. After a FAIL: no more writes | RUN | RUN:LIMITED | RUN:LIMITED | NOT_CHECKED:SANDBOX | – | UDisks2 over D-Bus, or smartctl through karoptimus-sysprobe; Windows and macOS give only 'healthy or not' without admin | READING: replay a record with critical_warning = 1, must give FAIL and block writes |
+| SSD-01 | SSD | SMART health record, before any write | Worn cells, spares used up, lost data | critical_warning, media_errors, available_spare, percentage_used | OK: 0, 0, spare above the drive's own limit · NOTE: percentage_used ≥ 80 · FAIL: warning ≠ 0, or media_errors > 0. Only 'healthy or not' known (RUN:LIMITED): OK: healthy · FAIL: not healthy. After a FAIL: no more writes | RUN | RUN:LIMITED | RUN:LIMITED | NOT_CHECKED:SANDBOX | – | UDisks2 over D-Bus, or smartctl through karoptimus-sysprobe; Windows and macOS give only 'healthy or not' without admin | READING: replay a record with critical_warning = 1, must give FAIL and block writes. RUN:LIMITED: replay 'not healthy' |
 | SSD-02 | SSD | Are your models intact? | Files damaged by a crash or power cut | SHA-256(file) = published SHA-256 | OK: equal · FAIL: different | RUN | RUN | RUN | RUN | – | hashlib (streaming) | CORRUPT: change one byte in a copy |
 | SSD-03 | SSD | Write, read back, compare | Flash cells, controller | CRC32C mismatches over 4 GB random data, past the system cache | OK: 0 · FAIL: ≥ 1 | RUN | RUN | RUN | RUN | – | fio if installed, else os.pread / pwrite with O_DIRECT (macOS F_NOCACHE) | CORRUPT: change one byte on the disk between write and read |
-| SSD-04 | SSD | Loading speed | Old data in worn cells | GB/s large reads; ratio = oldest model file ÷ fresh file | OK: ≥ 1.5 GB/s NVMe, ≥ 0.4 SATA, ratio ≥ 0.8 · NOTE: below (phone storage: against best day) · FAIL: never | RUN | RUN | RUN | RUN:LIMITED | – | fio, else os.preadv | STALL: halve the read rate, must give NOTE |
-| SSD-05 | SSD | QD32 random reads, P99 | Slow housekeeping inside the drive | P99 latency of 4 KB reads at queue depth 32 | OK: ≤ 1 ms · NOTE: > 1 ms (phone storage: against best day) · FAIL: never | RUN | RUN | RUN | RUN:LIMITED | – | fio, else threads with os.preadv | STALL: add 5 ms to 2% of reads, must give NOTE |
+| SSD-04 | SSD | Loading speed | Old data in worn cells | GB/s large reads; ratio = oldest model file ÷ fresh file | OK: ≥ 1.5 GB/s NVMe, ≥ 0.4 SATA, ratio ≥ 0.8 · NOTE: below · FAIL: never. Phone storage (RUN:LIMITED): OK: ≥ 0.70 × baseline_ref, on the first day ≥ 0.20 GB/s · NOTE: below | RUN | RUN | RUN | RUN:LIMITED | – | fio, else os.preadv | STALL: halve the read rate, must give NOTE. First day of a phone: slow it to 0.10 GB/s, because half the speed can still be above the floor |
+| SSD-05 | SSD | QD32 random reads, P99 | Slow housekeeping inside the drive | P99 latency of 4 KB reads at queue depth 32 | OK: ≤ 1 ms · NOTE: > 1 ms · FAIL: never. Phone storage (RUN:LIMITED): OK: ≤ 1.50 × baseline_ref, on the first day ≤ 10.0 ms · NOTE: above | RUN | RUN | RUN | RUN:LIMITED | – | fio, else threads with os.preadv | STALL: add 5 ms to 2% of reads, must give NOTE. Phone: add max(5 ms, baseline_ref), on its first day 20 ms, because 5 ms can still be inside its marks |
 | SSD-06 | SSD | After the fast lane (on request) | Write cache running full | SNIA steady state: 5 rounds within 20% of their mean, trend within 10% | OK: steady · NOTE: not steady in the space allowed · FAIL: never | RUN | RUN | RUN | NOT_CHECKED:WEAR | – | fio, else os.pwrite; writes ≤ 25% of free space | STALL: slow rounds 3 to 5 by 50%, must give NOTE |
 | PCIE-01 | Links | Width and generation under load | Dirty contact, wrong slot, link downgrade | lanes_now ÷ lanes_max and gen_now ÷ gen_max (both ends), read while copying | OK: both 1.0 · NOTE: below · FAIL: never | RUN | RUN | N/A:NO_LINK | N/A:NO_LINK | – | sysfs current_link_width / speed; pynvml (Windows: NVIDIA only) | READING: replay 'x8 of x16', must give NOTE |
 | PCIE-02 | Links | Round trip | Bits changed on the way | checksum mismatches, host → card → host | OK: 0 · FAIL: ≥ 1 | RUN | RUN | N/A:NO_LINK | N/A:NO_LINK | – | wgpu, zlib.crc32 | CORRUPT: change one byte on the way back |
@@ -91,14 +91,14 @@ The safety watchdog runs at every level. It stops the run on a thermal limit, on
 | SYS-06 | System and drivers | What changed, and clock skew | Quiet update, wrong system time | diff(driver, engine, OS, firmware) against best day; skew = abs(t_local − HTTPS Date header) | OK: no diff, skew ≤ 60 s · NOTE: any diff or > 60 s · FAIL: never | RUN | RUN | RUN | RUN | – | platform, pynvml, amdsmi (Linux), WMI; httpx | READING: replay an older driver version, must be named |
 | AI-01 | AI answers | The forecast (calibrated roofline) | Anything below this layer | limit = GB/s ÷ GB per token; forecast = η × limit; ratio = measured tok/s ÷ forecast. η comes from a reference model on this machine | OK: ≥ 0.80 · NOTE: < 0.80 · above 1 ÷ η: our own mistake, shown as one · FAIL: never | RUN | RUN | RUN | RUN | RUN:LIMITED | llama-cpp-python; VRAM-04 or RAM-04; web: estimate only | STALL: halve the token rate, must give NOTE |
 | AI-02 | AI answers | temp=0 determinism | Rare wrong sums | distinct outputs in 20 runs: token ids and log-probabilities, same build, chip and seed | OK: 1 · NOTE: > 1 · FAIL: > 1 on an engine build and chip where ten healthy machines gave 1 | RUN | RUN | RUN | RUN | – | llama-cpp-python | BITFLIP: flip one bit in the weights, output must differ |
-| AI-03 | AI answers | The right answer | Faulty driver or engine | KL(card ‖ CPU) of next-token chances, small uncompressed model | OK: below the mark from ten healthy machines · NOTE: until that mark exists, or above it · FAIL: later | RUN | RUN | RUN | RUN:LIMITED | – | llama-cpp-python (phone: stored CPU answer per engine build) | BITFLIP: flip one exponent bit in one layer |
+| AI-03 | AI answers | The right answer | Faulty driver or engine | KL(card ‖ CPU) of next-token chances, small uncompressed model: kl_divergence | OK: < 0.10 · FAIL: ≥ 0.10 or NaN. The mark is a proposal: until ten healthy machines confirm it, NOT_CHECKED:NO_BASELINE, with the KL value on record | RUN | RUN | RUN | RUN:LIMITED | – | llama-cpp-python (phone: stored CPU answer per engine build) | BITFLIP: flip one exponent bit in one layer, must give FAIL: kl_planted > 0.50 and > 10 × max(kl_clean, 0.000001), while kl_clean < 0.10 |
 | AI-04 | AI answers | Fresh starts, TTFT | Slow start nobody notices, leaked memory | (max − min) ÷ median of tok/s and TTFT over 20 load, ask, unload rounds; Δmemory | OK: ≤ 0.20 and memory back · NOTE: otherwise · FAIL: never | RUN | RUN | RUN | RUN | – | llama-cpp-python; pynvml | STALL: delay one of 20 starts tenfold, must give NOTE |
 | AI-05 | AI answers | Long chat (KV-cache) | Conversation that outgrows the card | KV bytes = 2 × layers × context × KV heads × head size × bytes; tok/s ÷ forecast(weights + KV) | OK: ≥ 0.80 and still on the card · NOTE: otherwise · FAIL: never | RUN | RUN | RUN | RUN:LIMITED | – | llama-cpp-python | READING: replay a KV-cache 4 GB too large, must give NOTE |
 | AI-06 | AI answers | ITL, the longest pause | Short stalls an average hides | max and P99 gap between tokens | OK: max ≤ 1 s · NOTE: > 1 s · FAIL: never | RUN | RUN | RUN | RUN | – | llama-cpp-python | STALL: insert one 2 s pause, must give NOTE |
 | AI-07 | AI answers | Four people at once | Serving others | answers complete of 4 in parallel; tok/s each | OK: 4 of 4 · NOTE: fewer · FAIL: never | RUN | RUN | RUN | NOT_CHECKED:LOW_MEMORY | – | llama.cpp server on 127.0.0.1 | STALL: hang one of four requests, must give NOTE |
 | TRAIN-01 | Training | Twins, one of them interrupted | A wrong sum that is learned, a checkpoint that lies | SHA-256(weights A) = SHA-256(weights B after stop, save, load) | OK: equal · FAIL: different | RUN | RUN | RUN | NOT_CHECKED:NO_ADAPTER | – | numpy + wgpu kernels, fixed order; PyTorch only if already installed | BITFLIP: flip one weight bit in one step |
 | TRAIN-02 | Training | Full house | Peak memory and power | largest batch without overflow; peak GB ÷ free GB | OK: no overflow at the predicted batch · NOTE: overflow · FAIL: never | RUN | RUN | RUN | NOT_CHECKED:NO_ADAPTER | – | wgpu; pynvml | READING: replay an out-of-memory error, must give NOTE |
-| TRAIN-03 | Training | The long haul, NaN and loss | Creeping memory, heat, numbers running away | count(NaN, Inf); Δstep time; Δmemory over 5 min | OK: 0, ≤ 10%, flat · NOTE: otherwise · FAIL: never | RUN | RUN | RUN | NOT_CHECKED:NO_ADAPTER | – | numpy + wgpu | CORRUPT: write one NaN into a gradient, must give NOTE |
+| TRAIN-03 | Training | The long haul, NaN and loss | Creeping memory, heat, numbers running away | count(NaN, Inf); Δstep time; memory from second 30 to second 300: mem_net_growth_mib and its share of the working set (mem_growth_ratio), slope and R² of a straight line through it (R² = 0 if the memory never moved) | OK: 0, ≤ 10%, memory flat · NOTE: otherwise. Memory isn't flat if it grew by more than max(64 MiB, 5% of the working set), or if the slope is > 10 MiB per minute with R² ≥ 0.70 · FAIL: never | RUN | RUN | RUN | NOT_CHECKED:NO_ADAPTER | – | numpy + wgpu | CORRUPT: write one NaN into a gradient, must give NOTE |
 | TRAIN-04 | Training | Mixed-precision gradient drift | FP16 path that drifts away from FP32: faulty 16-bit units, broken loss scaling, driver shortcut | rel_l2_grad_diff = ‖g_FP16 − g_FP32‖₂ ÷ ‖g_FP32‖₂, fixed net, seed and loss scale | OK: ≤ 0.01 and all finite · NOTE: > 0.01, or NaN / Inf · FAIL: never | RUN | RUN | RUN | NOT_CHECKED:NO_ADAPTER | – | wgpu with shader-f16, else NO_ADAPTER; reference in numpy FP32 | BITFLIP: scale the largest FP16 gradient below 1, flip its top exponent bit, must give NOTE (a low bit would stay invisible) |
 | TRAIN-05 | Training | Input pipeline starvation | Training that waits for the SSD | ratio = step_time_with_ssd_staging ÷ step_time_in_vram, file read past the system cache | OK: ≤ 1.10 · NOTE: > 1.10 · FAIL: never | RUN | RUN | RUN | NOT_CHECKED:NO_ADAPTER | – | wgpu; fio if installed, else os.preadv; staging queue in threads | STALL: delay the staging queue, must give NOTE |
 | MIX-01 | Everything at once | All right, all together | Shared power and cooling | mismatches with CPU, GPU, memory and SSD checks running for 15 min | OK: 0 · FAIL: ≥ 1, part named | RUN | RUN | RUN | RUN:LIMITED | – | all adapters (phone: without graphics) | BITFLIP: flip one bit in one part, that part must be named |
@@ -107,7 +107,7 @@ The safety watchdog runs at every level. It stops the run on a thermal limit, on
 | MIX-04 | Everything at once | Still alive | Freeze, sudden shutdown | last recorder line = 'end' | OK: yes · NOTE: no, with the test that was running · FAIL: never | RUN | RUN | RUN | RUN | – | flight recorder (sqlite3, JSONL) | READING: replay a record without its last line, must give NOTE |
 | MIX-05 | Everything at once | Night shift (L4 burn-in) | Rare faults | errors in 8 h; upper bound at 95% for 0 errors: λ < 3 ÷ 8 per hour | OK: 0 · FAIL: ≥ 1, with time and part | RUN | RUN | RUN | NOT_CHECKED:UNATTENDED | – | MIX-01 in a loop, safety watchdog on | BITFLIP: flip one bit at a random time in the night |
 
-**Fixed numbers of a method** stand in the catalog too, as `method_params`, so that every adapter uses the same ones: CPU-04, GPU-01, RAM-04, VRAM-02 and VRAM-03. They are plain values, never code. `kernel: "copyto_mt"` means `numpy.copyto` in worker threads.
+**Fixed numbers of a method** stand in the catalog too, as `method_params`, so that every adapter uses the same ones: CPU-04, GPU-01, RAM-04, VRAM-02 and VRAM-03, and the ranges and limits of GPU-03. They are plain values, never code. `kernel: "copyto_mt"` means `numpy.copyto` in worker threads.
 
 ## 4. The four planted faults
 
@@ -131,7 +131,10 @@ A caught plant proves that the checker is awake. It doesn't prove that sick sili
 - **Exit codes:** 0 no FAIL, 1 a FAIL, 2 detector not verified, 3 stopped by the watchdog, 4 own error. With `--strict` a NOTE counts as 1.
 - **Roofline:** `limit = GB/s ÷ GB read per token`, `forecast = η × limit`. η is the share of the limit that this machine reaches with a small reference model. On the one laptop measured so far, two models reached 51% and 72% of the limit, counted from the card's rated 576 GB/s.
 - **Try it (step 6) passes** when no layer sits outside the fast memory, the temp=0 answer matches the one stored for this engine build and chip, speed is at least 0.80 × forecast, and it's faster than people read (11 tokens/s).
-- **Pulse Z-score** needs 10 starts on record. Until then Pulse compares with the best day only.
+- **Less evidence, declared:** a line gets the marks for RUN:LIMITED only if it declares `mode: "RUN:LIMITED"` and says in `limited` what was missing. Any test may end that way, also where its cell says RUN, for example CPU-04 without a calibrated factor. Every other line gets the full marks, and there a missing value gives `NOT_CHECKED:NO_SENSOR`, never OK. In limited mode the plant must be caught by the same limited marks, and a value that crosses a full FAIL mark still gives FAIL.
+- **Best day:** `baseline_ref` is the median of the three best clean runs, or the best one while there are fewer than three. A run is clean if the detector was verified, the watchdog didn't stop it and nothing gave a FAIL. A limited line names its reference: `baseline`, or `first_day` while no clean run exists. A test without marks for the first day ends as `NO_BASELINE`.
+- **AI setup** is also blocked after a stop by the watchdog, and when no test reached a verdict.
+- **Pulse Z-score** needs 10 starts on record. Until then Pulse compares with `baseline_ref` only.
 
 ## 6. Reason codes
 
@@ -1245,6 +1248,10 @@ Example (made-up values):
    "type": "boolean",
    "description": "true: this line belongs to an injected fault"
   },
+  "simulated": {
+   "type": "boolean",
+   "description": "true: made up offline, for example in the demo. A live check with an injected fault says planted"
+  },
   "source": {
    "type": "string",
    "description": "adapter that read it, for example 'pynvml'"
@@ -1597,7 +1604,27 @@ A replay judges the measurements again, so the bundle keeps them unjudged.
    "type": "string"
   },
   "limited": {
-   "type": "string"
+   "type": "string",
+   "pattern": "\\S",
+   "description": "what was missing, in words"
+  },
+  "mode": {
+   "enum": [
+    "RUN",
+    "RUN:LIMITED"
+   ],
+   "description": "absent: RUN, judged by the full marks"
+  },
+  "reference": {
+   "enum": [
+    "baseline",
+    "first_day"
+   ],
+   "description": "what a limited value is compared with, if not with a fixed mark"
+  },
+  "simulated": {
+   "type": "boolean",
+   "description": "true: made up offline, for example in the demo. Nothing was measured"
   },
   "reason_code": {
    "enum": [
@@ -1623,6 +1650,40 @@ A replay judges the measurements again, so the bundle keeps them unjudged.
   }
  },
  "allOf": [
+  {
+   "if": {
+    "required": [
+     "mode"
+    ],
+    "properties": {
+     "mode": {
+      "const": "RUN:LIMITED"
+     }
+    }
+   },
+   "then": {
+    "required": [
+     "limited"
+    ]
+   }
+  },
+  {
+   "if": {
+    "required": [
+     "reference"
+    ]
+   },
+   "then": {
+    "required": [
+     "mode"
+    ],
+    "properties": {
+     "mode": {
+      "const": "RUN:LIMITED"
+     }
+    }
+   }
+  },
   {
    "if": {
     "properties": {
@@ -1803,3 +1864,16 @@ Example (made-up values):
 | 6 VRAM-02 and VRAM-03 | 256 MiB buffers, dispatches under 250 ms | WebGPU binds only [128 MiB at a time by default](https://developer.mozilla.org/docs/Web/API/GPUSupportedLimits), so each buffer is bound in windows. All buffers are filled before any is checked, or crossed addresses would stay hidden |
 | 7 Training and smoke | TRAIN-04, TRAIN-05, and 14 smoke tests | The plant for TRAIN-04 flips the top exponent bit: in a trial, a low bit moved the result by less than the normal drift. Phones get four stand-ins, because their smoke run had no test for a wrong sum |
 | 8 Chart | Plain `<text>`, hex colors, system fonts, no style block | Every text carries its width, so another font can't push it over its box |
+
+## 13. The review board's answers to the 8 questions
+
+| Question | Answer |
+| --- | --- |
+| 1 RUN:LIMITED against missing values | `limited_marks`, only for a line that declares RUN:LIMITED and says what was missing. First user: SSD-01 on Windows and macOS. A full RUN stays strict |
+| 2 Against the best day | `baseline_ref`, the median of the three best clean runs, with marks of its own for CPU-04, RAM-04, VRAM-04, SSD-04 and SSD-05 |
+| 3 AI-03 without a mark | No verdict (`NO_BASELINE`), but the KL value is on record. The plant must stand clearly apart from the clean run |
+| 4 Flat memory in TRAIN-03 | Numbers: net growth, its share of the working set, slope and R² |
+| 5 NaN in GPU-03 | FAIL, and it blocks the AI setup. The limits are those of [WGSL](https://www.w3.org/TR/WGSL/) |
+| 6 AI setup after a stop, or without a verdict | Blocked |
+| 7 Made-up lines | `simulated: true` in telemetry and measurement lines. `planted: true` stays for live checks |
+| 8 CPU-04 without a calibrated factor | The rule with 12 cycles per add is gone. `ratio_self` compares the machine with itself, so a loop stretched 10 times gives about 0.10 on every processor |

@@ -4,13 +4,17 @@
 # tests/test_catalog.py compares them with the spec, row by row.
 # marks and plant are written by hand from the texts. A change here changes verdicts, not the code.
 #
+# limited_marks, baseline_marks and first_day_marks replace the marks only if a line declares RUN:LIMITED and says in
+# words what was missing: less evidence, a comparison with this machine's own best day, or its first day without one.
+# Every other line gets the full marks, where a missing value is never an OK.
+#
 # method_params holds the fixed numbers of a method, so that an adapter reads them here and doesn't invent its own.
 # They are plain values, never code, and a test compares them with the matrix.
 #
 # How marks are read: FAIL first, then NOTE. Several rules with the same status mean "any of them".
 # The conditions inside `all` must all be true. OK is what remains, but only if every value a mark needs was measured.
 
-registry_version: "1"
+registry_version: "2"
 
 # The four faults the detector must catch before a run. The clean_ values come from the same check on clean data.
 detector:
@@ -355,20 +359,27 @@ tests:
 - id: CPU-04
   part: Processor
   name: "The true clock"
-  threshold_text: "OK: ≥ 1.0 · NOTE: 0.5 to 1.0 · FAIL: < 0.5. Without a calibrated cycles_per_add: against best day, NOTE at most, except FAIL if even 12 cycles per add gives < 0.5"
+  threshold_text: "OK: ≥ 1.0 · NOTE: 0.5 to 1.0 · FAIL: < 0.5. Without a calibrated cycles_per_add (RUN:LIMITED): ratio_self, OK: ≥ 0.80 · NOTE: 0.50 to 0.80 · FAIL: < 0.50"
   platforms: {linux: RUN, windows: RUN, macos: "RUN:LIMITED", android: "RUN:LIMITED", web: null}
   method_params: {l1_max_kib: 16, n_short: 256, n_long: 1024}
   marks:
-    - {status: FAIL, all: [{metric: calibrated, op: "==", value: true}, {metric: clock_ratio, op: "<", value: 0.5}]}
-    - {status: FAIL, all: [{metric: clock_ratio_at_12_cycles, op: "<", value: 0.5}]}
+    - {status: FAIL, all: [{metric: clock_ratio, op: "<", value: 0.5}]}
     - {status: NOTE, all: [{metric: clock_ratio, op: "<", value: 1.0}]}
+  baseline_marks:
+    - {status: FAIL, all: [{metric: ratio_self, op: "<", value: 0.50}]}
+    - {status: NOTE, all: [{metric: ratio_self, op: "<", value: 0.80}]}
+  first_day_marks:           # against a burst on one cold core in the same run
+    - {status: FAIL, all: [{metric: ratio_self, op: "<", value: 0.50}]}
+    - {status: NOTE, all: [{metric: ratio_self, op: "<", value: 0.80}]}
   plant:
     fault_class: STALL
     expect: FAIL
     metrics:
-      - {name: calibrated, value: true, unit: bool}
       - {name: clock_ratio, value: 0.12, unit: ratio}
-      - {name: clock_ratio_at_12_cycles, value: 0.36, unit: ratio}
+    baseline_metrics:
+      - {name: ratio_self, value: 0.10, unit: ratio}
+    first_day_metrics:
+      - {name: ratio_self, value: 0.10, unit: ratio}
   suspect: thermal
   blocks_ai: true
   needs_machines: 0
@@ -447,8 +458,9 @@ tests:
 - id: GPU-03
   part: Graphics compute
   name: "Curves"
-  threshold_text: "OK: inside the WGSL accuracy limits · FAIL: outside"
+  threshold_text: "OK: inside the WGSL accuracy limits · FAIL: outside, or NaN for an input inside the tested range"
   platforms: {linux: RUN, windows: RUN, macos: RUN, android: "NOT_CHECKED:NO_ADAPTER", web: null}
+  method_params: {exp_x_min: -10, exp_x_max: 10, exp_ulp_f32: 3, exp_ulp_f16: 1, exp_ulp_per_abs_x: 2, inverse_sqrt_x_min: 0.0001, inverse_sqrt_x_max: 10000, inverse_sqrt_ulp: 2}
   marks:
     - {status: FAIL, all: [{metric: ulp_error_over_limit, op: ">", value: 1.0}]}
     - {status: FAIL, all: [{metric: ulp_error_over_limit, op: "==", value: "NaN"}]}
@@ -553,16 +565,20 @@ tests:
 - id: RAM-04
   part: Memory
   name: "STREAM Copy bandwidth"
-  threshold_text: "OK: ≥ 0.60 · NOTE: < 0.60 (rated speed unknown: against best day) · FAIL: never. If the copy doesn't use streaming stores, the bus really moves 24 B per element and the ratio reads a third too low"
+  threshold_text: "OK: ≥ 0.60 · NOTE: < 0.60 · FAIL: never. Rated speed unknown (RUN:LIMITED): against baseline_ref, OK: ≥ 0.85 · NOTE: < 0.85. If the copy doesn't use streaming stores, the bus really moves 24 B per element and the ratio reads a third too low"
   platforms: {linux: "RUN:LIMITED", windows: RUN, macos: "RUN:LIMITED", android: "RUN:LIMITED", web: null}
   method_params: {bytes_per_elem: 16, min_llc_multiple: 4, kernel: "copyto_mt"}
   marks:
     - {status: NOTE, all: [{metric: bandwidth_ratio, op: "<", value: 0.60}]}
+  baseline_marks:
+    - {status: NOTE, all: [{metric: bandwidth_vs_baseline, op: "<", value: 0.85}]}
   plant:
     fault_class: STALL
     expect: NOTE
     metrics:
       - {name: bandwidth_ratio, value: 0.40, unit: ratio}
+    baseline_metrics:
+      - {name: bandwidth_vs_baseline, value: 0.50, unit: ratio}
   suspect: hardware
   blocks_ai: false
   needs_machines: 0
@@ -641,15 +657,19 @@ tests:
 - id: VRAM-04
   part: Graphics memory
   name: "Device-to-device bandwidth"
-  threshold_text: "OK: ≥ 0.70 · NOTE: < 0.70 (rated unknown: against best day) · FAIL: never"
+  threshold_text: "OK: ≥ 0.70 · NOTE: < 0.70 · FAIL: never. Rated speed unknown (RUN:LIMITED): against baseline_ref, OK: ≥ 0.85 · NOTE: < 0.85"
   platforms: {linux: RUN, windows: RUN, macos: "RUN:LIMITED", android: "N/A:UNIFIED_MEMORY", web: "RUN:LIMITED"}
   marks:
     - {status: NOTE, all: [{metric: bandwidth_ratio, op: "<", value: 0.70}]}
+  baseline_marks:
+    - {status: NOTE, all: [{metric: bandwidth_vs_baseline, op: "<", value: 0.85}]}
   plant:
     fault_class: STALL
     expect: NOTE
     metrics:
       - {name: bandwidth_ratio, value: 0.43, unit: ratio}
+    baseline_metrics:
+      - {name: bandwidth_vs_baseline, value: 0.50, unit: ratio}
   suspect: hardware
   blocks_ai: false
   needs_machines: 0
@@ -676,13 +696,15 @@ tests:
 - id: SSD-01
   part: SSD
   name: "SMART health record, before any write"
-  threshold_text: "OK: 0, 0, spare above the drive's own limit · NOTE: percentage_used ≥ 80 · FAIL: warning ≠ 0, or media_errors > 0. After a FAIL: no more writes"
+  threshold_text: "OK: 0, 0, spare above the drive's own limit · NOTE: percentage_used ≥ 80 · FAIL: warning ≠ 0, or media_errors > 0. Only 'healthy or not' known (RUN:LIMITED): OK: healthy · FAIL: not healthy. After a FAIL: no more writes"
   platforms: {linux: RUN, windows: "RUN:LIMITED", macos: "RUN:LIMITED", android: "NOT_CHECKED:SANDBOX", web: null}
   marks:
     - {status: FAIL, all: [{metric: critical_warning, op: "!=", value: 0}]}
     - {status: FAIL, all: [{metric: media_errors, op: ">", value: 0}]}
     - {status: NOTE, all: [{metric: spare_margin_pct, op: "<=", value: 0}]}
     - {status: NOTE, all: [{metric: percentage_used, op: ">=", value: 80}]}
+  limited_marks:
+    - {status: FAIL, all: [{metric: health_ok, op: "==", value: false}]}
   plant:
     fault_class: READING
     expect: FAIL
@@ -691,6 +713,8 @@ tests:
       - {name: media_errors, value: 0, unit: count}
       - {name: spare_margin_pct, value: 90, unit: "%"}
       - {name: percentage_used, value: 3, unit: "%"}
+    limited_metrics:
+      - {name: health_ok, value: false, unit: bool}
   suspect: hardware
   blocks_ai: true
   needs_machines: 0
@@ -733,12 +757,16 @@ tests:
 - id: SSD-04
   part: SSD
   name: "Loading speed"
-  threshold_text: "OK: ≥ 1.5 GB/s NVMe, ≥ 0.4 SATA, ratio ≥ 0.8 · NOTE: below (phone storage: against best day) · FAIL: never"
+  threshold_text: "OK: ≥ 1.5 GB/s NVMe, ≥ 0.4 SATA, ratio ≥ 0.8 · NOTE: below · FAIL: never. Phone storage (RUN:LIMITED): OK: ≥ 0.70 × baseline_ref, on the first day ≥ 0.20 GB/s · NOTE: below"
   platforms: {linux: RUN, windows: RUN, macos: RUN, android: "RUN:LIMITED", web: null}
   marks:
     - {status: NOTE, all: [{metric: bus, op: "!=", value: "sata"}, {metric: read_gb_s, op: "<", value: 1.5}]}
     - {status: NOTE, all: [{metric: read_gb_s, op: "<", value: 0.4}]}
     - {status: NOTE, all: [{metric: old_over_fresh, op: "<", value: 0.8}]}
+  baseline_marks:
+    - {status: NOTE, all: [{metric: read_vs_baseline, op: "<", value: 0.70}]}
+  first_day_marks:
+    - {status: NOTE, all: [{metric: read_gb_s, op: "<", value: 0.20}]}
   plant:
     fault_class: STALL
     expect: NOTE
@@ -746,6 +774,10 @@ tests:
       - {name: bus, value: "nvme", unit: text}
       - {name: read_gb_s, value: 1.4, unit: GB/s}
       - {name: old_over_fresh, value: 0.5, unit: ratio}
+    baseline_metrics:
+      - {name: read_vs_baseline, value: 0.50, unit: ratio}
+    first_day_metrics:
+      - {name: read_gb_s, value: 0.10, unit: GB/s}
   suspect: hardware
   blocks_ai: false
   needs_machines: 0
@@ -754,15 +786,23 @@ tests:
 - id: SSD-05
   part: SSD
   name: "QD32 random reads, P99"
-  threshold_text: "OK: ≤ 1 ms · NOTE: > 1 ms (phone storage: against best day) · FAIL: never"
+  threshold_text: "OK: ≤ 1 ms · NOTE: > 1 ms · FAIL: never. Phone storage (RUN:LIMITED): OK: ≤ 1.50 × baseline_ref, on the first day ≤ 10.0 ms · NOTE: above"
   platforms: {linux: RUN, windows: RUN, macos: RUN, android: "RUN:LIMITED", web: null}
   marks:
     - {status: NOTE, all: [{metric: p99_ms, op: ">", value: 1}]}
+  baseline_marks:
+    - {status: NOTE, all: [{metric: p99_vs_baseline, op: ">", value: 1.50}]}
+  first_day_marks:
+    - {status: NOTE, all: [{metric: p99_ms, op: ">", value: 10.0}]}
   plant:
     fault_class: STALL
     expect: NOTE
     metrics:
       - {name: p99_ms, value: 5.2, unit: ms}
+    baseline_metrics:
+      - {name: p99_vs_baseline, value: 2.0, unit: ratio}
+    first_day_metrics:
+      - {name: p99_ms, value: 20.4, unit: ms}
   suspect: hardware
   blocks_ai: false
   needs_machines: 0
@@ -1118,18 +1158,21 @@ tests:
 - id: AI-03
   part: AI answers
   name: "The right answer"
-  threshold_text: "OK: below the mark from ten healthy machines · NOTE: until that mark exists, or above it · FAIL: later"
+  threshold_text: "OK: < 0.10 · FAIL: ≥ 0.10 or NaN. The mark is a proposal: until ten healthy machines confirm it, NOT_CHECKED:NO_BASELINE, with the KL value on record"
   platforms: {linux: RUN, windows: RUN, macos: RUN, android: "RUN:LIMITED", web: null}
   marks:
-    - {status: FAIL, all: [{metric: kl_over_mark, op: ">=", value: 1.0}]}
-    - {status: FAIL, all: [{metric: kl_over_mark, op: "==", value: "NaN"}]}
-    - {status: NOTE, all: [{metric: mark_exists, op: "==", value: false}]}
+    - {status: FAIL, all: [{metric: kl_divergence, op: ">=", value: 0.10}]}
+    - {status: FAIL, all: [{metric: kl_divergence, op: "==", value: "NaN"}]}
+  unconfirmed: NO_BASELINE   # no verdict at all until ten machines have confirmed the mark
   plant:
     fault_class: BITFLIP
-    expect: NOTE
+    expect: FAIL
+    marks:                   # the plant has marks of its own: it must stand far away from the clean run
+      - {status: FAIL, all: [{metric: kl_planted, op: ">", value: 0.50}, {metric: kl_separation, op: ">", value: 10.0}, {metric: kl_clean, op: "<", value: 0.10}]}
     metrics:
-      - {name: mark_exists, value: true, unit: bool}
-      - {name: kl_over_mark, value: 50.0, unit: ratio}
+      - {name: kl_planted, value: 3.2, unit: nats}
+      - {name: kl_clean, value: 0.004, unit: nats}
+      - {name: kl_separation, value: 800.0, unit: ratio}
   suspect: driver
   blocks_ai: true
   needs_machines: 10
@@ -1246,19 +1289,23 @@ tests:
 - id: TRAIN-03
   part: Training
   name: "The long haul, NaN and loss"
-  threshold_text: "OK: 0, ≤ 10%, flat · NOTE: otherwise · FAIL: never"
+  threshold_text: "OK: 0, ≤ 10%, memory flat · NOTE: otherwise. Memory isn't flat if it grew by more than max(64 MiB, 5% of the working set), or if the slope is > 10 MiB per minute with R² ≥ 0.70 · FAIL: never"
   platforms: {linux: RUN, windows: RUN, macos: RUN, android: "NOT_CHECKED:NO_ADAPTER", web: null}
   marks:
     - {status: NOTE, all: [{metric: non_finite_values, op: ">=", value: 1}]}
     - {status: NOTE, all: [{metric: step_time_drift, op: ">", value: 0.10}]}
-    - {status: NOTE, all: [{metric: memory_flat, op: "==", value: false}]}
+    - {status: NOTE, all: [{metric: mem_net_growth_mib, op: ">", value: 64.0}, {metric: mem_growth_ratio, op: ">", value: 0.05}]}
+    - {status: NOTE, all: [{metric: mem_slope_mib_per_min, op: ">", value: 10.0}, {metric: mem_slope_r2, op: ">=", value: 0.70}]}
   plant:
     fault_class: CORRUPT
     expect: NOTE
     metrics:
       - {name: non_finite_values, value: 1, unit: count}
       - {name: step_time_drift, value: 0.02, unit: ratio}
-      - {name: memory_flat, value: true, unit: bool}
+      - {name: mem_net_growth_mib, value: 12.0, unit: MiB}
+      - {name: mem_growth_ratio, value: 0.006, unit: ratio}
+      - {name: mem_slope_mib_per_min, value: 0.4, unit: MiB/min}
+      - {name: mem_slope_r2, value: 0.1, unit: ratio}
   suspect: unknown
   blocks_ai: false
   needs_machines: 0

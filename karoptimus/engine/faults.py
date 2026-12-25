@@ -8,6 +8,7 @@ nothing. This module only measures. Whether a fault counts as caught is decided 
 """
 
 import hashlib
+import math
 import statistics
 import tempfile
 import time
@@ -162,6 +163,19 @@ def reading(seed: int = SEED) -> PlantedFault:
     return PlantedFault("READING", [_metric("largest_jump_c", round(jump, 1), "C"),
                                     _metric("clean_largest_jump_c", round(clean, 1), "C")],
                         ms, simulated=True, samples=samples)
+
+
+def separation(planted: float, clean: float) -> list[dict]:
+    """The plant line of AI-03: how far does one flipped bit push the answers away from those of a clean run?
+
+    The marks in the catalog ask for a clear distance. A dead check, which sees the same in both runs, can't pass.
+    """
+    def value(number: float) -> object:
+        if math.isnan(number):
+            return "NaN"
+        return number if math.isfinite(number) else "Infinity"
+    return [_metric("kl_planted", value(planted), "nats"), _metric("kl_clean", value(clean), "nats"),
+            _metric("kl_separation", value(planted / max(clean, 1e-6)), "ratio")]
 
 
 def plant_all() -> list[PlantedFault]:

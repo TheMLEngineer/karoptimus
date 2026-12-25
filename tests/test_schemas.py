@@ -109,6 +109,7 @@ def test_a_blocking_fail_forbids_the_ai_setup():
     (1, "values/throttle", ["MAGIC"]),
     (1, "missing/ecc_corrected", "BAD_LUCK"),
     (1, "period_ms", ...),
+    (1, "simulated", 1),
     (0, "t_utc", "10:00"),
     (0, "kind", "note"),
     (2, "event", ...),
@@ -130,10 +131,24 @@ def test_a_wrong_telemetry_line_is_refused(line, path, value):
     (2, "metrics/0/value", [1]),
     (2, "metrics/0/unit", ...),
     (3, "reason_code", "BAD_LUCK"),
+    (2, "simulated", "yes"),
+    (2, "mode", "RUN:LIMITED"),             # without a word about what was missing
+    (2, "mode", "SOMEHOW"),
+    (2, "limited", ""),
+    (2, "limited", "  "),
+    (2, "reference", "baseline"),           # compared with the best day, but not declared as limited
 ])
 def test_a_wrong_measurement_line_is_refused(line, path, value):
     with pytest.raises(SchemaError):
         check("measurement", change(example("measurements.example.jsonl")[line], path, value))
+
+
+def test_the_new_optional_fields_pass():
+    line = example("measurements.example.jsonl")[2]
+    limited = {"mode": "RUN:LIMITED", "limited": "no admin rights"}
+    for extra in ({"mode": "RUN"}, {"simulated": True}, limited, limited | {"reference": "first_day"}):
+        check("measurement", line | extra)
+    check("telemetry", example("telemetry.example.jsonl")[1] | {"simulated": True})
 
 
 @pytest.mark.parametrize("text", ['{"a": NaN}', '{"a": Infinity}', '[-Infinity]', '{"a": 1e999}', '{"a": 1, "a": 2}',

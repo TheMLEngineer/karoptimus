@@ -17,7 +17,10 @@ LIMITS = ("temp_hold_s", "battery_min_pct", "memory_free_min_gb", "memory_free_m
           "drive_free_min_gb", "drive_free_min_share", "max_silence_s")
 TEST_KEYS = {"id", "part", "name", "threshold_text", "platforms", "marks", "plant", "suspect", "blocks_ai",
              "needs_machines", "help_code"}
-OPTIONAL_KEYS = {"method_params"}
+# Marks for a run with less evidence, and the values that the plant shows in that mode.
+LIMITED_SETS = {"limited_marks": "limited_metrics", "baseline_marks": "baseline_metrics",
+                "first_day_marks": "first_day_metrics"}
+OPTIONAL_KEYS = {"method_params", "unconfirmed", *LIMITED_SETS}
 TEST_ID = re.compile(r"(PWR|COOL|CPU|GPU|RAM|VRAM|SSD|PCIE|NIC|SYS|AI|TRAIN|MIX)-0[1-7]")
 METRIC_NAME = re.compile(r"[a-z][a-z0-9_]{0,60}")
 CELL = re.compile(r"RUN|RUN:LIMITED|(NOT_CHECKED|N/A):([A-Z_]+)")
@@ -84,11 +87,18 @@ def _check_test(test: object, codes: dict) -> None:
             _need(codes[found[2]]["part_exists"] == (found[1] == "NOT_CHECKED"), f"{where}: {cell} contradicts itself")
     _check_marks(where, test["marks"])
     plant = test["plant"]
-    _need(isinstance(plant, dict) and set(plant) == {"fault_class", "expect", "metrics"}, f"{where}: plant")
+    wanted = {"fault_class", "expect", "metrics"} | {LIMITED_SETS[name] for name in LIMITED_SETS if name in test}
+    _need(isinstance(plant, dict) and set(plant) - {"marks"} == wanted, f"{where}: plant")
+    for name in LIMITED_SETS:
+        if name in test:
+            _check_marks(f"{where}, {name}", test[name])
+    if "marks" in plant:
+        _check_marks(f"{where}, plant", plant["marks"])
     _need(plant["fault_class"] in FAULT_CLASSES and plant["expect"] in STATUSES, f"{where}: plant")
-    _need(isinstance(plant["metrics"], list) and all(
+    _need(all(isinstance(plant[key], list) and all(
         isinstance(metric, dict) and set(metric) == {"name", "value", "unit"}
-        and METRIC_NAME.fullmatch(str(metric["name"])) for metric in plant["metrics"]), f"{where}: plant metrics")
+        and METRIC_NAME.fullmatch(str(metric["name"])) for metric in plant[key])
+        for key in wanted if key.endswith("metrics")), f"{where}: plant metrics")
     params = test.get("method_params", {"none": 0})
     _need(isinstance(params, dict) and len(params) > 0 and all(
         METRIC_NAME.fullmatch(str(name)) and (_is_number(value) or isinstance(value, str | bool))
@@ -96,6 +106,8 @@ def _check_test(test: object, codes: dict) -> None:
     _need(test["suspect"] in SUSPECTS, f"{where}: unknown suspect")
     _need(isinstance(test["blocks_ai"], bool), f"{where}: blocks_ai must be true or false")
     _need(type(test["needs_machines"]) is int, f"{where}: needs_machines must be a whole number")
+    _need("unconfirmed" not in test or (test["unconfirmed"] in codes and test["needs_machines"] > 0),
+          f"{where}: unconfirmed needs a known reason code and a number of machines")
     _need(test["help_code"] == f"KO-{where}", f"{where}: help code")
 
 
@@ -157,8 +169,10 @@ def metric_names(catalog: dict) -> set[str]:
     """Every name a measurement may use. The recorder drops all others."""
     names = set(catalog["shown_metrics"])
     for entry in [*catalog["detector"], *catalog["tests"]]:
-        names |= {condition["metric"] for mark in entry["marks"] for condition in mark["all"]}
-        names |= {metric["name"] for metric in entry.get("plant", {}).get("metrics", [])}
+        plant = entry.get("plant", {})
+        sets = [entry["marks"], plant.get("marks", []), *(entry.get(name, []) for name in LIMITED_SETS)]
+        names |= {condition["metric"] for marks in sets for mark in marks for condition in mark["all"]}
+        names |= {metric["name"] for key, metrics in plant.items() if key.endswith("metrics") for metric in metrics}
     return names
 
 

@@ -31,9 +31,10 @@ def verdict_of(lines, events=(), catalog=None) -> dict:
 
 def test_all_71_clean_tests_give_ok():
     result = verdict_of(run_of(*TESTS))
-    assert [test["status"] for test in result["tests"]] == ["OK"] * 71
+    assert {test["id"]: test["status"] for test in result["tests"] if test["status"] != "OK"} == {
+        "AI-03": "NOT_CHECKED"}             # no machine has confirmed its mark yet
     assert result["verdict"] == {
-        "line": "No fault found by 71 tests in 2130 s of checking. Rarer faults can still hide.",
+        "line": "No fault found by 70 tests in 2100 s of checking. Rarer faults can still hide.",
         "status": "OK", "ai_setup": "allowed", "suspect": None, "evidence": []}
     assert exit_code(result, [], []) == 0
 
@@ -104,13 +105,44 @@ def test_a_test_without_its_plant_or_without_its_real_line():
 def test_a_stop_by_the_watchdog():
     lines = [*run_of("GPU-01"), real_line("RAM-01", {}, reason_code="WATCHDOG_ABORT")]
     result = verdict_of(lines, [STOP])
-    assert [test["status"] for test in result["tests"]] == ["OK", "NOT_CHECKED"]
+    assert [test["status"] for test in result["tests"]] == ["OK", "NOT_CHECKED"]        # one OK doesn't unblock it
     assert result["verdict"]["line"] == "The safety watchdog stopped this run. Only 1 tests were finished before that."
     assert result["verdict"]["ai_setup"] == "blocked"
     assert exit_code(result, lines, [STOP]) == 3
     assert exit_code(result, run_of("GPU-01"), [{**STOP, "planted": True}]) == 0
     unverified = verdict_of(run_of(detector=[]), [STOP])
     assert exit_code(unverified, [], [STOP]) == 3
+
+
+@pytest.mark.parametrize("change", [{"ulp_error_over_limit": "NaN"}, {"ulp_error_over_limit": "Infinity"}])
+def test_a_nan_from_the_curves_blocks_the_ai_setup(change):
+    result = verdict_of(run_of("CPU-02", GPU_03=change))
+    assert (result["verdict"]["status"], result["verdict"]["ai_setup"]) == ("FAIL", "blocked")
+
+
+@pytest.mark.parametrize("lines, events", [
+    ([], []),                                                               # nothing ran
+    ([], [STOP]),                                                           # stopped at once
+    ([real_line("PWR-04", {}, reason_code="NO_BATTERY")], []),              # only reasons
+    ([plant_line(TESTS["RAM-01"])], []),                                    # broken off
+    ([plant_line(TESTS["AI-03"]), real_line("AI-03", CLEAN["AI-03"])], []),   # a value, but no verdict
+])
+def test_without_a_verdict_the_ai_setup_is_blocked(lines, events):
+    verdict = verdict_of([*detector_lines(), *lines], events)["verdict"]
+    assert (verdict["status"], verdict["ai_setup"]) == ("NOT_CHECKED", "blocked")
+
+
+def test_a_sick_drive_blocks_the_ai_setup_with_less_evidence_too():
+    declared = {"mode": "RUN:LIMITED", "limited": "Windows gives only 'healthy or not' without admin"}
+    plant = plant_line(TESTS["SSD-01"], {"health_ok": False})
+    for healthy, wanted in ((True, ("OK", "allowed")), (False, ("FAIL", "blocked"))):
+        result = verdict_of([*detector_lines(), plant, real_line("SSD-01", {"health_ok": healthy}, **declared)])
+        assert (result["verdict"]["status"], result["verdict"]["ai_setup"]) == wanted
+
+
+def test_a_simulated_line_is_named_on_top():
+    lines = [*detector_lines(), plant_line(TESTS["RAM-01"]), real_line("RAM-01", CLEAN["RAM-01"], simulated=True)]
+    assert verdict_of(lines)["verdict"]["line"].startswith("SYNTHETIC: ")
 
 
 def test_strict_counts_a_note_as_1():
@@ -159,9 +191,11 @@ def test_the_core_stays_short_enough_to_explain():
 @pytest.mark.parametrize("test_id", TESTS)
 def test_the_line_on_top_is_short_and_makes_no_promise(test_id):
     planted = {metric["name"]: metric["value"] for metric in TESTS[test_id]["plant"]["metrics"]}
+    if test_id == "AI-03":
+        planted = CLEAN["AI-03"]        # it can't be named before its mark exists
     lines = [line | {"adapter": "SYNTHETIC"} for line in run_of(**{test_id.replace("-", "_"): planted})]
     line = verdict_of(lines)["verdict"]["line"]
-    assert len(line) <= 120 and test_id in line and line.startswith("SYNTHETIC: ")
+    assert len(line) <= 120 and (test_id in line or test_id == "AI-03") and line.startswith("SYNTHETIC: ")
     for word in ("certified", "healthy", "data center ready"):
         assert word not in " ".join(installed()["lines"].values()).lower()
 

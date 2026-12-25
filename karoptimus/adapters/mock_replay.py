@@ -20,7 +20,7 @@ CLEAN = {
     "CPU-01": {"mismatches": 0},
     "CPU-02": {"mismatches": 0},
     "CPU-03": {"mismatches": 0},
-    "CPU-04": {"calibrated": True, "clock_ratio": 1.2, "clock_ratio_at_12_cycles": 3.6},
+    "CPU-04": {"clock_ratio": 1.2},
     "CPU-05": {"slowest_core_ratio": 1.03},
     "CPU-06": {"mismatches": 0},
     "GPU-01": {"wrong_products": 0},
@@ -62,14 +62,15 @@ CLEAN = {
     "SYS-06": {"changed_items": 0, "clock_skew_abs_s": 0.4},
     "AI-01": {"forecast_ratio": 0.98, "share_of_limit": 0.61},
     "AI-02": {"distinct_outputs": 1},
-    "AI-03": {"mark_exists": True, "kl_over_mark": 0.2},
+    "AI-03": {"kl_divergence": 0.004},
     "AI-04": {"speed_spread": 0.05, "ttft_spread": 0.12, "memory_back": True},
     "AI-05": {"forecast_ratio": 0.91, "on_card": True},
     "AI-06": {"longest_gap_s": 0.2},
     "AI-07": {"complete_answers": 4},
     "TRAIN-01": {"sha256_equal": True},
     "TRAIN-02": {"overflow": False},
-    "TRAIN-03": {"non_finite_values": 0, "step_time_drift": 0.02, "memory_flat": True},
+    "TRAIN-03": {"non_finite_values": 0, "step_time_drift": 0.02, "mem_net_growth_mib": 12.0,
+                 "mem_growth_ratio": 0.006, "mem_slope_mib_per_min": 0.4, "mem_slope_r2": 0.1},
     "TRAIN-04": {"rel_l2_grad_diff": 0.001, "all_finite": True},
     "TRAIN-05": {"step_time_ratio": 1.03},
     "MIX-01": {"mismatches": 0},
@@ -79,11 +80,9 @@ CLEAN = {
     "MIX-05": {"errors": 0},
 }
 
-# The demo tells a small story: another program holds graphics memory, no machine has confirmed AI-03 yet,
-# and the made-up laptop has no fan.
+# The demo tells a small story: another program holds graphics memory, and the made-up laptop has no fan.
 STORY = {
     "VRAM-01": Measurement([{"name": "headroom_gb", "value": -0.4, "unit": "GB", "limit": ">= 0"}]),
-    "AI-03": Measurement([{"name": "mark_exists", "value": False, "unit": "bool"}]),
     "COOL-06": Measurement(reason_code="NO_FAN"),
 }
 
@@ -101,19 +100,21 @@ class MockReplay:
         self._story = STORY if story is None else story
 
     def plant(self, test_id: str) -> Measurement:
-        return Measurement(self._tests[test_id]["plant"]["metrics"], 1, f"{LABEL}: planted, made-up values")
+        return Measurement(self._tests[test_id]["plant"]["metrics"], 1, f"{LABEL}: planted, made-up values",
+                           simulated=True)
 
     def measure(self, test_id: str) -> Measurement:
         told = self._story.get(test_id)
         if told and told.reason_code:
-            return told
+            return Measurement(reason_code=told.reason_code, simulated=True)
         units = {metric["name"]: metric["unit"] for metric in self._tests[test_id]["plant"]["metrics"]}
-        metrics = told.metrics if told else [{"name": name, "value": value, "unit": units[name]}
+        metrics = told.metrics if told else [{"name": name, "value": value, "unit": units.get(name, "nats")}
                                              for name, value in CLEAN[test_id].items()]
-        return Measurement(metrics, 30, f"{LABEL}: made-up values, 0 s on real hardware")
+        return Measurement(metrics, 30, f"{LABEL}: made-up values, 0 s on real hardware",
+                           simulated=True)
 
     def sample(self, test_id: str) -> dict:
-        return {"source": LABEL, "device": "cpu", "period_ms": 1000, "fresh": True,
+        return {"source": LABEL, "device": "cpu", "period_ms": 1000, "fresh": True, "simulated": True,
                 "values": {"temp_c": 61.0, "power_w": 28.0}}
 
 
