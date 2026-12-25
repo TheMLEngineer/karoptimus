@@ -1,0 +1,238 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://karoptimus.com/schema/measurement-1.json",
+ "title": "One line of measurements.jsonl: what was measured, before anybody judged it",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "v",
+  "run_id",
+  "seq",
+  "t_mono_ns",
+  "phase",
+  "test_id",
+  "fault_class",
+  "metrics"
+ ],
+ "properties": {
+  "v": {
+   "const": 1
+  },
+  "run_id": {
+   "type": "string",
+   "format": "uuid"
+  },
+  "seq": {
+   "type": "integer",
+   "minimum": 0,
+   "description": "no gaps, own count for this file"
+  },
+  "t_mono_ns": {
+   "type": "integer",
+   "minimum": 0
+  },
+  "phase": {
+   "enum": [
+    "detector",
+    "plant",
+    "real"
+   ],
+   "description": "detector: one of the four faults before the run. plant: the test's own planted fault. real: the test"
+  },
+  "test_id": {
+   "anyOf": [
+    {
+     "$ref": "#/$defs/test_id"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "fault_class": {
+   "enum": [
+    "BITFLIP",
+    "STALL",
+    "CORRUPT",
+    "READING",
+    null
+   ]
+  },
+  "metrics": {
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/metric"
+   }
+  },
+  "seconds": {
+   "type": "number",
+   "minimum": 0
+  },
+  "ms_to_detect": {
+   "type": [
+    "number",
+    "null"
+   ],
+   "minimum": 0
+  },
+  "coverage": {
+   "type": "string"
+  },
+  "adapter": {
+   "type": "string"
+  },
+  "limited": {
+   "type": "string"
+  },
+  "reason_code": {
+   "enum": [
+    "SANDBOX",
+    "PRIVILEGE",
+    "NO_SENSOR",
+    "NO_ADAPTER",
+    "NO_LINK",
+    "UNIFIED_MEMORY",
+    "NO_PINNING",
+    "NO_FAN",
+    "NO_BATTERY",
+    "NO_GPU",
+    "WEAR",
+    "LOW_MEMORY",
+    "UNATTENDED",
+    "PLANT_MISSED",
+    "WATCHDOG_ABORT",
+    "ON_BATTERY",
+    "NO_BASELINE",
+    "USER_SKIPPED"
+   ]
+  }
+ },
+ "allOf": [
+  {
+   "if": {
+    "properties": {
+     "phase": {
+      "const": "detector"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "test_id": {
+      "const": null
+     },
+     "fault_class": {
+      "type": "string"
+     }
+    }
+   },
+   "else": {
+    "properties": {
+     "test_id": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "phase": {
+      "const": "real"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "fault_class": {
+      "const": null
+     }
+    }
+   },
+   "else": {
+    "properties": {
+     "fault_class": {
+      "type": "string"
+     },
+     "metrics": {
+      "minItems": 1
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "phase": {
+      "const": "real"
+     }
+    },
+    "not": {
+     "required": [
+      "reason_code"
+     ]
+    }
+   },
+   "then": {
+    "required": [
+     "coverage"
+    ],
+    "properties": {
+     "metrics": {
+      "minItems": 1
+     }
+    }
+   }
+  }
+ ],
+ "$defs": {
+  "test_id": {
+   "type": "string",
+   "pattern": "^(PWR|COOL|CPU|GPU|RAM|VRAM|SSD|PCIE|NIC|SYS|AI|TRAIN|MIX)-0[1-7]$"
+  },
+  "metric": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "name",
+    "value",
+    "unit"
+   ],
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "value": {
+     "type": [
+      "number",
+      "string",
+      "boolean",
+      "null"
+     ]
+    },
+    "unit": {
+     "type": "string"
+    },
+    "expected": {
+     "type": [
+      "number",
+      "string",
+      "boolean",
+      "null"
+     ],
+     "description": "exact answer, or calibrated forecast"
+    },
+    "best_day": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "limit": {
+     "type": "string",
+     "description": "the mark, for example '>= 0.80'"
+    }
+   }
+  }
+ }
+}

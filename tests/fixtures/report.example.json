@@ -1,0 +1,143 @@
+{
+ "schema_version": "1.0",
+ "run": {
+  "id": "0b0e7a52-6c1d-4d5e-9a57-3f0d2c9b1a11",
+  "started_utc": "2027-02-06T10:00:00Z",
+  "ended_utc": "2027-02-06T10:03:04Z",
+  "level": "L1_SMOKE",
+  "front_end": "cli",
+  "app_version": "0.1.0",
+  "registry_version": "1",
+  "registry_sha256": "abababababababababababababababababababababababababababababababab",
+  "exit_code": 0
+ },
+ "machine": {
+  "id": "k7-example",
+  "os": "Ubuntu 26.04",
+  "cpu": "example CPU",
+  "ram_gb": 32,
+  "gpus": [
+   {
+    "name": "example GPU",
+    "vram_gb": 16,
+    "ecc": null,
+    "pcie_gen_max": 4,
+    "pcie_lanes_max": 8
+   }
+  ],
+  "drivers": {
+   "gpu": "1.2.3"
+  }
+ },
+ "verdict": {
+  "line": "This laptop counts right, but another program holds a third of its graphics memory.",
+  "status": "NOTE",
+  "ai_setup": "allowed",
+  "suspect": "load",
+  "evidence": [
+   "VRAM-01"
+  ],
+  "next_steps": [
+   "Close the other AI program",
+   "Test again"
+  ]
+ },
+ "detector_proof": {
+  "verified": true,
+  "faults": [
+   {
+    "class": "BITFLIP",
+    "injected_into": "data",
+    "simulated": false,
+    "caught": true,
+    "ms_to_detect": 41
+   },
+   {
+    "class": "STALL",
+    "injected_into": "timing",
+    "simulated": false,
+    "caught": true,
+    "ms_to_detect": 210
+   },
+   {
+    "class": "CORRUPT",
+    "injected_into": "data",
+    "simulated": false,
+    "caught": true,
+    "ms_to_detect": 12
+   },
+   {
+    "class": "READING",
+    "injected_into": "sensor_stream",
+    "simulated": true,
+    "caught": true,
+    "ms_to_detect": 100
+   }
+  ]
+ },
+ "tests": [
+  {
+   "id": "GPU-01",
+   "status": "OK",
+   "blocks_ai": true,
+   "seconds": 30,
+   "coverage": "30 s, 20 checks per product",
+   "metrics": [
+    {
+     "name": "wrong_products",
+     "value": 0,
+     "unit": "count",
+     "expected": 0
+    }
+   ],
+   "plant": {
+    "class": "BITFLIP",
+    "caught": true
+   },
+   "adapter": "wgpu"
+  },
+  {
+   "id": "VRAM-01",
+   "status": "NOTE",
+   "blocks_ai": false,
+   "seconds": 4,
+   "coverage": "16 of 16 GB",
+   "metrics": [
+    {
+     "name": "free_gb",
+     "value": 9.8,
+     "unit": "GB",
+     "limit": ">= 10.2"
+    }
+   ],
+   "plant": {
+    "class": "READING",
+    "caught": true
+   },
+   "adapter": "pynvml",
+   "code": "KO-VRAM-01"
+  },
+  {
+   "id": "PWR-04",
+   "status": "NOT_CHECKED",
+   "reason_code": "NO_BATTERY",
+   "applicable": false,
+   "blocks_ai": false,
+   "seconds": 0,
+   "metrics": [],
+   "plant": null
+  }
+ ],
+ "telemetry": {
+  "file": "telemetry.jsonl",
+  "sha256": "abababababababababababababababababababababababababababababababab",
+  "lines": 1840,
+  "loop_hz": 10
+ },
+ "files": [
+  {
+   "path": "report.html",
+   "sha256": "abababababababababababababababababababababababababababababababab"
+  }
+ ]
+}

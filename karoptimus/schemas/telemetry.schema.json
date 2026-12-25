@@ -1,0 +1,288 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://karoptimus.com/schema/telemetry-1.json",
+ "title": "One line of telemetry.jsonl",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "v",
+  "run_id",
+  "seq",
+  "t_mono_ns",
+  "t_utc",
+  "kind",
+  "test_id"
+ ],
+ "properties": {
+  "v": {
+   "const": 1
+  },
+  "run_id": {
+   "type": "string",
+   "format": "uuid"
+  },
+  "seq": {
+   "type": "integer",
+   "minimum": 0,
+   "description": "no gaps: a missing number is a lost line"
+  },
+  "t_mono_ns": {
+   "type": "integer",
+   "minimum": 0,
+   "description": "monotonic clock, used for all durations"
+  },
+  "t_utc": {
+   "type": "string",
+   "format": "date-time"
+  },
+  "kind": {
+   "enum": [
+    "begin",
+    "end",
+    "sample",
+    "event"
+   ]
+  },
+  "test_id": {
+   "type": [
+    "string",
+    "null"
+   ]
+  },
+  "planted": {
+   "type": "boolean",
+   "description": "true: this line belongs to an injected fault"
+  },
+  "source": {
+   "type": "string",
+   "description": "adapter that read it, for example 'pynvml'"
+  },
+  "device": {
+   "type": "string",
+   "description": "'cpu', 'gpu0', 'ssd0', 'battery'"
+  },
+  "period_ms": {
+   "type": [
+    "number",
+    "null"
+   ],
+   "minimum": 0,
+   "description": "how often the source really refreshes, not how often we ask"
+  },
+  "fresh": {
+   "type": "boolean",
+   "description": "false: same reading as last time, the source hasn't refreshed"
+  },
+  "values": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "power_w": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "temp_c": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "mem_temp_c": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "description": "COOL-05"
+    },
+    "clock_mhz": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "mem_clock_mhz": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "description": "VRAM-04"
+    },
+    "swap_in_mb_s": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "minimum": 0,
+     "description": "RAM-05"
+    },
+    "util_pct": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "minimum": 0,
+     "maximum": 100
+    },
+    "mem_used_gb": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "fan_rpm": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "charge_pct": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "minimum": 0,
+     "maximum": 100
+    },
+    "thermal_headroom": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "description": "Android's own forecast, 1.0 = severe throttling"
+    },
+    "throttle": {
+     "type": "array",
+     "items": {
+      "enum": [
+       "THERMAL",
+       "POWER_CAP",
+       "HW_BRAKE",
+       "OTHER"
+      ]
+     }
+    },
+    "ecc_corrected": {
+     "type": [
+      "integer",
+      "null"
+     ]
+    },
+    "ecc_uncorrected": {
+     "type": [
+      "integer",
+      "null"
+     ]
+    },
+    "pcie_gen": {
+     "type": [
+      "integer",
+      "null"
+     ]
+    },
+    "pcie_lanes": {
+     "type": [
+      "integer",
+      "null"
+     ]
+    },
+    "pcie_replays": {
+     "type": [
+      "integer",
+      "null"
+     ]
+    },
+    "aer_correctable": {
+     "type": [
+      "integer",
+      "null"
+     ]
+    },
+    "aer_uncorrectable": {
+     "type": [
+      "integer",
+      "null"
+     ]
+    }
+   }
+  },
+  "missing": {
+   "type": "object",
+   "description": "why a value is absent: name to reason code",
+   "additionalProperties": {
+    "enum": [
+     "SANDBOX",
+     "PRIVILEGE",
+     "NO_SENSOR",
+     "NO_ADAPTER",
+     "NO_LINK",
+     "UNIFIED_MEMORY",
+     "NO_PINNING",
+     "NO_FAN",
+     "NO_BATTERY",
+     "NO_GPU",
+     "WEAR",
+     "LOW_MEMORY",
+     "UNATTENDED",
+     "PLANT_MISSED",
+     "WATCHDOG_ABORT",
+     "ON_BATTERY",
+     "NO_BASELINE",
+     "USER_SKIPPED"
+    ]
+   }
+  },
+  "event": {
+   "enum": [
+    "XID",
+    "WHEA",
+    "MCE",
+    "DEVICE_LOST",
+    "SWAP",
+    "SLEEP",
+    "WATCHDOG_ABORT",
+    "OTHER"
+   ]
+  },
+  "detail": {
+   "type": "string",
+   "maxLength": 300,
+   "description": "cleaned of names, paths and serial numbers before it is written"
+  }
+ },
+ "allOf": [
+  {
+   "if": {
+    "properties": {
+     "kind": {
+      "const": "sample"
+     }
+    }
+   },
+   "then": {
+    "required": [
+     "source",
+     "device",
+     "period_ms",
+     "fresh",
+     "values"
+    ]
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "kind": {
+      "const": "event"
+     }
+    }
+   },
+   "then": {
+    "required": [
+     "event"
+    ]
+   }
+  }
+ ]
+}
