@@ -119,6 +119,16 @@ class LinuxSensors:
                     return number(Path(str(file)[:-6] + "_input"))
         return None
 
+    def fans(self) -> dict[str, float]:
+        """Every fan with a name, in turns per minute."""
+        found = {}
+        for chip in self._chips.values():
+            for file in sorted(chip.glob("fan*_label")):
+                rpm = number(Path(str(file)[:-6] + "_input"))
+                if rpm is not None:
+                    found[text(file) or file.name] = rpm
+        return found
+
     # ---- Drive, battery, memory ----
 
     def ssd(self) -> Look | None:

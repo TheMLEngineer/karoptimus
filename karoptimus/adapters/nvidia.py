@@ -95,6 +95,13 @@ class Nvidia:
         known = [limits[name] for name in ("SLOWDOWN", "SHUTDOWN", "GPU_MAX") if limits.get(name)]
         return float(min(known)) if known else None
 
+    def heat_target_c(self) -> float | None:
+        """Where the driver begins to slow the card down gently, 87 on an RTX 4090 Laptop. Far below the hardware
+        limits, so a gentle brake must be measured from here."""
+        limits = self.heat_limits()
+        known = [limits[name] for name in ("GPS_CURR", "ACOUSTIC_CURR") if limits.get(name)]
+        return float(min(known)) if known else self.heat_limit_c()
+
     def heat_limits(self) -> dict:
         kinds = [name for name in dir(self._nv) if name.startswith("NVML_TEMPERATURE_THRESHOLD_")
                  and name != "NVML_TEMPERATURE_THRESHOLD_COUNT"]

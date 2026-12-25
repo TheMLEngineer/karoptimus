@@ -41,14 +41,14 @@ def one_per_core() -> dict[int, str]:
     return {cpu: ("small" if cpu in small_ones else "fast") if small_ones else "core" for cpu in chosen.values()}
 
 
-def _worker(cpu: int, n_short: int, n_long: int, seconds: float, stretch: int, gate, answers) -> None:
+def _worker(cpu: int, n_short: int, n_long: int, seconds: float, stretch: float, gate, answers) -> None:
     os.sched_setaffinity(0, {cpu})
     numbers = {n: np.ones(n) for n in (n_short, n_long)}
 
     def timed(n: int) -> int:
         source, chain = numbers[n], np.subtract.reduce
         start = time.perf_counter_ns()
-        for _ in range(CALLS * stretch):
+        for _ in range(round(CALLS * stretch)):
             chain(source)
         return time.perf_counter_ns() - start
 
@@ -63,14 +63,17 @@ def _worker(cpu: int, n_short: int, n_long: int, seconds: float, stretch: int, g
     answers.put((cpu, statistics.median(found), statistics.median(clocks) if clocks else None))
 
 
-def ns_per_add(cpus: list[int], n_short: int, n_long: int, seconds: float, stretch: int = 1) -> dict[int, tuple]:
+def ns_per_add(cpus: list[int], n_short: int, n_long: int, seconds: float,
+               stretch: float | dict[int, float] = 1) -> dict[int, tuple]:
     """For each processor: the time of one addition, and the clock in GHz that the system claims meanwhile.
 
-    `stretch` is the planted fault: the timed loop does that many times the work.
+    `stretch` is the planted fault: the timed loop does that many times the work, on all cores or on some.
     """
     context = multiprocessing.get_context("spawn")
+    stretched = stretch if isinstance(stretch, dict) else dict.fromkeys(cpus, stretch)
     gate, answers = context.Barrier(len(cpus)), context.SimpleQueue()
-    workers = [context.Process(target=_worker, args=(cpu, n_short, n_long, seconds, stretch, gate, answers),
+    workers = [context.Process(target=_worker, args=(cpu, n_short, n_long, seconds, stretched.get(cpu, 1), gate,
+                                                      answers),
                                daemon=True) for cpu in cpus]
     for worker in workers:
         worker.start()

@@ -8,7 +8,7 @@ import time
 from importlib import metadata
 from pathlib import Path
 
-from karoptimus.adapters import graphics, models, probes_ai, probes_compute, probes_readings
+from karoptimus.adapters import graphics, models, probes_ai, probes_compute, probes_heat, probes_host, probes_readings
 from karoptimus.adapters.base import Context, NotChecked, Probe
 from karoptimus.adapters.engine_llama import Engine
 from karoptimus.adapters.linux_sensors import LinuxSensors, graphics_source, number, text
@@ -32,6 +32,8 @@ class Linux:
         self._errors_before: dict[str, int] = {}
         self._card: graphics.Card | None = None
         self._engine: Engine | None = None
+        self._heat: probes_heat.HeatRun | None = None
+        self.heat_s = {"rest_s": 60, "load_s": 900, "slow_s": 60}
         try:
             self.nvidia = Nvidia()
             self.card_folder = self._folder_of(self.nvidia.value("nvmlDeviceGetPciInfo_v3"))
@@ -77,6 +79,21 @@ class Linux:
             "SSD-01": lambda: probes_readings.ssd_01(context, Path.home()),
             "CPU-02": lambda: probes_compute.cpu_02(context),
             "CPU-04": lambda: probes_compute.cpu_04(context),
+            "CPU-01": lambda: probes_host.cpu_01(context),
+            "CPU-03": lambda: probes_host.cpu_03(context),
+            "CPU-05": lambda: probes_host.cpu_05(context),
+            "CPU-06": lambda: probes_host.cpu_06(context),
+            "RAM-01": lambda: probes_host.ram_01(context, self.sensors.memory()),
+            "RAM-02": lambda: probes_host.ram_02(context, self.sensors.memory()),
+            "RAM-03": lambda: probes_host.ram_03(context, self.sensors.memory()[0]),
+            "RAM-04": lambda: probes_host.ram_04(context, self.sensors.memory()[0], self.cache_bytes(), None),
+            "RAM-05": lambda: probes_host.ram_05(context, self.sensors.memory(), self.needed_gb(context) - 1),
+            "COOL-01": lambda: probes_heat.cool_01(self.heat(context)),
+            "COOL-02": lambda: probes_heat.cool_02(self.heat(context)),
+            "COOL-04": lambda: probes_heat.cool_04(context, self.heat(context)),
+            "COOL-05": lambda: probes_heat.cool_05(self.heat(context).loaded["gpu0"], self.heat_target_c(),
+                                                   self.heat_s["load_s"]),
+            "COOL-06": lambda: probes_heat.cool_06(context, self.heat(context)),
             "GPU-01": lambda: probes_compute.gpu_01(context, self.card()),
             "VRAM-01": lambda: probes_compute.vram_01(context, self.card(), self.free_gb, self.needed_gb(context),
                                                       self.programs()),
@@ -86,8 +103,7 @@ class Linux:
             "AI-01": lambda: probes_ai.ai_01(context, self.engine(context), context.model is None),
             "AI-02": lambda: probes_ai.ai_02(context, self.engine(context), probes_ai.find_model(context)),
             "SYS-06": lambda: probes_readings.sys_06(context, self.versions()),
-            "COOL-03": lambda: probes_readings.cool_03(context, self.nvidia.heat_limit_c() if self.nvidia else None,
-                                                       self._run_started),
+            "COOL-03": lambda: probes_readings.cool_03(context, self.heat_limit_c(), self._run_started),
             "PCIE-01": lambda: self._pcie_01(context),
             "SYS-03": lambda: probes_readings.sys_03(self.sensors.sys, self.card_folder, self._errors_before,
                                                      self._wall_started),
@@ -125,6 +141,24 @@ class Linux:
         if self._engine is None:
             self._engine = probes_ai.open_engine(probes_ai.find_model(context))
         return self._engine
+
+    def heat(self, context: Context) -> probes_heat.HeatRun:
+        """A quarter of an hour of load, once per run. Five tests look at it."""
+        if self._heat is None:
+            card = self.card() if self.has_graphics() else None
+            self._heat = probes_heat.heat_run(context, card, self.sensors.fans, **self.heat_s)
+        return self._heat
+
+    def heat_limit_c(self) -> float | None:
+        return self.nvidia.heat_limit_c() if self.nvidia else None
+
+    def heat_target_c(self) -> float | None:
+        return self.nvidia.heat_target_c() if self.nvidia else None
+
+    def cache_bytes(self) -> int:
+        """The largest cache of the processor."""
+        sizes = [text(file) for file in Path("/sys/devices/system/cpu/cpu0/cache").glob("index*/size")]
+        return max((int(size[:-1]) * 1024 for size in sizes if size and size.endswith("K")), default=32 * 1024 ** 2)
 
     def memory(self):
         found = self.nvidia.value("nvmlDeviceGetMemoryInfo") if self.nvidia else None

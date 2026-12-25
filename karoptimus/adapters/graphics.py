@@ -152,29 +152,18 @@ class Card:
 
     # ---- Matrix products ----
 
-    def product(self, a: np.ndarray, b: np.ndarray, aim_ms: float = 100, keep: bool = False):
-        """C = A·B on the card. FP32 matrices use the FP32 units, int32 matrices the whole-number units.
+    def job(self, a: np.ndarray, b: np.ndarray) -> "Product":
+        return Product(self, a, b)
 
-        The rows are handed over in pieces that take about aim_ms each.
-        """
-        n = a.shape[0]
-        kind, name = (np.float32, "f32") if a.dtype == np.float32 else (np.int32, "i32")
-        code = _PRODUCT.replace("TYPE", name)
-        on_card = [self.buffer(n * n * 4, np.ascontiguousarray(matrix)) for matrix in (a, b.T)]
-        c = self.buffer(n * n * 4)
-        bindings = [(place, self._whole(buffer)) for place, buffer in enumerate((*on_card, c))]
-        row, rows = 0, 64
-        while row < n:
-            rows = min(rows, n - row)
-            seconds = self._dispatch(code, bindings, [n, row, rows, 0], ((n + 7) // 8, (rows + 7) // 8))
-            row += rows
-            per_row = seconds / rows
-            rows = max(8, min(rows * 4, int(aim_ms / 1000 / per_row) // 8 * 8))     # grow slowly, never jump
-        self.free(*on_card)
+    def product(self, a: np.ndarray, b: np.ndarray, aim_ms: float = 100, keep: bool = False):
+        """C = A·B on the card. With `keep`, C stays there and its buffer is returned."""
+        job = self.job(a, b)
+        job.run(aim_ms)
         if keep:
-            return c
-        result = self.read(c, kind).reshape(n, n)
-        self.free(c)
+            self.free(*job.sources)
+            return job.c
+        result = job.result()
+        job.free()
         return result
 
     def flip(self, buffer, word: int, bit: int) -> None:
@@ -225,3 +214,33 @@ class Card:
         seconds = time.perf_counter() - start
         self.longest_dispatch_ms = max(self.longest_dispatch_ms, seconds * 1000)
         return seconds
+
+
+class Product:
+    """One matrix product that can be repeated without moving anything. FP32 matrices use the FP32 units, int32
+    matrices the whole-number units. The rows are handed over in pieces that take about aim_ms each."""
+
+    def __init__(self, card: Card, a: np.ndarray, b: np.ndarray):
+        self.card, self.n = card, a.shape[0]
+        self.kind, name = (np.float32, "f32") if a.dtype == np.float32 else (np.int32, "i32")
+        self._code = _PRODUCT.replace("TYPE", name)
+        self.sources = [card.buffer(self.n ** 2 * 4, np.ascontiguousarray(matrix)) for matrix in (a, b.T)]
+        self.c = card.buffer(self.n ** 2 * 4)
+        self._rows = 64
+
+    def run(self, aim_ms: float = 100) -> float:
+        """Returns the seconds of work."""
+        bindings = [(place, self.card._whole(buffer)) for place, buffer in enumerate((*self.sources, self.c))]
+        n, row, total = self.n, 0, 0.0
+        while row < n:
+            rows = min(self._rows, n - row)
+            seconds = self.card._dispatch(self._code, bindings, [n, row, rows, 0], ((n + 7) // 8, (rows + 7) // 8))
+            row, total = row + rows, total + seconds
+            self._rows = max(8, min(self._rows * 4, int(aim_ms / 1000 / (seconds / rows)) // 8 * 8))   # never jump
+        return total
+
+    def result(self) -> np.ndarray:
+        return self.card.read(self.c, self.kind).reshape(self.n, self.n)
+
+    def free(self) -> None:
+        self.card.free(*self.sources, self.c)

@@ -36,6 +36,10 @@ class History:
         found = [run["values"][name] for run in self.runs if isinstance(run["values"].get(name), int | float)]
         return baseline_ref(found, higher_is_better)
 
+    def reference_lowest(self, name: str) -> float | None:
+        """The lowest value of all clean runs, for values that only have a floor."""
+        return min((run["values"][name] for run in self.runs if name in run["values"]), default=None)
+
     def last_versions(self) -> dict | None:
         return self.runs[-1]["versions"] if self.runs else None
 
