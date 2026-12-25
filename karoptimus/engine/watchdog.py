@@ -22,7 +22,8 @@ class Reading:
     on_mains: bool | None = None
     memory_free_gb: float | None = None
     memory_total_gb: float | None = None
-    drive_free_gb: float | None = None
+    drive_free_gb: float | None = None       # what programs may still use
+    drive_unused_gb: float | None = None     # what is really empty, with the part that the system keeps for itself
     drive_total_gb: float | None = None
     lid_closed: bool | None = None
     planted: bool = False
@@ -116,8 +117,11 @@ class Watchdog:
         if _too_little(reading.memory_free_gb, reading.memory_total_gb,
                        limits["memory_free_min_gb"], limits["memory_free_min_share"]):
             return "too little memory free"
-        if _too_little(reading.drive_free_gb, reading.drive_total_gb,
-                       limits["drive_free_min_gb"], limits["drive_free_min_share"]):
+        # The fixed limit protects programs that need room. The share protects the drive, which gets slow and wears
+        # faster when nearly full. For the drive, room that the system keeps for itself is empty, too.
+        unused = reading.drive_free_gb if reading.drive_unused_gb is None else reading.drive_unused_gb
+        if (_too_little(reading.drive_free_gb, None, limits["drive_free_min_gb"], 0)
+                or _too_little(unused, reading.drive_total_gb, 0, limits["drive_free_min_share"])):
             return "too little room on the drive"
         return "the lid is closed" if reading.lid_closed else None
 

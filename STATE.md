@@ -72,6 +72,15 @@ This processor's memory has no ECC, so EDAC offers no counters, with or without 
 
 **Core isolation:** `tests/test_isolation.py` blocks `wgpu`, `pynvml`, `psutil`, `httpx`, `llama_cpp` and `flet`. Every core module loads, and `verify-detector`, `demo` and `replay` work.
 
+### Step 14: live telemetry and the watchdog
+
+- [x] `pytest -m hardware`: four seconds of real sensors, about 10 lines per second for processor and card, one per second for drive and battery, no gap in `seq`, no stop.
+- [x] `fresh` and `period_ms` come from the values themselves. Only a changed value counts as fresh, because sensors don't say when they refreshed. So a steady value reads as old, and a period can come out too long, never too short.
+- [x] A sleeping card isn't asked, because the question would wake it. A card that dies stops the run only while it's under test.
+- [x] Nothing private in real lines or in the machine description. The filter had cut the processor's name to "i9[removed]"; now hyphens no longer count towards a serial number.
+
+**Found on the way:** the thermal brake of this processor engages for moments even at rest. Single cores jump to 94 °C at 5.5 GHz, faster than the temperature reading follows. So a processor brake counts as `THERMAL`, never as a stuck hardware brake: next to a reading that comes too late, it would look like one.
+
 ## The eight points of "Done means"
 
 As proven at step 11. The numbers of today are in step 12.
@@ -115,6 +124,7 @@ New in step 12:
 23. **Plants for phones are stronger than the old text.** Half the speed can still be above the floor of the first day, and 5 ms more can still be below 10 ms. The spec now says 0.10 GB/s and 20 ms.
 24. **Memory growth in TRAIN-03** is a NOTE if it's above 64 MiB and above 5% of the working set. That's the same as the larger of both.
 25. **The threshold for gzip is 1,000,000 bytes.** Below it a log must be plain, above it must be packed, so there is only one valid form.
+26. **Room on the drive is two values** (step 14). 20 GB counts what programs may still use. 15% counts what is really empty, with the 5% that Linux keeps for itself, because that rule protects the drive. On this laptop the difference decides: 13.8% usable, 18.8% empty. The marks are unchanged.
 
 ## Resolved by the board
 

@@ -71,6 +71,16 @@ def feed_heat(dog, clock, temp: float, seconds: float, device: str = "gpu0") -> 
         clock.now = min(end, clock.now + 1)
 
 
+@pytest.mark.parametrize("usable, unused, stops", [
+    (138, 188, False),      # 13.8% usable and 18.8% empty: the system keeps 5% for itself
+    (100, 150, False), (100, 149.9, True),
+    (20, 400, False), (19.9, 400, True),        # programs run out of room although the drive is far from full
+])
+def test_room_for_programs_and_room_on_the_drive_are_two_things(dog, usable, unused, stops):
+    reading = Reading(drive_free_gb=usable, drive_unused_gb=unused, drive_total_gb=1000)
+    assert (dog.see(reading) is not None) is stops
+
+
 def test_heat_stops_after_5_seconds_at_the_limit(dog, clock):
     assert feed_heat(dog, clock, 87, 4.99) is None
     clock.now += 0.01
