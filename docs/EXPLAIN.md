@@ -132,7 +132,7 @@ A value can fit both rules. A stuck emergency brake is also "a brake is on". The
 
 **How it works.** It takes readings and compares them with the limits from the catalog: temperature at the chip's own limit for 5 seconds, battery below 50% without mains, too little free memory or drive space, a closed lid. After a stop it writes one event, and every unfinished test becomes `NOT_CHECKED:WATCHDOG_ABORT`. The exit code is 3.
 
-**The decision that matters.** Silence is a reason to stop. If no reading arrives for 3 seconds, the run ends, and the same goes for a temperature that was there and disappears. The other choice, to go on until somebody reports danger, fails exactly when the sensor or its driver has crashed.
+**The decision that matters.** Silence is a reason to stop. If no reading arrives for 3 seconds, the run ends, and the same goes for the temperature of the processor or of the part under test, if it was there and disappears. A part that isn't under test may go quiet, because an idle laptop graphics chip switches itself off. The other choice, to go on until somebody reports danger, fails exactly when the sensor or its driver has crashed.
 
 **What it can't catch.** Anything faster than its readings, and a sensor that keeps sending the same wrong value. And today nothing feeds it: the part that reads real sensors comes with Milestone 2. It has only been tested with made-up readings.
 

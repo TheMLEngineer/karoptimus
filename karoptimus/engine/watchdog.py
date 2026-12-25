@@ -9,6 +9,8 @@ import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
+HOST = frozenset({"machine", "cpu"})    # the host's own temperature must never go missing, whatever is tested
+
 
 @dataclass(frozen=True)
 class Reading:
@@ -49,8 +51,19 @@ class Watchdog:
         self._last_seen = clock()
         self._hot_since: dict[str, float] = {}
         self._temp_seen: dict[str, float] = {}
+        self._active: dict[str, float] = dict.fromkeys(HOST, self._last_seen)    # device: under load since
         self._recorded = False
         self.reason: str | None = None
+
+    def set_active(self, devices: Iterable[str]) -> None:
+        """Names the devices that the next test loads. Call it before every test.
+
+        Only these and the host must keep sending their temperature. An idle laptop graphics chip switches itself
+        off, and its silence is no danger. Too much heat stops the run on every device, active or not.
+        """
+        with self._lock:
+            now = self._clock()
+            self._active = {device: self._active.get(device, now) for device in HOST | set(devices)}
 
     def see(self, reading: Reading, phase: str = "real") -> str | None:
         """Takes one reading. The first reason to stop stays, whatever comes later."""
@@ -77,7 +90,8 @@ class Watchdog:
         if self.reason is None and now - self._last_seen >= silence:
             self.reason = f"no sensor reading for {silence:g} s"
         for device, seen in self._temp_seen.items():
-            if self.reason is None and now - seen >= silence:
+            # A device that slept until this test gets the full time to answer, counted from the start of its load.
+            if self.reason is None and device in self._active and now - max(seen, self._active[device]) >= silence:
                 self.reason = f"temperature of {device} missing for {silence:g} s"
 
     @staticmethod
@@ -88,6 +102,8 @@ class Watchdog:
     def _judge(self, reading: Reading, now: float) -> str | None:
         limits = self.limits
         if _known(reading.temp_c) and _known(reading.temp_limit_c):
+            if now - self._temp_seen.get(reading.device, now) >= limits["max_silence_s"]:
+                self._hot_since.pop(reading.device, None)    # nobody knows how hot it was during the gap
             self._temp_seen[reading.device] = now
             if reading.temp_c >= reading.temp_limit_c:
                 hot_since = self._hot_since.setdefault(reading.device, now)

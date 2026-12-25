@@ -29,7 +29,7 @@ Linux and Windows columns assume an NVIDIA card. **AMD on Windows:** compute and
 
 PCIE-01 is read during the copies of the other tests, because an idle link slows down on purpose.
 
-The safety watchdog runs at every level. It stops the run on a thermal limit, on low battery, when memory runs out, when the lid closes, and when a drive has under 20 GB or 15% free.
+The safety watchdog runs at every level. It stops the run on a thermal limit, on low battery, when memory runs out, when the lid closes, and when a drive has under 20 GB or 15% free. It also stops when nobody sends a reading for 3 s, or when the temperature of the processor or of a device under load goes missing for 3 s. A device that isn't under load may sleep, as laptop graphics chips do.
 
 ## 3. The 71 tests
 

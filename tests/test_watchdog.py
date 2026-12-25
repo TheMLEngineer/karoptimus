@@ -125,6 +125,72 @@ def test_a_lost_temperature_stops_although_other_readings_go_on(dog, clock):
     assert "temperature" in dog.see(without_heat)
 
 
+GPU = Reading(device="gpu0", temp_c=45, temp_limit_c=87)
+HOST_ONLY = Reading(device="cpu", temp_c=60, temp_limit_c=100, memory_free_gb=16, memory_total_gb=32)
+
+
+def wait(dog, clock, seconds: int, reading: Reading = HOST_ONLY) -> str | None:
+    """Lets the time pass while only this reading comes in, once a second."""
+    reason = None
+    for _ in range(seconds):
+        clock.now += 1
+        reason = dog.see(reading)
+    return reason
+
+
+def test_an_active_graphics_chip_that_goes_silent_stops_the_run(dog, clock):
+    dog.set_active(["gpu0"])
+    dog.see(GPU)
+    assert wait(dog, clock, 2) is None
+    assert wait(dog, clock, 1) == "temperature of gpu0 missing for 3 s"
+
+
+def test_an_idle_graphics_chip_may_sleep_during_a_processor_test(dog, clock):
+    dog.see(GPU)
+    dog.set_active([])
+    assert wait(dog, clock, 600) is None
+    dog.set_active(["ssd0"])
+    assert wait(dog, clock, 600) is None
+
+
+def test_the_host_must_not_go_silent_whatever_is_active(dog, clock):
+    dog.set_active(["gpu0"])
+    dog.see(HOST_ONLY)
+    assert wait(dog, clock, 3, GPU) == "temperature of cpu missing for 3 s"
+
+
+def test_a_chip_that_wakes_up_for_its_test_gets_time_to_answer(dog, clock):
+    dog.see(GPU)
+    wait(dog, clock, 600)
+    dog.set_active(["gpu0"])
+    assert wait(dog, clock, 2) is None
+    dog.set_active(["gpu0"])                # naming it again doesn't start the count again
+    assert wait(dog, clock, 1) == "temperature of gpu0 missing for 3 s"
+
+
+def test_after_its_test_a_chip_may_sleep_again(dog, clock):
+    dog.set_active(["gpu0"])
+    dog.see(GPU)
+    dog.set_active([])
+    assert wait(dog, clock, 60) is None
+
+
+def test_heat_stops_the_run_on_an_idle_chip_too(dog, clock):
+    dog.set_active([])
+    assert "gpu0" in feed_heat(dog, clock, 90, 5)
+
+
+def test_a_gap_in_the_readings_does_not_count_as_heat(dog, clock):
+    hot = Reading(device="gpu0", temp_c=90, temp_limit_c=87)
+    dog.see(hot)
+    wait(dog, clock, 60)
+    assert dog.see(hot) is None
+    for _ in range(4):
+        assert wait(dog, clock, 1) is None and dog.see(hot) is None
+    wait(dog, clock, 1)
+    assert "gpu0 at its own heat limit" in dog.see(hot)
+
+
 def test_planted_readings_count_neither_as_danger_nor_as_a_sign_of_life(dog, clock):
     spike = Reading(temp_c=200, temp_limit_c=87, lid_closed=True, planted=True)
     for phase in ("detector", "plant"):
