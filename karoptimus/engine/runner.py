@@ -5,6 +5,7 @@ back, and lets the judge decide.
 """
 
 import tempfile
+import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -132,7 +133,10 @@ def _one_test(machine: RealMachine, shared: Run, recorder: Recorder, test: dict)
             raise NotChecked(cell.split(":")[1])
         if test["plant"]["fault_class"] == "STALL" and machine.speed_must_wait():
             raise NotChecked("ON_BATTERY", "speed is judged only on mains and without a power saver")
+        begun = time.monotonic()
         found = machine.probe(test_id)
+        # A test says how long it looked. It can't have looked longer than it ran, and several may share one look.
+        found.real.seconds = min(found.real.seconds, round(time.monotonic() - begun, 1))
     except Stopped:
         raise
     except NotChecked as told:

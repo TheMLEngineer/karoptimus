@@ -83,6 +83,12 @@ def test_a_good_run_replays_and_goes_into_the_history(go):
     assert replay.report["machine"]["id"] == history.machine_id
 
 
+def test_no_test_claims_more_time_than_it_took(go):
+    long = Measurement(count("mismatches", 0).metrics, 900, "made up", simulated=True)
+    replay, _ = go(Machine(GOOD | {"CPU-02": Found(count("mismatches", 1), long)}))
+    assert replay.report["tests"][0]["seconds"] < 5 and "900" not in replay.report["verdict"]["line"]
+
+
 def test_a_sleeping_detector_stops_everything_before_the_first_test(go):
     def blind():
         planted = faults.plant_all()
