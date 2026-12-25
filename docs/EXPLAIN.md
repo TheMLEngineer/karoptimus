@@ -266,19 +266,19 @@ For one comparison: the rated speed of the memory. `karoptimus-sysprobe` reads i
 
 ## 13. Do the tests notice anything? The sabotage table
 
-A test suite that can't fail proves nothing. `tools/sabotage.py` breaks a copy of the code in ten places, one at a time, and runs all tests after each one. This is its output from December 25, 2026:
+A test suite that can't fail proves nothing. `tools/sabotage.py` breaks a copy of the code in ten places, one at a time, and runs all tests after each one. This is its output from December 26, 2026:
 
 | # | What was broken | Tests that went red | One of them |
 | --- | --- | --- | --- |
-| 1 | The judge reads `>=` as `>` | 281 | `test_bundle.py::test_a_forged_verdict_or_report_shows_the_first_difference` |
-| 2 | The judge skips the plant check | 89 | `test_judge.py::test_a_test_without_its_plant_or_without_its_real_line` |
-| 3 | A missing value counts as 0 | 230 | `test_bundle.py::test_less_evidence_survives_the_bundle` |
+| 1 | The judge reads `>=` as `>` | 291 | `test_bundle.py::test_a_forged_verdict_or_report_shows_the_first_difference` |
+| 2 | The judge skips the plant check | 90 | `test_judge.py::test_a_test_without_its_plant_or_without_its_real_line` |
+| 3 | A missing value counts as 0 | 242 | `test_bundle.py::test_less_evidence_survives_the_bundle` |
 | 4 | An unverified detector no longer blocks the run | 5 | `test_judge.py::test_one_missed_fault_makes_the_whole_run_not_checked[BITFLIP]` |
 | 5 | The recorder has no lock | 3 | `test_recorder.py::test_eight_threads_leave_no_gap` |
-| 6 | The recorder's filter lets user names through | 3 | `test_bundle.py::test_the_machine_description_is_cleaned` |
+| 6 | The recorder's filter lets user names through | 4 | `test_bundle.py::test_the_machine_description_is_cleaned` |
 | 7 | The replay doesn't compare the SHA-256 values | 1 | `test_bundle.py::test_a_changed_file_is_refused_by_its_hash` |
 | 8 | The watchdog ignores silence | 4 | `test_watchdog.py::test_silence_stops_the_run` |
-| 9 | The matrix check forgets its 20 random lists | 21 | `test_bundle.py::test_a_forged_verdict_or_report_shows_the_first_difference` |
+| 9 | The matrix check forgets its 20 random lists | 31 | `test_bundle.py::test_a_forged_verdict_or_report_shows_the_first_difference` |
 | 10 | A limit in the catalog moves from 0.80 to 0.79 | 2 | `test_marks.py::test_every_limit_on_its_edge_and_one_step_beyond[PWR-04-1]` |
 
 10 of 10 noticed

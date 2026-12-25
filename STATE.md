@@ -8,7 +8,6 @@ Milestone 1 is closed with step 12. Milestone 2, steps 13 to 18, is being built 
 
 - the last run of step 18 (`tools/chaos.py`). Its values from the run before are known, but the bundles of that run were overwritten by stopped runs
 - the repeat of the cooling and memory tests after the correction to COOL-06
-- `python tools/sabotage.py`, last run at step 15: 10 of 10
 
 ## Steps
 
@@ -85,6 +84,7 @@ Measured again for the second build, with `python tools/spike.py`.
 - [x] `karoptimus replay out/rtx4090_l3.zip`: `IDENTICAL`, verdict SHA-256 `83c21a084bb6ff7ca1272975654e9938c244344d68e3ab82aea01ee144c63fd8`.
 - [x] No wrong bit and no wrong product anywhere: main memory held for 240 s under load, card memory held for 240 s, 15 minutes with all parts together.
 - [x] MIX-04 noticed a run that had really been cut off in MIX-01, and named the test.
+- [x] `python tools/sabotage.py` on the code of step 17: `10 of 10 noticed`.
 - [x] `karoptimus-sysprobe`, the read-only helper for root, is written and tested with a made-up table. **Nobody has run it as root yet.**
 
 **Not done:** PWR-05 needs somebody who pulls the plug. SSD-06 writes 40 GB and runs only on request; a short form with 4 GB worked. The night shift MIX-05 ran for 29 seconds, not for 8 hours, so nothing is known about rare faults. SYS-05 needs 30 starts and has 1.
