@@ -11,13 +11,17 @@ Designed by Karthikeyan Muthu with AI help. The code was written by Claude, an A
 - **It proves its own detector first.** Four faults are planted: a flipped bit in a real matrix product, a real delay, a changed byte in a real file, and a false sensor reading (simulated, nothing is heated). All four must be caught, and the same checks must stay quiet on clean data.
 - **It judges measurements for 71 tests** with marks that are written down in [one file](karoptimus/registry/tests_catalog.yaml). A missing value is never an OK. If a machine can only give less evidence, the line must say so and gets marks of its own.
 - **It can stop a run** when a limit is crossed, and also when no sensor answers.
+- **It says which AI fits**, from the memory and the speed that were measured on this machine, fetches the model with a checked SHA-256 if you want that, and tries it with four gates.
+- **Karo answers questions about a report.** It's a small model on your own machine, and it proves that no connection was open while it answered. It can be wrong. What stands below its answer comes straight from the report.
+- **Pulse** compares the machine with its best day, in less than 30 seconds.
+- **It writes a page for people,** one HTML file that loads nothing.
 - **It writes everything down**, so that anybody can replay a run and must reach the same verdict, byte by byte.
 
 ## What isn't built yet
 
 - The adapters for Windows, macOS and Android, and for cards that aren't from NVIDIA.
 - GPU-05, which needs a program that the engine's Python package doesn't contain. It says NOT_CHECKED.
-- The app with a window, the website check, the HTML report and signed bundles.
+- The app with a window, the website check and signed bundles.
 
 Every mark is still a proposal. It has run on one laptop, and no broken machine has been tested with it.
 
@@ -52,7 +56,7 @@ The demo uses made-up values and marks all of them as SYNTHETIC. `karoptimus lis
 | Exit code | Meaning |
 | --- | --- |
 | 0 | no FAIL |
-| 1 | a FAIL, or a replay that differs |
+| 1 | a FAIL, a replay that differs, or no AI that fits |
 | 2 | the detector missed a planted fault |
 | 3 | stopped by the watchdog |
 | 4 | own error, or a damaged bundle |
@@ -77,6 +81,24 @@ This needs Linux. The first line adds the packages for the card and the language
 | `l4` | the night shift | 8 hours |
 
 `--download-ref-model` allows one download of 0.5 GB, a small open model with a pinned checksum. Without it, and without `--model`, the tests that need a model are skipped and say so. Nothing is uploaded, and nothing needs root. Save your work before `l3` and `l4`: they make the machine hot and loud.
+
+```bash
+.venv/bin/karoptimus report mine.zip --out mine.html
+```
+
+```bash
+.venv/bin/karoptimus match --report mine.zip
+```
+
+```bash
+.venv/bin/karoptimus karo --report mine.zip --prompt "What does the NOTE mean?"
+```
+
+```bash
+.venv/bin/karoptimus pulse
+```
+
+`setup --report mine.zip` tries the model that fits. It downloads only with `--download`, and the size is shown before.
 
 Your bundle contains no user name, no computer name and no serial number. It does name the programs that hold memory on the card, so have a look before you share it.
 

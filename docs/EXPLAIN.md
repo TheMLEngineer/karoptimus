@@ -194,7 +194,7 @@ Write one class that offers its sensors and its tests. With Linux the judge and 
 
 **The problem.** Scripts don't read sentences, they read exit codes.
 
-**How it works.** `verify-detector`, `demo`, `replay`, `list` and `run`, each also with `--json`. The exit codes: 0 no FAIL, 1 a FAIL or a replay that differs, 2 detector not verified, 3 stopped by the watchdog, 4 own error.
+**How it works.** Eleven commands, each also with `--json`: `run`, `verify-detector`, `match`, `setup`, `karo`, `pulse`, `report`, `replay`, `list`, `demo` and `sysprobe`. The exit codes: 0 no FAIL, 1 a FAIL, a replay that differs or an answer that is "no", 2 detector not verified, 3 stopped by the watchdog, 4 own error.
 
 **The decision that matters.** Python's own habits collide with these codes. An uncaught error exits with 1, which here means "the hardware failed", and a typing mistake exits with 2, which means "detector not verified". Both are caught and give 4. Otherwise a script could blame a machine for a typing mistake.
 
@@ -214,7 +214,7 @@ That no test gave a FAIL. A NOTE also gives 0, unless you add `--strict`. It doe
 
 **How it works.** The runner plants the four faults first. Then it starts the telemetry and the watchdog and calls one test after the other. Each test brings back two results: one with its planted fault, one real. The runner writes both down, and the judge decides. At the end it packs the bundle and replays it at once. If that replay differs, the run is an error and no result.
 
-The history is a small file that stays on the machine. It holds the best speeds, the versions of all drivers, and a mark that says which test is running. If the machine freezes, the next run finds that mark, and MIX-04 names the test.
+The history is a small SQLite file that stays on the machine. Rows are only added, and the file itself refuses to change or delete one. It holds the best speeds, the versions of all drivers, and a mark that says which test is running. If the machine freezes, the next run finds that mark, and MIX-04 names the test.
 
 **The decision that matters.** The plant and the real value go through the same code. A plant with a path of its own would only prove that path.
 
@@ -286,3 +286,75 @@ A test suite that can't fail proves nothing. `tools/sabotage.py` breaks a copy o
 The third column shows how many tests went red. Rows with a small number deserve a look: only one test guards the comparison of the SHA-256 values, because the other checks of the zip notice most damage first.
 
 **What this doesn't show.** Ten sabotages are ten samples, chosen by the same AI that wrote the code. A fault of a kind that nobody thought of could still slip through.
+
+---
+
+## 14. Which AI fits: `engine/matcher.py`, `engine/roofline.py`, `engine/gguf_meta.py`
+
+**The problem.** "Does this model run on my laptop?" is usually answered with a table of other people's laptops.
+
+**How it works.** To write one word, a model has to be read from memory once. So memory speed divided by model size is a limit that no trick gets past. The matcher takes the speed that was measured on this machine, adds a fixed time for each word that was measured too, and so forecasts words per second. A model fits if its file, the memory of a long chat and 1 GB for everybody else go into the memory that is really free. The list holds ten public models with their size and SHA-256. Your own file works too: only its header is read, never the weights.
+
+**The decision that matters.** Two numbers instead of one. With a single factor, a small model made large ones look slower than they are, because the fixed time weighs more when there is little to read.
+
+**What it can't catch.** Whether the answers are any good. It knows how fast a model is, and not how clever.
+
+**What if the machine has a FAIL?**
+Then no AI is offered. Only five faults may be overruled by hand, because a fresh and checked download doesn't meet them.
+
+---
+
+## 15. Fetch it and try it: `engine/downloader.py` and `engine/setup.py`
+
+**The problem.** A file of 9 GB arrives in pieces over a line that breaks. And a forecast is only a forecast.
+
+**How it works.** The download goes into a file beside the target. If it breaks, it goes on, but only if the server can prove that the file is still the same one. At the end the whole file is hashed. One wrong byte, and it's deleted. Then four gates: every layer on the card, three equal and right answers, at least 80% of the forecast, and faster than people read. If a model is too large or too slow, the next smaller one gets its turn, twice at most.
+
+**The decision that matters.** A wrong answer never leads to a smaller model. It means that the machine calculates wrongly, and a smaller model would only hide that. So it ends at once.
+
+**What it can't catch.** One sum isn't an exam. It shows that the model runs, not that it's good.
+
+**A mistake that the first live trial showed?**
+The question had an example with a 0 in it, and the small model copied the 0. All three answers were equal and wrong. The fault was in the question.
+
+---
+
+## 16. Karo: `karo/`
+
+**The problem.** A report with 71 tests is honest and hard to read. And a helper that sends it to a server would give away what the machine is.
+
+**How it works.** A small language model runs inside the program. It gets one page of facts from a bundle that was checked first, at most 2,500 tokens, and the question. It has no tools: it can't start a program, write a file or open a connection. Below its answer the program itself prints the verdict and each NOTE with the first step, from fixed texts. That part is always right.
+
+**The decision that matters.** Nobody has to believe that nothing leaves the machine. A hook in Python refuses connections, and beside it a watcher reads the kernel's own list of connections twenty times a second. Before the first word, a connection is planted. If the watcher misses it, there is no OK.
+
+**What it can't catch.** A connection from native code that lives shorter than 50 ms, between two looks. And small models make mistakes. So every number in the answer is looked up in the report, and what isn't there is named. Whether a right number stands in the wrong sentence, the program can't tell.
+
+**Why does the voice come from other programs?**
+The good ones have licences that don't fit into this package. They're called if you installed them, and without them Karo is silent.
+
+---
+
+## 17. Pulse: `engine/pulse.py`, `engine/history.py`, `engine/autostart.py`
+
+**The problem.** Machines get worse slowly, or overnight with a new driver. Nobody notices 20%.
+
+**How it works.** Four short tests after a start, at most 30 seconds, about 6 here. Speed, chip, layers, driver and one fixed answer are compared with the best day. From ten starts on there is also a z-score that a single bad day can't bend.
+
+**The decision that matters.** What was called a drift never becomes the new normal. Otherwise a slow machine would be fine again after a week. Only after a new driver another answer is expected: it's named once. `--accept` starts anew.
+
+**What it can't catch.** A machine that was already slow on its first day.
+
+**Does it start by itself?**
+Only if you ask with `karoptimus pulse install-autostart`. That writes two files and a link into your own folders, and `uninstall-autostart` takes away exactly those.
+
+---
+
+## 18. The page: `report/html.py`
+
+**The problem.** A report for people should open everywhere, also in ten years and without a network.
+
+**How it works.** One HTML file with everything in it, charts too. No script, no font, no address. A rule in its head tells the browser to refuse all of that anyway.
+
+**The decision that matters.** The replay draws the page again and compares every byte. So nobody can change a word in it and mend the hashes: the page has to follow from the measurements, like the verdict.
+
+**What it can't catch.** A page that somebody sends you without its bundle. Then there's nothing to compare it with.
