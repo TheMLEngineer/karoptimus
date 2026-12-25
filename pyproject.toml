@@ -1,0 +1,38 @@
+[build-system]
+requires = ["uv_build>=0.9,<0.14"]
+build-backend = "uv_build"
+
+[project]
+name = "karoptimus"
+version = "0.1.0"
+description = "Judges hardware measurements against written marks, proves its own detector first, and can replay every verdict"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "Karthikeyan Muthu" }]
+dependencies = ["numpy>=2.0", "jsonschema>=4.21", "PyYAML>=6.0"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.9"]
+
+[project.scripts]
+karoptimus = "karoptimus.cli.main:entry"
+
+[tool.uv.build-backend]
+module-name = "karoptimus"
+module-root = ""
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Everything the tests write stays inside the repository folder.
+addopts = "--strict-markers --strict-config --basetemp=.pytest_tmp -p no:cacheprovider"
+xfail_strict = true
+filterwarnings = ["error"]
+
+[tool.ruff]
+line-length = 120
+extend-exclude = [".sabotage", ".pytest_tmp"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]

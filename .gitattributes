@@ -1,0 +1,3 @@
+# The same bytes on every system, because the catalog and the bundles are hashed.
+* text=auto eol=lf
+spec/** -text
