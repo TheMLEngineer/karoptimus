@@ -1,0 +1,200 @@
+"""The arithmetic behind the other 56 Linux tests, with made-up readings. No hardware is needed."""
+
+import struct
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from karoptimus import sysprobe
+from karoptimus.adapters.base import Stopped
+from karoptimus.adapters.linux.bench import MODULES, PROBES, Linux
+from karoptimus.engine.history import History
+from karoptimus.registry.load import ids_for_level, installed
+
+for module in MODULES:
+    __import__(f"karoptimus.adapters.linux.probes.{module}")
+from karoptimus.adapters.linux.probes import (  # noqa: E402
+    chat,
+    circuits,
+    drive,
+    host,
+    network,
+    past,
+    readings,
+    together,
+    training,
+)
+
+
+def test_all_71_tests_have_a_function():
+    assert set(PROBES) == {test["id"] for test in installed()["tests"]}
+    assert len(PROBES) == 71
+
+
+def test_hot_tests_come_late_and_the_look_back_last():
+    ordered = Linux.order(None, ids_for_level(installed(), "L3_SOAK"))
+    assert ordered[:3] == ["PWR-01", "SSD-01", "VRAM-01"] and ordered[-2:] == ["COOL-03", "SYS-03"]
+    assert ordered.index("SSD-03") < ordered.index("COOL-01") < ordered.index("MIX-01")
+
+
+# ---- Main memory ----
+
+def test_a_field_of_memory_shows_one_flipped_bit_and_nothing_else():
+    with host.Field(0.07) as field:
+        for invert in (False, True):
+            field.fill(3, invert, lambda: None)
+            assert field.wrong_bits(3, invert, lambda: None) == 0
+        field.flip()
+        assert field.wrong_bits(3, True, lambda: None) == 1
+        assert field.wrong_bits(4, True, lambda: None) > 1000       # another seed is another pattern
+
+
+def test_known_sums_notice_one_bit():
+    sums = host.KnownSums()
+    assert sums.answer() == sums.known != sums.answer(flip=True)
+
+
+# ---- The card ----
+
+def test_ulp_errors():
+    exact = np.array([1.0, 1.0, 2.0, 1e-42])
+    got = np.array([1.0, 1.0 + 2 ** -23, 2.0 - 2 ** -22, 0.0], dtype=np.float32)
+    assert circuits.ulp_error(got, exact, np.float32).tolist() == [0.0, 1.0, 1.0, 0.0]
+    assert np.isnan(circuits.ulp_error(np.array([np.nan], dtype=np.float32), np.array([1.0]), np.float32)[0])
+
+
+def test_an_answer_that_never_comes_is_noticed():
+    import threading
+    never = threading.Event()
+    assert circuits.answers_in_time(lambda: None, 5)
+    assert not circuits.answers_in_time(lambda: never.wait(5), 0.05)
+    never.set()
+
+
+# ---- Drive and network ----
+
+@pytest.mark.parametrize("allowed, record", [(False, {}), (True, {"critical_warning": 1, "media_errors": 0})])
+def test_a_damaged_drive_gets_no_scratch_file(monkeypatch, allowed, record):
+    monkeypatch.setattr(drive, "drive_record", lambda: record)
+    bench = SimpleNamespace(run=SimpleNamespace(writes_allowed=allowed, seen={}))
+    with pytest.raises(drive.NotChecked) as told, drive.scratch_file(bench, 0.1):
+        pass
+    assert told.value.reason_code == "WEAR"
+
+
+def test_listeners_and_addresses(tmp_path):
+    head = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n"
+    line = "   0: {}:1F90 00000000:0000 {} 0 0 0 1000 0 {} 1\n"
+    (tmp_path / "tcp").write_text(head + line.format("0100007F", "0A", 11) + line.format("00000000", "0A", 12)
+                                  + line.format("00000000", "01", 13))
+    found = network.sockets(tmp_path)
+    assert [entry["local"] for entry in found] == ["127.0.0.1", "0.0.0.0", "0.0.0.0"]
+    assert network.open_listeners(found, {"11", "13"}) == 0
+    assert network.open_listeners(found, {"11", "12"}) == 1
+    assert network.address("00000000000000000000000001000000:1F90") == "::1"
+
+
+# ---- AI and training ----
+
+def test_kl_is_zero_for_equal_chances_and_grows_with_distance():
+    logits = np.random.default_rng(1).normal(0, 3, (4, 50))
+    assert chat.kl(logits, logits) == pytest.approx(0, abs=1e-12)
+    assert chat.kl(logits, logits + 5) == pytest.approx(0, abs=1e-12)       # a shift changes no chance
+    assert chat.kl(logits, logits[:, ::-1]) > 0.5
+    assert np.isnan(chat.kl(logits, np.full_like(logits, np.nan)))
+
+
+def test_a_straight_line_through_memory():
+    minutes = [0, 1, 2, 3]
+    assert training.straight_line(minutes, [100, 120, 140, 160]) == (pytest.approx(20), pytest.approx(1))
+    assert training.straight_line(minutes, [100, 100, 100, 100]) == (0.0, 0.0)
+
+
+def test_a_net_full_of_nan_is_no_twin():
+    with pytest.raises(RuntimeError, match="ran away"):
+        training.fingerprint(SimpleNamespace(weights=lambda: np.array([np.nan])))
+
+
+def test_the_part_with_errors_is_named():
+    assert together.named(dict.fromkeys(together.PARTS, 0)) == []
+    assert together.named({"Processor": 0, "Memory": 2, "SSD": 1})[0]["value"] == "Memory"
+
+
+# ---- The past ----
+
+def test_a_kernel_that_gets_ready_for_errors_reports_none():
+    assert readings.count_errors(["RAS: Correctable Errors collector initialized."]) == (0, 0)
+    assert readings.count_errors(["pcieport 0000:00:1c.0: AER: enabled with IRQ 122"]) == (0, 0)
+    assert readings.count_errors(["mce: [Hardware Error]: Machine check events logged"]) == (1, 0)
+
+
+def test_a_frozen_run_is_seen_by_the_next_one(tmp_path):
+    path = tmp_path / "history.json"
+    first = History(path)
+    assert first.before is None
+    first.mark("GPU-04")
+    assert History(path).before == {"ended": False, "running_test": "GPU-04"}
+    first.mark("", ended=True)
+    assert History(path).before["ended"]
+
+
+def bench_with(history, on_card=25):
+    return SimpleNamespace(boot="this", run=SimpleNamespace(history=history), card=lambda: SimpleNamespace(name="RTX"),
+                           engine=lambda: SimpleNamespace(placement=lambda: (on_card, 25, "RTX")))
+
+
+def test_thirty_clean_starts_are_needed_but_one_bad_one_is_enough(tmp_path):
+    history = History(tmp_path / "history.json")
+    with pytest.raises(past.NotChecked, match="1 of 30"):
+        past.after_a_restart(bench_with(history))
+    history.starts = {str(number): True for number in range(29)}
+    assert past.after_a_restart(bench_with(history)).real.metrics[0]["value"] == 0
+    history.starts = {}
+    assert past.after_a_restart(bench_with(history, on_card=0)).real.metrics[0]["value"] == 1
+    history.add("2026-12-25T00:00:00Z", True, {}, {})
+    assert History(tmp_path / "history.json").starts == {"this": False}
+
+
+# ---- The optional helper ----
+
+def module(slot: bytes, speed: int) -> bytes:
+    body = bytearray(0x22)
+    body[0], body[1], body[0x10], body[0x12] = 17, 0x22, 1, 0x22
+    struct.pack_into("<H", body, 0x0A, 64)
+    struct.pack_into("<H", body, 0x0C, 16384)
+    struct.pack_into("<H", body, 0x20, speed)
+    return bytes(body) + slot + b"\0SERIAL123\0\0"
+
+
+def test_the_helper_reads_modules_without_serial_numbers():
+    table = module(b"Controller0-ChannelA-DIMM0", 5600) + module(b"Controller1-ChannelA-DIMM0", 5600)
+    facts = {"memory": sysprobe.memory_modules(table)}
+    assert [one["type"] for one in facts["memory"]] == ["DDR5", "DDR5"] and "SERIAL" not in str(facts)
+    assert sysprobe.rated_gb_s(facts) == pytest.approx(89.6)
+    assert sysprobe.rated_gb_s({"memory": facts["memory"][:1] * 2}) == pytest.approx(44.8)     # both on one channel
+    assert sysprobe.rated_gb_s(None) is None
+
+
+def test_the_helper_only_reads():
+    source = Path(sysprobe.__file__).read_text(encoding="utf-8")
+    assert not [word for word in ("write_", "subprocess", "socket", "unlink", "chmod", '"w"') if word in source]
+
+
+def test_a_crew_brings_its_errors_home():
+    import os
+
+    from karoptimus.adapters.linux.crew import Crew
+    if not hasattr(os, "sched_setaffinity"):
+        return      # only Linux ties a thread to a core
+
+    def broken(_: int) -> None:
+        raise ValueError("no")
+    with pytest.raises(RuntimeError, match="broke off"), Crew([min(os.sched_getaffinity(0))], broken) as crew:
+        crew.work_for(1, lambda: None)
+
+    def stop() -> None:
+        raise Stopped("too hot")
+    with pytest.raises(Stopped), Crew([min(os.sched_getaffinity(0))], lambda _: None) as crew:
+        crew.work_for(1, stop)

@@ -66,6 +66,7 @@ def run(machine: RealMachine, level: str, part: str | None = None, only: list[st
         folder = Path(name)
         with Recorder(folder, str(uuid.uuid4()), registry.metric_names(catalog)) as recorder:
             recorder.begin()
+            history.mark("")
             say("Planting the four faults")
             planted = plant_all()
             faults.record(recorder, planted)
@@ -82,6 +83,7 @@ def run(machine: RealMachine, level: str, part: str | None = None, only: list[st
                 for test_id in test_ids:
                     recorder.measure("real", test_id, [], reason_code="PLANT_MISSED", adapter=machine.name)
             recorder.end()
+            history.mark("", ended=True)
         data = bundle.build(folder, registry.installed_bytes(), {**machine.describe(), "id": history.machine_id},
                             level, strict=strict)
         started_utc = read_run(folder)[0][0]["t_utc"]
@@ -102,6 +104,7 @@ def _all_tests(machine: RealMachine, shared: Run, recorder: Recorder, test_ids: 
         say(f"{test_id:<9}{tests[test_id]['name']}")
         shared.watchdog.set_active(machine.loads(test_id))
         shared.sidecar.test_id = test_id
+        shared.history.mark(test_id)
         recorder.begin(test_id)
         try:
             shared.go_on()

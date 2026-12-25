@@ -4,6 +4,7 @@ import re
 import shutil
 import threading
 import time
+from pathlib import Path
 
 import numpy as np
 
@@ -12,10 +13,11 @@ from karoptimus.adapters.linux.bench import Linux, probe
 from karoptimus.adapters.linux.card import Card, Product, View, exact_matrices
 from karoptimus.adapters.linux.clock import cores
 from karoptimus.adapters.linux.crew import Crew, pause
+from karoptimus.adapters.linux.files import text
 from karoptimus.adapters.linux.probes.host import KnownSums
 from karoptimus.adapters.linux.probes.readings import kernel_log
 
-EXACT = 16_777_216
+EXACT, BOOT = 16_777_216, Path("/proc/sys/kernel/random/boot_id")
 
 _HALF_PRODUCT = """
 enable f16;
@@ -134,7 +136,8 @@ class Bursts:
     def __init__(self, bench: Linux, n: int = 1024):
         self.bench, self.card = bench, bench.card()
         a, b = exact_matrices(n, EXACT, np.random.default_rng())
-        self.known, self.job = a @ b, Product(self.card, a, b)
+        # Exact in FP64 too, and much faster there: whole-number products would hold up the telemetry for a second
+        self.known, self.job = a.astype(np.float64) @ b.astype(np.float64), Product(self.card, a, b)
 
     def one(self, seconds: float, flip: bool = False) -> tuple[int, int]:
         """Wrong values and products of one burst. Only the last product is compared: reading is a rest for the card."""
@@ -187,7 +190,7 @@ def engines_own_exam(bench: Linux) -> Found:
 def load_jumps(bench: Linux) -> Found:
     """Processor and card start and stop together. That's the hardest moment for the power supply."""
     cycles, sums = max(3, round(bench.lasting(60) / 2)), KnownSums()
-    boot = open("/proc/sys/kernel/random/boot_id").read()
+    boot = text(BOOT)
 
     def jump(bursts: Bursts, seconds: float, flip: bool) -> int:
         wrong = dict.fromkeys(list(cores())[:-1], 0)
@@ -199,7 +202,7 @@ def load_jumps(bench: Linux) -> Found:
         return bad + sum(wrong.values())
 
     def measured(wrong: int, count: int) -> Measurement:
-        resets = int(open("/proc/sys/kernel/random/boot_id").read() != boot)
+        resets = int(text(BOOT) != boot)
         return Measurement([metric("mismatches", wrong, "count"), metric("resets", resets, "count")], 2 * count,
                            f"processor and card switched on and off together {count} times")
     with Bursts(bench) as bursts:

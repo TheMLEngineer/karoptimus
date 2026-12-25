@@ -23,9 +23,10 @@ from karoptimus.adapters.linux.sensors import Sensors, card_source, link_errors,
 
 PROBES: dict[str, Callable[["Linux"], Found]] = {}
 MODULES = ("readings", "processor", "host", "heat", "power", "graphics", "circuits", "roads", "drive", "network",
-           "ai")
+           "ai", "chat", "training", "together", "past")
 # Health before writes and room before a load come first. What looks back at the run comes last.
 FIRST, LAST = ("PWR-01", "SSD-01", "VRAM-01"), ("COOL-03", "SYS-03")
+LATE = ("CPU-06", "PWR-02", "COOL-01", "COOL-02", "COOL-04", "COOL-05", "COOL-06", "MIX-03", "MIX-01", "MIX-05")
 ON_CARD = ("GPU", "VRAM", "PCIE", "AI", "TRAIN", "MIX", "COOL")
 
 
@@ -63,6 +64,7 @@ class Linux:
         self.started_epoch = time.time()
         self.link_errors_before = self.link_errors()
         self.brakes_before = self.sensors.processor_brakes()
+        self.boot = text(Path("/proc/sys/kernel/random/boot_id")) or ""
 
     def sources(self) -> list:
         return [*self.sensors.sources(), *([card_source(self.nvidia)] if self.nvidia else [])]
@@ -147,8 +149,9 @@ class Linux:
         return self.sensors.on_mains() is False or self.power_saver() is True
 
     def order(self, test_ids: list[str]) -> list[str]:
-        return sorted(test_ids, key=lambda test_id: (FIRST + (test_id,)).index(test_id) if test_id in FIRST
-                      else len(FIRST) + 1 + LAST.index(test_id) if test_id in LAST else len(FIRST))
+        """The tests that make the machine hot come late, so that they don't slow the others down."""
+        fixed = (*FIRST, None, *LATE, *LAST)
+        return sorted(test_ids, key=lambda test_id: fixed.index(test_id if test_id in fixed else None))
 
     def loads(self, test_id: str) -> tuple[str, ...]:
         return ("gpu0",) if self.nvidia and test_id.split("-")[0] in ON_CARD else ()

@@ -62,11 +62,12 @@ def test_the_real_sensors_feed_the_sidecar_without_a_false_alarm(tmp_path):
     print({line["source"]: line["period_ms"] for line in lines})
 
 
-def live(tmp_path, *test_ids):
+def live(tmp_path, *test_ids, shorter=1.0):
     from karoptimus.adapters.linux.bench import Linux
     from karoptimus.engine import runner
     from karoptimus.engine.history import History
     machine = Linux()
+    machine.shorter = shorter
     try:
         replay = runner.run(machine, "L2_PART", "Processor", only=list(test_ids),
                             history=History(tmp_path / "history.json")).replay
@@ -92,3 +93,19 @@ def test_all_smoke_tests_run_live_and_none_misses_its_plant(tmp_path):
         else:
             assert test["plant"]["caught"], test_id
     assert tests["VRAM-02"]["status"] == "OK"
+
+
+def test_the_other_tests_run_live_too_in_a_short_form(tmp_path):
+    """All that need no person: without the plug, and without the big writes and the night."""
+    from karoptimus.registry.load import ids_for_level, installed
+    catalog = installed()
+    others = {test["id"] for test in catalog["tests"]} - set(ids_for_level(catalog, "L1_SMOKE"))
+    tests = live(tmp_path, *sorted(others - {"PWR-05", "SSD-06", "MIX-05"}), shorter=0.05)
+    assert len(tests) == 54
+    for test_id, test in tests.items():
+        assert test["reason_code"] not in ("PLANT_MISSED", "WATCHDOG_ABORT"), test_id
+        if test["status"] != "NOT_CHECKED":
+            assert test["plant"]["caught"], test_id
+    unchecked = {test_id for test_id, test in tests.items() if test["status"] == "NOT_CHECKED"}
+    assert unchecked <= {"AI-03", "COOL-04", "GPU-05", "MIX-04", "RAM-04", "SYS-05"} | {
+        test_id for test_id in unchecked if tests[test_id]["reason_code"] in ("NO_LINK", "USER_SKIPPED", "LOW_MEMORY")}

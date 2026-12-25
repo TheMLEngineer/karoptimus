@@ -94,8 +94,14 @@ UNCORRECTED = re.compile(r"NVRM: Xid|uncorrect(?:ed|able)|Machine Check Exceptio
 CORRECTED = re.compile(r"corrected error|correctable error|severity=Correct|Hardware Error", re.IGNORECASE)
 
 
+# At every start the kernel says that it will watch for errors. That isn't one.
+READY = re.compile(r"collector initialized|error (?:reporting|handling|logging) .*enabled|"
+                   r"(?:AER|DPC|EDAC|APEI|HEST|GHES)\b.*(?:enabled|initialized)", re.IGNORECASE)
+
+
 def count_errors(lines: list[str]) -> tuple[int, int]:
     """Corrected and uncorrected ones."""
+    lines = [line for line in lines if not READY.search(line)]
     bad = sum(bool(UNCORRECTED.search(line)) for line in lines)
     return sum(bool(CORRECTED.search(line)) and not UNCORRECTED.search(line) for line in lines), bad
 

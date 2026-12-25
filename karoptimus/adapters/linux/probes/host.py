@@ -1,6 +1,7 @@
 """Tests of single cores and of the main memory."""
 
 import hashlib
+import mmap
 import queue
 import statistics
 import threading
@@ -10,6 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
+from karoptimus import sysprobe
 from karoptimus.adapters.base import Found, Measurement, NotChecked, metric
 from karoptimus.adapters.linux.bench import Linux, probe
 from karoptimus.adapters.linux.clock import cores, pace
@@ -157,7 +159,8 @@ class Field:
     def __init__(self, gb: float):
         self.words = max(1, round(gb * 1e9 / 8 / self.piece)) * self.piece
         self.gb = self.words * 8 / 1e9
-        self._memory, self._pool = np.empty(self.words, dtype=np.uint64), ThreadPoolExecutor(len(cores()))
+        self._pages, self._pool = mmap.mmap(-1, self.words * 8), ThreadPoolExecutor(len(cores()))
+        self._memory = np.frombuffer(self._pages, dtype=np.uint64)
 
     def _patterns(self, start: int, seed: int, invert: bool):
         """Block after block: the memory and what it should hold. Both are only valid until the next one."""
@@ -203,8 +206,11 @@ class Field:
         return self
 
     def __exit__(self, *_: object) -> None:
+        """Gives the memory back piece by piece. All at once would take seconds, and nothing else could run then."""
         self._pool.shutdown(cancel_futures=True)
         self._memory = None
+        for at in range(0, self.words * 8, 64 * MIB):
+            self._pages.madvise(mmap.MADV_DONTNEED, at, 64 * MIB)
 
 
 def testable_gb(bench: Linux, most: float = 12.0) -> tuple[float, float]:
@@ -267,6 +273,7 @@ def rush_hour(bench: Linux) -> Found:
     rng = np.random.default_rng()
     here = {cpu: rng.integers(0, 256, size=size, dtype=np.uint8) for cpu in cpus}
     there = {cpu: np.empty(size, dtype=np.uint8) for cpu in cpus}
+    notes = {cpu: np.empty(MIB, dtype=bool) for cpu in cpus}        # used again and again, see Field
 
     def rush(seconds: float, spoil: bool) -> Measurement:
         wrong, spoiled = dict.fromkeys(cpus, 0), threading.Event()
@@ -276,7 +283,9 @@ def rush_hour(bench: Linux) -> Found:
             if spoil and not spoiled.is_set():
                 spoiled.set()
                 there[cpu][4321] ^= 0xFF
-            wrong[cpu] += not np.array_equal(there[cpu], here[cpu])
+            for at in range(0, size, MIB):
+                np.not_equal(there[cpu][at:at + MIB], here[cpu][at:at + MIB], out=notes[cpu])
+                wrong[cpu] += bool(notes[cpu].any())
         with Crew(cpus, job) as crew:
             crew.work_for(seconds, bench.run.go_on)
         return Measurement([metric("mismatches", sum(wrong.values()), "count")], seconds,
@@ -309,6 +318,12 @@ def stream_copy(bench: Linux) -> Found:
     fast, slow = best_of(15, 1), best_of(5, 2)
     best = bench.run.history.reference("ram_gb_s")
     bench.run.values["ram_gb_s"] = fast
+    if rated := sysprobe.rated_gb_s(sysprobe.stored(bench.run.history.path.parent)):
+        def against_rated(gb_s: float) -> Measurement:
+            return Measurement([metric("bandwidth_ratio", gb_s / rated, "ratio", 3),
+                                metric("measured_gb_s", gb_s, "GB/s", 1), metric("rated_gb_s", rated, "GB/s", 1)], 2,
+                               f"STREAM Copy of {len(source) * 8 / 1e9:.2f} GB with one thread per core")
+        return Found(against_rated(slow), against_rated(fast))
     if best is None:
         raise NotChecked("NO_BASELINE", "the rated speed needs karoptimus-sysprobe, and there is no earlier run",
                          [metric("measured_gb_s", fast, "GB/s", 1)])
