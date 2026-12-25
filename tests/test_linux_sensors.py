@@ -61,11 +61,19 @@ def test_a_brake_shows_only_while_its_counter_moves(place):
 
 
 def test_a_locked_file_and_a_missing_one_have_different_reasons(place, monkeypatch):
-    power = place / "sys/class/powercap/intel-rapl:0/energy_uj"
-    power.parent.mkdir(parents=True)
-    power.write_text("1")
-    monkeypatch.setattr(linux_sensors.os, "access", lambda path, mode: path != power)
+    locked = place / "energy_uj"
+    locked.write_text("1")
+    monkeypatch.setattr(linux_sensors.os, "access", lambda path, mode: path != locked)
+    assert linux_sensors.reason(locked) == "PRIVILEGE"
+    assert linux_sensors.reason(place / "nothing") == "NO_SENSOR"
+
+
+def test_the_processors_power_asks_the_right_file(place, monkeypatch):
+    """The real folder has a colon in its name, which Windows forbids. So this looks at the question only."""
+    asked = []
+    monkeypatch.setattr(linux_sensors, "reason", lambda path: asked.append(path.as_posix()) or "PRIVILEGE")
     assert sensors(place).cpu().missing["power_w"] == "PRIVILEGE"
+    assert asked and asked[0].endswith("sys/class/powercap/intel-rapl:0/energy_uj")
 
 
 def test_battery_drive_and_memory(place):
