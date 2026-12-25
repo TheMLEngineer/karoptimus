@@ -4,7 +4,7 @@ Resume at the first open step. Every tick carries one line of proof, taken from 
 
 ## Blocked
 
-**The workflow file isn't on GitHub yet.** GitHub refused `.github/workflows/tests.yml`, because this laptop's GitHub sign-in lacks the `workflow` permission. Only the owner can grant it. Until then the file waits in the local branch `github-tests`, and the tests have run on Linux only, not on Windows or macOS. Two commands finish it: `gh auth refresh -h github.com -s workflow`, then `git push origin github-tests:main`.
+Nothing.
 
 ## Steps
 
@@ -16,7 +16,7 @@ Resume at the first open step. Every tick carries one line of proof, taken from 
 - [x] 5. Judge. All 71 sets of marks tried on the edge and one step beyond; the core has 54 lines.
 - [x] 6. Watchdog. Every limit just below and just above, with a fake clock; silence stops the run.
 - [x] 7. Bundle, replay, command line. `demo`, then `replay`, prints `IDENTICAL`, exit 0.
-- [x] 8. Tests. `pytest -q` prints `1083 passed`, none skipped, none xfailed. Same number on Python 3.12, 3.13 and 3.14.
+- [x] 8. Tests. `pytest -q` prints `1083 passed`, none skipped, none xfailed. Same number on Python 3.12, 3.13 and 3.14. Also green on GitHub's Ubuntu, Windows and macOS 15 machines, with Python 3.12 and 3.14 ([first run](https://github.com/TheMLEngineer/karoptimus/actions/runs/51764947089)).
 - [x] 9. Sabotage. `python tools/sabotage.py` prints `10 of 10 noticed`; the table is in `docs/EXPLAIN.md`.
 - [x] 10. `docs/EXPLAIN.md` and `README.md`.
 - [x] 11. The eight points proven, before any remote existed. Then published (decision 1).
