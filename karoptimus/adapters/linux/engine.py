@@ -111,36 +111,5 @@ class Engine:
                 llama.eval([token])
         return np.array(found)
 
-    def person(self, context: int = 512) -> "Person":
-        return Person(self, context)
-
     def close(self) -> None:
         self._llama.close()
-
-
-class Person:
-    """One of several people who use the same weights at the same time, each with a memory of their own."""
-
-    def __init__(self, engine: Engine, context: int):
-        import llama_cpp
-        self._api, self._engine = llama_cpp, engine
-        told = llama_cpp.llama_context_default_params()
-        told.n_ctx, told.n_batch = context, context
-        self._context = llama_cpp.llama_init_from_model(engine._llama.model, told)
-        if not self._context:
-            raise NoEngine("no room for one more person")
-
-    def write(self, prompt: str, count: int) -> list[int]:
-        words, said = self._engine.words(prompt), []
-        for _ in range(count):
-            batch = (self._api.llama_token * len(words))(*words)
-            if self._api.llama_decode(self._context, self._api.llama_batch_get_one(batch, len(words))):
-                raise NoEngine("the engine refused a step")
-            logits = np.ctypeslib.as_array(self._api.llama_get_logits(self._context),
-                                           shape=(self._engine._llama.n_vocab(),))
-            said.append(int(np.argmax(logits)))
-            words = said[-1:]
-        return said
-
-    def close(self) -> None:
-        self._api.llama_free(self._context)

@@ -159,6 +159,73 @@ def test_kl_is_zero_for_equal_chances_and_grows_with_distance():
     assert np.isnan(chat.kl(logits, np.full_like(logits, np.nan)))
 
 
+FAKE_SERVER = """
+import http.server, json, sys, threading, time
+told = dict(zip(sys.argv[1::2], sys.argv[2::2]))
+assert told["--host"] == "127.0.0.1" and told["--parallel"] == "4"
+inside, most, lock = 0, 0, threading.Lock()
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self): self.say({"status": "ok"})
+    def do_POST(self):
+        global inside, most
+        asked = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        with lock: inside += 1; most = max(most, inside)
+        time.sleep(0.5)
+        with lock: inside -= 1
+        self.say({"tokens_predicted": asked["n_predict"] if most == 4 or told["--model"] == "alone" else 0})
+    def say(self, what):
+        body = json.dumps(what).encode()
+        self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers()
+        self.wfile.write(body)
+    def log_message(self, *_): pass
+http.server.ThreadingHTTPServer(("127.0.0.1", int(told["--port"])), Handler).serve_forever()
+"""
+
+
+def test_four_people_ask_at_once_and_a_silent_door_is_noticed(tmp_path):
+    """The made-up server answers only if all four were inside at the same time."""
+    import socket
+    import sys
+    (tmp_path / "server.py").write_text(FAKE_SERVER)
+    command = [sys.executable, str(tmp_path / "server.py")]
+    with chat.LlamaServer(command, Path("model"), 4, lambda: None) as server:
+        found = chat.ask_all([server.port] * 4, 8, 20, lambda: None)
+        assert found.metrics[0]["value"] == 4
+        with socket.create_server(("127.0.0.1", 0)) as silent:
+            planted = chat.ask_all([server.port] * 3 + [silent.getsockname()[1]], 8, 3, lambda: None)
+        assert planted.metrics[0]["value"] == 3
+    assert server._process.poll() is not None
+
+
+def test_without_llama_server_nobody_claims_an_answer(monkeypatch):
+    monkeypatch.setattr(chat.shutil, "which", lambda _: None)
+    with pytest.raises(chat.NotChecked) as told:
+        PROBES["AI-07"](SimpleNamespace(run=SimpleNamespace(go_on=None)))
+    assert told.value.reason_code == "NO_ADAPTER"
+
+
+def test_a_server_that_does_not_start_is_no_verdict():
+    import sys
+    with (pytest.raises(chat.NotChecked) as told,
+          chat.LlamaServer([sys.executable, "-c", "raise SystemExit(1)"], Path("model"), 4, lambda: None)):
+        pass
+    assert told.value.reason_code == "NO_ADAPTER"
+
+
+def test_a_card_that_says_no_halfway_gets_its_memory_back():
+    from karoptimus.adapters.linux.cells import SLAB, Cells
+    given, back = [], []
+
+    def buffer(size):
+        if len(given) == 3:
+            raise MemoryError("the card is full")
+        given.append(size)
+        return SimpleNamespace(destroy=lambda: back.append(size))
+    with pytest.raises(MemoryError):
+        Cells(SimpleNamespace(buffer=buffer), 5 * SLAB / 1e9)
+    assert len(given) == 3 and sorted(back) == sorted(given)
+
+
 def test_a_straight_line_through_memory():
     minutes = [0, 1, 2, 3]
     assert training.straight_line(minutes, [100, 120, 140, 160]) == (pytest.approx(20), pytest.approx(1))

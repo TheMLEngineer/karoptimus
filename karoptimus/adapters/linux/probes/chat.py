@@ -1,11 +1,15 @@
 """Longer talks with the model: against the processor, fresh starts, long chats, pauses, and four people at once."""
 
 import http.client
-import http.server
 import json
+import shutil
+import socket
 import statistics
+import subprocess
 import threading
 import time
+from collections.abc import Callable
+from pathlib import Path
 
 import numpy as np
 
@@ -13,7 +17,7 @@ from karoptimus.adapters.base import Found, Measurement, NotChecked, metric
 from karoptimus.adapters.linux import models
 from karoptimus.adapters.linux.bench import Linux, probe
 from karoptimus.adapters.linux.crew import pause
-from karoptimus.adapters.linux.engine import Answer, Engine, NoEngine
+from karoptimus.adapters.linux.engine import Answer, Engine
 from karoptimus.adapters.linux.probes.ai import OTHER, PROMPT
 from karoptimus.engine import roofline
 
@@ -142,80 +146,92 @@ def longest_pause(bench: Linux) -> Found:
                  measured(engine.write(PROMPT, 1500, go_on)))
 
 
-class Server:
-    """Answers HTTP on 127.0.0.1 only, with a free port. Each question gets a person of its own on the same weights."""
+class LlamaServer:
+    """llama.cpp's own server, if it's installed: one set of weights and a slot for each person, on 127.0.0.1 only."""
 
-    def __init__(self, engine: Engine, hang_on: int | None = None):
-        self.let_go = threading.Event()
-        server = self
+    def __init__(self, command: list[str], model: Path, people: int, go_on: Callable[[], None], context: int = 512):
+        with socket.create_server(("127.0.0.1", 0)) as free:
+            self.port = free.getsockname()[1]
+        self._go_on = go_on
+        self._command = [*command, "--model", str(model), "--host", "127.0.0.1", "--port", str(self.port),
+                         "--parallel", str(people), "--ctx-size", str(people * context), "--n-gpu-layers", "99"]
 
-        class Handler(http.server.BaseHTTPRequestHandler):
-            def do_POST(self) -> None:
-                asked = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-                if asked["person"] == hang_on:
-                    server.let_go.wait(60)
-                    return
-                person = engine.person()
-                try:
-                    said = person.write(asked["prompt"], asked["tokens"])
-                finally:
-                    person.close()
-                body = json.dumps({"tokens": said}).encode()
-                self.send_response(200)
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
-
-            def log_message(self, *_: object) -> None:
-                """Nothing about the questions is written anywhere."""
-        self._server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        self.port = self._server.server_address[1]
-        self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
-
-    def __enter__(self) -> "Server":
-        self._thread.start()
+    def __enter__(self) -> "LlamaServer":
+        self._process = subprocess.Popen(self._command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                         stderr=subprocess.DEVNULL)
+        try:
+            end = time.monotonic() + 60
+            while not self._ready():
+                if self._process.poll() is not None or time.monotonic() > end:
+                    raise NotChecked("NO_ADAPTER", "llama-server doesn't start with this model")
+                pause(0.1, self._go_on)
+        except BaseException:
+            self.__exit__()
+            raise
         return self
 
+    def _ready(self) -> bool:
+        line = http.client.HTTPConnection("127.0.0.1", self.port, timeout=2)
+        try:
+            line.request("GET", "/health")
+            return line.getresponse().status == 200
+        except (OSError, http.client.HTTPException):
+            return False
+        finally:
+            line.close()
+
     def __exit__(self, *_: object) -> None:
-        self.let_go.set()
-        self._server.shutdown()
-        self._server.server_close()     # waits for the threads that still answer
+        self._process.terminate()
+        try:
+            self._process.wait(10)
+        except subprocess.TimeoutExpired:
+            self._process.kill()
+            self._process.wait()
 
 
-def ask(port: int, person: int, tokens: int, wait_s: float) -> float | None:
+def ask(port: int, tokens: int, wait_s: float) -> float | None:
     """Tokens per second of a complete answer, or nothing."""
     start = time.perf_counter()
     line = http.client.HTTPConnection("127.0.0.1", port, timeout=wait_s)
     try:
-        line.request("POST", "/", json.dumps({"person": person, "prompt": PROMPT, "tokens": tokens}))
+        line.request("POST", "/completion", json.dumps(
+            {"prompt": PROMPT, "n_predict": tokens, "ignore_eos": True, "temperature": 0, "cache_prompt": False}),
+            {"Content-Type": "application/json"})
         answer = line.getresponse()
-        said = json.loads(answer.read())["tokens"] if answer.status == 200 else []
-        return tokens / (time.perf_counter() - start) if len(said) == tokens else None
-    except (OSError, http.client.HTTPException, ValueError):
+        said = json.loads(answer.read())["tokens_predicted"] if answer.status == 200 else 0
+        return tokens / (time.perf_counter() - start) if said == tokens else None
+    except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError):
         return None
     finally:
         line.close()
 
 
+def ask_all(ports: list[int], tokens: int, wait_s: float, go_on: Callable[[], None]) -> Measurement:
+    """Everybody asks in the same moment."""
+    speeds: dict[int, float | None] = {}
+    gate = threading.Barrier(len(ports))
+
+    def one(place: int) -> None:
+        gate.wait()
+        speeds[place] = ask(ports[place], tokens, wait_s)
+    crew = [threading.Thread(target=one, args=(place,), daemon=True) for place in range(len(ports))]
+    for thread in crew:
+        thread.start()
+    while any(thread.is_alive() for thread in crew):
+        pause(0.1, go_on)
+    done = [speed for speed in speeds.values() if speed]
+    return Measurement([metric("complete_answers", len(done), "count"),
+                        metric("tok_s", statistics.median(done) if done else 0, "tok/s", 1)], 2,
+                       f"{len(ports)} questions at once to llama-server on this machine, {tokens} tokens each")
+
+
 @probe("AI-07")
 def four_people(bench: Linux) -> Found:
-    engine, tokens = bench.engine(), 128
-
-    def together(hang_on: int | None, wait_s: float) -> Measurement:
-        speeds: dict[int, float | None] = {}
-        with Server(engine, hang_on) as server:
-            crew = [threading.Thread(target=lambda one=one: speeds.update({one: ask(server.port, one, tokens, wait_s)}))
-                    for one in range(4)]
-            for one in crew:
-                one.start()
-            while any(one.is_alive() for one in crew):
-                pause(0.1, bench.run.go_on)
-        done = [speed for speed in speeds.values() if speed]
-        return Measurement([metric("complete_answers", len(done), "count"),
-                            metric("tok_s", statistics.median(done) if done else 0, "tok/s", 1)], 2,
-                           f"4 questions at once over HTTP on this machine, {tokens} tokens each, own small server")
-    try:
-        real = together(None, 60)
-        return Found(together(2, 8), real)
-    except NoEngine as error:
-        raise NotChecked("LOW_MEMORY", str(error)) from error
+    """The planted fault: one of the four talks to a door behind which nobody answers."""
+    program, go_on = shutil.which("llama-server"), bench.run.go_on
+    if program is None:
+        raise NotChecked("NO_ADAPTER", "llama-server, which can serve four people at once, isn't installed")
+    with LlamaServer([program], bench.model(), 4, go_on) as server, socket.create_server(("127.0.0.1", 0)) as silent:
+        real = ask_all([server.port] * 4, 128, 60, go_on)
+        plant = ask_all([server.port] * 3 + [silent.getsockname()[1]], 128, 8, go_on)
+    return Found(plant, real)
