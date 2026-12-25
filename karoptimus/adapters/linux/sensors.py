@@ -5,13 +5,13 @@ parameters, so that the tests can build a small machine out of text files.
 """
 
 import os
-import shutil
 import statistics
 import time
 from collections.abc import Callable
 from pathlib import Path
 
 from karoptimus.adapters.linux.files import number, text, why_missing
+from karoptimus.engine.room import room
 from karoptimus.engine.telemetry import Look, Source
 from karoptimus.engine.watchdog import Reading
 
@@ -145,12 +145,14 @@ class Sensors:
 
     # ---- Drive ----
 
+    def room(self) -> Reading:
+        found = room(self.home)
+        return Reading("ssd0", drive_free_gb=found.usable_gb, drive_total_gb=found.total_gb,
+                       drive_read_only=found.read_only, drive_files_free=found.files_free)
+
     def drive(self) -> Look:
-        """Its heat, and the room on it. Linux keeps some room for itself: what we may use and what is really empty
-        are two numbers. The first must stay above 20 GB, the second above 15%."""
-        room = shutil.disk_usage(self.home)
-        readings = [Reading("ssd0", drive_free_gb=room.free / 1e9),
-                    Reading("ssd0", drive_free_gb=(room.total - room.used) / 1e9, drive_total_gb=room.total / 1e9)]
+        """Its heat, and the room that this user may really use. Linux keeps some more for itself."""
+        readings = [self.room()]
         chip = self._chips.get("nvme")
         heat = number(chip / "temp1_input", 1000) if chip else None
         if heat is None:

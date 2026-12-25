@@ -73,7 +73,8 @@ def run(machine: RealMachine, level: str, part: str | None = None, only: list[st
             proof = judge(catalog, [fault.line() for fault in planted], [])["detector_proof"]
             versions = machine.versions()
             if all(fault["caught"] for fault in proof):
-                watchdog = Watchdog(catalog["watchdog"])
+                tier = catalog["levels"][level].get("drive_floor", "light")
+                watchdog = Watchdog(catalog["watchdog"], drive_tier=tier)
                 with Sidecar(recorder, watchdog, machine.sources(), period_s) as sidecar:
                     shared = Run(catalog, level, sidecar, watchdog, history, model, download, say=say)
                     machine.attach(shared)

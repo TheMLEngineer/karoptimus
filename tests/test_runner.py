@@ -121,7 +121,7 @@ def test_too_much_heat_stops_the_run_and_every_open_test_says_so(go):
     machine = Machine(GOOD | {"CPU-02": wait}, heat=101.0)
     runner_limits = dict(runner.registry.installed()["watchdog"], temp_hold_s=0.3)
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(runner, "Watchdog", lambda limits: importlib.import_module(
+        patch.setattr(runner, "Watchdog", lambda limits, **_: importlib.import_module(
             "karoptimus.engine.watchdog").Watchdog(runner_limits))
         replay, history = go(machine)
     assert replay.report["run"]["exit_code"] == 3

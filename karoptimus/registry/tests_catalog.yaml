@@ -53,8 +53,14 @@ watchdog:
   battery_min_pct: 50        # below this while not on mains
   memory_free_min_gb: 1
   memory_free_min_share: 0.05
-  drive_free_min_gb: 20
-  drive_free_min_share: 0.15
+  # Room that this user may still use: max(least, min(share of the drive, most)). Heavy: long runs, and SSD-03's file.
+  drive_light_least_gb: 2
+  drive_light_share: 0.05
+  drive_light_most_gb: 10
+  drive_heavy_least_gb: 8
+  drive_heavy_share: 0.10
+  drive_heavy_most_gb: 20
+  drive_files_min: 1000      # new files that still fit. Some file systems don't count them, and then nobody asks
   max_silence_s: 3           # no reading for this long
 
 # Section 6 of the spec. part_exists: false means the device has no such part ("applicable": false in the report).
@@ -97,8 +103,8 @@ levels:
     tests: [PWR-01, COOL-03, CPU-04, GPU-01, VRAM-01, VRAM-02, VRAM-04, SSD-01, PCIE-01, SYS-01, SYS-03, SYS-06, AI-01, AI-02]
     without_graphics: {GPU-01: CPU-02, VRAM-01: RAM-05, VRAM-02: RAM-01, VRAM-04: RAM-04}
   L2_PART: {time: "1 to 20 min", loop_hz: 10, one_part: true}
-  L3_SOAK: {time: "about 2 h", loop_hz: 1, all_except: [SSD-06, PWR-05, SYS-05, MIX-05]}
-  L4_BURN_IN: {time: "8 h", loop_hz: 1, tests: [MIX-05]}
+  L3_SOAK: {time: "about 2 h", loop_hz: 1, drive_floor: heavy, all_except: [SSD-06, PWR-05, SYS-05, MIX-05]}
+  L4_BURN_IN: {time: "8 h", loop_hz: 1, drive_floor: heavy, tests: [MIX-05]}
   PULSE: {time: "30 s", loop_hz: 10, tests: [SYS-01, SYS-06, AI-02, AI-01]}
 
 # Values that a report may show but no mark uses.
@@ -855,6 +861,7 @@ tests:
   name: "After the fast lane (on request)"
   threshold_text: "OK: steady · NOTE: not steady in the space allowed · FAIL: never"
   platforms: {linux: RUN, windows: RUN, macos: RUN, android: "NOT_CHECKED:WEAR", web: null}
+  method_params: {window_rounds: 5, write_share: 0.25, write_most_gb: 64, left_min_gb: 10}
   marks:
     - {status: NOTE, all: [{metric: round_spread, op: ">", value: 0.20}]}
     - {status: NOTE, all: [{metric: round_trend, op: ">", value: 0.10}]}

@@ -69,10 +69,9 @@ def test_swapping_is_a_rate_and_the_first_look_has_none(small):
     assert sensors.machine().values["swap_in_mb_s"] == pytest.approx(1000 * PAGE / 1e6 / 2, abs=0.001)
 
 
-def test_the_drive_tells_usable_and_empty_room_apart(small):
-    usable, empty, heat = small[0].drive().readings
-    assert usable.drive_total_gb is None and empty.drive_total_gb > 0
-    assert empty.drive_free_gb >= usable.drive_free_gb
+def test_the_drive_tells_its_room_and_its_heat(small):
+    room, heat = small[0].drive().readings
+    assert 0 < room.drive_free_gb < room.drive_total_gb and not room.drive_read_only
     assert (heat.temp_c, heat.temp_limit_c) == (45.85, 84.85)
 
 

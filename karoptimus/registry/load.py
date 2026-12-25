@@ -15,7 +15,9 @@ PLATFORMS = ("linux", "windows", "macos", "android", "web")
 LINES = ("synthetic_prefix", "detector_missed", "FAIL", "stopped", "nothing", "NOTE", "OK")
 LIMITS_BEFORE = ("temp_hold_s", "battery_min_pct", "memory_free_min_gb", "memory_free_min_share",
           "drive_free_min_gb", "drive_free_min_share", "max_silence_s")     # bundles from before December 26, 2026
-LIMITS = (*LIMITS_BEFORE, "temp_shutdown_margin_c")
+LIMITS = ("temp_hold_s", "temp_shutdown_margin_c", "battery_min_pct", "memory_free_min_gb", "memory_free_min_share",
+          "drive_light_least_gb", "drive_light_share", "drive_light_most_gb",
+          "drive_heavy_least_gb", "drive_heavy_share", "drive_heavy_most_gb", "drive_files_min", "max_silence_s")
 TEST_KEYS = {"id", "part", "name", "threshold_text", "platforms", "marks", "plant", "suspect", "blocks_ai",
              "needs_machines", "help_code"}
 # Marks for a run with less evidence, and the values that the plant shows in that mode.

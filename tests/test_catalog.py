@@ -217,7 +217,20 @@ def test_the_limits_of_the_watchdog():
     assert installed()["watchdog"] == {
         "temp_hold_s": 5, "temp_shutdown_margin_c": 2, "battery_min_pct": 50,
         "memory_free_min_gb": 1, "memory_free_min_share": 0.05,
-        "drive_free_min_gb": 20, "drive_free_min_share": 0.15, "max_silence_s": 3}
+        "drive_light_least_gb": 2, "drive_light_share": 0.05, "drive_light_most_gb": 10,
+        "drive_heavy_least_gb": 8, "drive_heavy_share": 0.10, "drive_heavy_most_gb": 20,
+        "drive_files_min": 1000, "max_silence_s": 3}
+    heavy = {name for name, level in installed()["levels"].items() if level.get("drive_floor") == "heavy"}
+    assert heavy == {"L3_SOAK", "L4_BURN_IN"}
+
+
+def test_a_bundle_from_before_the_new_drive_limits_can_still_be_read():
+    text = installed_bytes().decode("utf-8")
+    begin, end = text.index("  temp_shutdown_margin_c"), text.index("  battery_min_pct")
+    text = text[:begin] + text[end:]
+    begin, end = text.index("  # Room that this user"), text.index("  max_silence_s")
+    old = text[:begin] + "  drive_free_min_gb: 20\n  drive_free_min_share: 0.15\n" + text[end:]
+    assert read_catalog(old.encode())["watchdog"]["drive_free_min_gb"] == 20
 
 
 def test_the_four_fault_classes_and_the_metric_names():

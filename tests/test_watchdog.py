@@ -50,16 +50,37 @@ def test_a_calm_machine_runs_on(dog, clock):
     (Reading(memory_free_gb=3.2, memory_total_gb=64), False),           # exactly 5%
     (Reading(memory_free_gb=3.19, memory_total_gb=64), True),
     (Reading(memory_free_gb=0.99), True),
-    (Reading(drive_free_gb=20, drive_total_gb=100), False),
-    (Reading(drive_free_gb=19.9, drive_total_gb=100), True),
-    (Reading(drive_free_gb=150, drive_total_gb=1000), False),           # exactly 15%
-    (Reading(drive_free_gb=149.9, drive_total_gb=1000), True),
+    (Reading(drive_free_gb=2, drive_total_gb=30), False),               # 5% are less than the least
+    (Reading(drive_free_gb=1.9, drive_total_gb=30), True),
+    (Reading(drive_free_gb=5, drive_total_gb=100), False),              # exactly 5%
+    (Reading(drive_free_gb=4.9, drive_total_gb=100), True),
+    (Reading(drive_free_gb=10, drive_total_gb=2000), False),            # 5% are more than the most
+    (Reading(drive_free_gb=9.9, drive_total_gb=2000), True),
+    (Reading(drive_free_gb=1.9), True),
+    (Reading(drive_free_gb=500, drive_total_gb=1000, drive_read_only=True), True),
+    (Reading(drive_free_gb=500, drive_total_gb=1000, drive_files_free=1000), False),
+    (Reading(drive_free_gb=500, drive_total_gb=1000, drive_files_free=999), True),
+    (Reading(drive_free_gb=500, drive_total_gb=1000, drive_files_free=None), False),
     (Reading(lid_closed=False), False),
     (Reading(lid_closed=True), True),
 ])
 def test_each_limit_just_below_and_just_above(dog, reading, stops):
     assert (dog.see(reading) is not None) == stops
     assert (dog.look() is not None) == stops
+
+
+@pytest.mark.parametrize("free, total, stops", [(8, 50, False), (7.9, 50, True), (15, 150, False), (14.9, 150, True),
+                                                (20, 2000, False), (19.9, 2000, True)])
+def test_long_runs_need_more_room_on_the_drive(clock, free, total, stops):
+    dog = Watchdog(installed()["watchdog"], clock, drive_tier="heavy")
+    assert (dog.see(Reading(drive_free_gb=free, drive_total_gb=total)) is not None) == stops
+
+
+def test_this_laptops_full_drive_no_longer_stops_a_run(clock):
+    """171 of 1,500 GB usable: under the old rule of 15% every run ended here."""
+    reading = Reading(drive_free_gb=171, drive_total_gb=1500)
+    for tier in ("light", "heavy"):
+        assert Watchdog(installed()["watchdog"], clock, tier).see(reading) is None
 
 
 def feed_heat(dog, clock, temp: float, seconds: float, device: str = "gpu0") -> str | None:

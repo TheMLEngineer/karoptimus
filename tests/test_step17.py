@@ -159,6 +159,55 @@ def test_kl_is_zero_for_equal_chances_and_grows_with_distance():
     assert np.isnan(chat.kl(logits, np.full_like(logits, np.nan)))
 
 
+def free_room(monkeypatch, usable, total=1000.0, read_only=False):
+    room = SimpleNamespace(drive_free_gb=usable, drive_total_gb=total, drive_read_only=read_only)
+    params = {"window_rounds": 5, "write_share": 0.25, "write_most_gb": 64, "left_min_gb": 10}
+    return SimpleNamespace(sensors=SimpleNamespace(room=lambda: room), shorter=1.0,
+                           run=SimpleNamespace(catalog=installed(), params=lambda _: params, writes_allowed=True,
+                                               seen={"SSD-01": {}}, go_on=lambda: None))
+
+
+@pytest.mark.parametrize("usable, gb, fine", [(25, 4, True), (24.9, 4, False), (19, 0, False), (21, 0, True)])
+def test_a_scratch_file_leaves_the_room_of_a_long_run(monkeypatch, usable, gb, fine):
+    bench = free_room(monkeypatch, usable)
+    if fine:
+        assert drive.check_room(bench, gb) == usable
+        return
+    with pytest.raises(drive.NotChecked) as told:
+        drive.check_room(bench, gb)
+    assert told.value.reason_code == "LOW_MEMORY"
+
+
+@pytest.mark.parametrize("rounds, fine", [
+    ([100, 100, 100, 100], False), ([100, 100, 100, 100, 100], True), ([110, 90, 100, 110, 90], True),
+    ([111, 90, 100, 110, 90], False), ([95, 97.5, 100, 102.5, 105], True), ([94, 97, 100, 103, 106], False)])
+def test_steady_means_spread_and_slope(rounds, fine):
+    assert drive.steady(rounds, 5) == fine
+
+
+@pytest.mark.parametrize("usable, speeds, rounds", [(1000, [9, 5, 3, 2, 2, 2, 2, 2], 8), (1000, [9, 5] * 20, 16),
+                                                    (100, [2] * 9, 5)])
+def test_the_drive_is_filled_until_it_is_steady_or_the_allowance_is_used(monkeypatch, usable, speeds, rounds):
+    """The clock and the drive are made up. Written may be 25% of the room, 64 GB at most."""
+    import contextlib
+    now, written, left = [0.0], [0], iter(speeds)
+    current = [None]
+
+    def pwrite(_, block, at):
+        if at == 0:
+            current[0] = next(left)
+        written[0] += len(block)
+        now[0] += len(block) / current[0] / 1e9
+    monkeypatch.setattr(drive, "scratch_file", lambda *_: contextlib.nullcontext(3))
+    monkeypatch.setattr(drive.os, "fsync", lambda _: None)
+    monkeypatch.setattr(drive.os, "pwrite", pwrite, raising=False)
+    monkeypatch.setattr(drive.time, "perf_counter", lambda: now[0])
+    found = PROBES["SSD-06"](free_room(monkeypatch, usable))
+    assert f"of {rounds} rounds" in found.real.coverage
+    assert written[0] / 1e9 <= min(usable / 4, 64)
+    assert found.plant.metrics[0]["value"] > 0.20
+
+
 FAKE_SERVER = """
 import http.server, json, sys, threading, time
 told = dict(zip(sys.argv[1::2], sys.argv[2::2]))

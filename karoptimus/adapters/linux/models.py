@@ -7,6 +7,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from karoptimus.engine.room import enough_for
+
 NAME = "qwen2.5-0.5b-instruct-q4_k_m.gguf"      # Apache-2.0, 491 MB
 URL = ("https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/"
        "9217f5db79a29953eb74d5343926648285ec7e67/" + NAME)
@@ -17,6 +19,10 @@ CONTEXT = 2048
 
 class WrongModel(RuntimeError):
     """The file isn't what it should be."""
+
+
+class NoRoom(RuntimeError):
+    """The drive has too little room for this file."""
 
 
 def folder() -> Path:
@@ -40,6 +46,8 @@ def fetch(where: Path | None = None, go_on: Callable[[], None] = lambda: None, c
         return found
     import httpx
     where.mkdir(parents=True, exist_ok=True)
+    if problem := enough_for(where, SIZE):
+        raise NoRoom(problem)
     part = where / (NAME + ".part")
     have = part.stat().st_size if part.exists() else 0
     with client or httpx.Client(follow_redirects=True, timeout=30) as web:

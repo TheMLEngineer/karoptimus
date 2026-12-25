@@ -16,6 +16,7 @@ from karoptimus.adapters.base import Found, Measurement, NotChecked, metric
 from karoptimus.adapters.linux import models
 from karoptimus.adapters.linux.bench import Linux, probe
 from karoptimus.adapters.linux.probes.readings import drive_record
+from karoptimus.engine.watchdog import drive_floor_gb
 
 MIB = 1024 ** 2
 PIECE = 8 * MIB
@@ -24,6 +25,18 @@ PIECE = 8 * MIB
 def aligned(size: int) -> mmap.mmap:
     """O_DIRECT, the way past the system's cache, needs memory that starts at a page."""
     return mmap.mmap(-1, size)
+
+
+def check_room(bench: Linux, gb: float) -> float:
+    """The room that this user may use. A file must leave enough of it for the watchdog and for everybody else."""
+    room, limits = bench.sensors.room(), bench.run.catalog["watchdog"]
+    usable, floor = room.drive_free_gb, drive_floor_gb(limits, room.drive_total_gb, "heavy")
+    if room.drive_read_only:
+        raise NotChecked("LOW_MEMORY", "the drive is read-only")
+    if usable < floor or usable - gb < floor + 1:
+        raise NotChecked("LOW_MEMORY", f"{gb:.1f} GB on the drive are too much: {usable:.0f} GB are usable, "
+                                       f"and {floor:.0f} GB have to stay free")
+    return usable
 
 
 @contextlib.contextmanager
@@ -35,12 +48,7 @@ def scratch_file(bench: Linux, gb: float):
         record = drive_record()
         if record["critical_warning"] or record["media_errors"]:
             raise NotChecked("WEAR", "the drive reports damage, so nothing is written to it")
-    room = os.statvfs(models.folder().parent if models.folder().parent.exists() else Path.home())
-    usable, limits = room.f_bavail * room.f_frsize / 1e9, bench.run.catalog["watchdog"]
-    empty, total = room.f_bfree * room.f_frsize / 1e9, room.f_blocks * room.f_frsize / 1e9
-    if gb > usable / 4 or usable - gb < limits["drive_free_min_gb"] + 5 or \
-            empty - gb < limits["drive_free_min_share"] * total + 5:
-        raise NotChecked("LOW_MEMORY", f"{gb:.0f} GB on the drive are too much for the {usable:.0f} GB that are free")
+    check_room(bench, gb)
     folder = models.folder().parent / "scratch"
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"{os.getpid()}.bin"
@@ -182,15 +190,37 @@ def slowest_small_reads(bench: Linux) -> Found:
     return Found(measured(1, 0.02), measured(max(2, bench.lasting(10)), 0))
 
 
+ROUNDS = 16     # so many at most. Together they stay within the writes that SSD-06 allows
+
+
+def wobble(rounds: list[float]) -> tuple[float, float, float]:
+    """Mean, largest minus smallest, and how far the straight line through the rounds climbs or falls in all."""
+    slope = float(np.polyfit(range(len(rounds)), rounds, 1)[0])
+    return statistics.mean(rounds), max(rounds) - min(rounds), abs(slope) * (len(rounds) - 1)
+
+
+def steady(rounds: list[float], window: int) -> bool:
+    if len(rounds) < window:
+        return False
+    mean, spread, drift = wobble(rounds)
+    return spread <= 0.20 * mean and drift <= 0.10 * mean
+
+
 @probe("SSD-06")
 def after_the_fast_lane(bench: Linux) -> Found:
-    """Five rounds over the same file. It never takes more than 8 GB of room, and writes five times that much."""
-    size = int(max(0.5, 8 * bench.shorter) * 1e9) // PIECE * PIECE
-    speeds = []
+    """Rounds over the same file until five in a row are steady, as SNIA's test specification has it, or until as much
+    is written as this drive may take."""
+    params, usable = bench.run.params("SSD-06"), check_room(bench, 0)
+    window = params["window_rounds"]
+    most_gb = min(params["write_share"] * usable, params["write_most_gb"]) * max(bench.shorter, 0.05)
+    size = int(most_gb * 1e9 / ROUNDS) // PIECE * PIECE
+    if size < 8 * PIECE or usable - size / 1e9 < params["left_min_gb"]:
+        raise NotChecked("LOW_MEMORY", f"{usable:.0f} GB of room are too few to fill the drive's fast lane")
+    speeds: list[float] = []
     with scratch_file(bench, size / 1e9) as file:
         block = aligned(PIECE)
         np.frombuffer(block, dtype=np.uint64)[:] = np.random.default_rng().integers(0, 2 ** 63, PIECE // 8, np.uint64)
-        for _ in range(5):
+        while len(speeds) < ROUNDS and not steady(speeds[-window:], window):
             start = time.perf_counter()
             for at in range(0, size, PIECE):
                 bench.run.go_on()
@@ -199,12 +229,12 @@ def after_the_fast_lane(bench: Linux) -> Found:
             speeds.append(size / (time.perf_counter() - start) / 1e6)
 
     def measured(rounds: list[float]) -> Measurement:
-        mean = statistics.mean(rounds)
-        drift = abs(float(np.polyfit(range(5), rounds, 1)[0])) * 4
-        spread = max(rounds) - min(rounds)
+        mean, spread, drift = wobble(rounds)
         return Measurement([metric("round_spread", spread / mean, "ratio", 3),
                             metric("round_trend", drift / mean, "ratio", 3),
                             metric("round_range_mb_s", spread, "MB/s", 1), metric("round_drift_mb_s", drift, "MB/s", 1),
-                            metric("round_mean_mb_s", mean, "MB/s", 1)], round(5 * size / 1e6 / mean, 1),
-                           f"5 rounds of {size / 1e9:.1f} GB: {', '.join(f'{speed:.0f}' for speed in rounds)} MB/s")
-    return Found(measured([*speeds[:2], *(speed / 2 for speed in speeds[2:])]), measured(speeds))
+                            metric("round_mean_mb_s", mean, "MB/s", 1)], round(len(speeds) * size / 1e6 / mean, 1),
+                           f"the last {window} of {len(speeds)} rounds of {size / 1e9:.1f} GB: "
+                           f"{', '.join(f'{speed:.0f}' for speed in rounds)} MB/s")
+    last = speeds[-window:]
+    return Found(measured([*last[:2], *(speed / 2 for speed in last[2:])]), measured(last))
