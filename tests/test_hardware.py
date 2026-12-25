@@ -60,3 +60,23 @@ def test_the_real_sensors_feed_the_sidecar_without_a_false_alarm(tmp_path):
         assert len(looks) >= 45
         assert not all(line["fresh"] for line in looks)     # no sensor here brings something new ten times a second
     print({line["source"]: line["period_ms"] for line in lines})
+
+
+def live(tmp_path, *test_ids):
+    from karoptimus.adapters.linux.bench import Linux
+    from karoptimus.engine import runner
+    from karoptimus.engine.history import History
+    machine = Linux()
+    try:
+        replay = runner.run(machine, "L2_PART", "Processor", only=list(test_ids),
+                            history=History(tmp_path / "history.json")).replay
+    finally:
+        machine.close()
+    assert replay.difference is None
+    return {test["id"]: test for test in replay.report["tests"]}
+
+
+def test_the_first_four_tests_run_live_and_catch_their_plants(tmp_path):
+    tests = live(tmp_path, "PWR-01", "COOL-03", "CPU-02", "SSD-01")
+    assert all(test["plant"]["caught"] for test in tests.values())
+    assert tests["CPU-02"]["status"] == "OK"

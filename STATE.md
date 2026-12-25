@@ -54,6 +54,15 @@ Measured again for the second build, with `python tools/spike.py`.
 - [x] The watchdog gets only what was really read. Five seconds on this laptop: no false alarm. An error in the telemetry thread ends the run.
 - [x] Privacy filter: model names such as `i9-14900HX` stay, while serial numbers, user name, host name and paths go.
 
+### Step 15: the real runner and the first four tests
+
+- [x] `karoptimus run --level l1|l2|l3|l4|pulse`, with `--part`, `--json`, `--strict`, `--bundle`, `--force`, `--model` and `--download-ref-model`. It refuses to run as root.
+- [x] Order of a run: four planted faults, then for each test its own planted fault and the real measurement, then the judge, the bundle, and at once a replay of the fresh bundle. If the detector misses a fault, no test starts and the exit code is 2.
+- [x] PWR-01, SSD-01, CPU-02 and COOL-03 live on this laptop: 3 OK, 1 NOTE, all four plants caught, `replay` prints `IDENTICAL`. The NOTE is real: with all cores at work the processor came within 4 °C of its limit and slowed itself down.
+- [x] A ratio without its raw values ends the run as our own error. So does a fresh bundle that doesn't replay.
+- [x] Found by a new test: the privacy filter had also removed the machine's own random ID. That one ID now stays; UUIDs of cards and drives still go.
+- [x] `pytest -q`: `1252 passed`, none skipped. `pytest -m hardware -q`: `4 passed`. `python tools/sabotage.py`: `10 of 10 noticed`.
+
 ## The eight points of "Done means"
 
 As proven at step 11. The numbers of today are in step 12.

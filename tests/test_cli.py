@@ -85,15 +85,17 @@ def test_list(capsys):
     assert "71 tests in 13 parts" in out and "COOL-06" in out and "N/A:NO_FAN" in out
 
 
-def test_run_is_not_built_yet(capsys):
-    assert main(["run", "--level", "L1"]) == 4
-    assert capsys.readouterr().out.strip() == "Not built yet: Milestone 2"
+def test_run_says_plainly_that_it_needs_linux(capsys, monkeypatch):
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr("os.geteuid", lambda: 1000, raising=False)
+    assert main(["run"]) == 4
+    assert "Linux only" in capsys.readouterr().err
 
 
 def test_every_command_speaks_json(tmp_path, capsys):
     path = str(tmp_path / "demo.zip")
     for command, code in [(["verify-detector"], 0), (["demo", "--out", path], 0), (["replay", path], 0), (["list"], 0),
-                          (["run"], 4), (["replay", path + "x"], 4)]:
+                          (["run", "--level", "l2"], 4), (["replay", path + "x"], 4)]:
         assert main([*command, "--json"]) == code
         assert isinstance(json.loads(capsys.readouterr().out), dict)
 
@@ -106,14 +108,13 @@ def test_a_typing_mistake_is_an_own_error_and_not_an_unverified_detector(argumen
 
 
 def test_the_installed_command_works():
-    answer = subprocess.run([sys.executable, "-m", "karoptimus.cli.main", "run"], cwd=ROOT, capture_output=True,
+    answer = subprocess.run([sys.executable, "-m", "karoptimus.cli.main", "list"], cwd=ROOT, capture_output=True,
                             text=True)
-    assert (answer.returncode, answer.stdout.strip()) == (4, "Not built yet: Milestone 2")
+    assert answer.returncode == 0 and "71 tests in 13 parts" in answer.stdout
 
 
 @pytest.mark.parametrize("module, function, arguments", [
-    ("engine.runner", "run", ["L1_SMOKE"]),
-    ("engine.roofline", "forecast", [100, 5, 0.5]), ("adapters.linux", "connect", []),
+    ("engine.roofline", "forecast", [100, 5, 0.5]),
     ("adapters.windows", "connect", []), ("adapters.macos", "connect", []), ("adapters.android", "connect", []),
 ])
 def test_a_placeholder_never_pretends(module, function, arguments):

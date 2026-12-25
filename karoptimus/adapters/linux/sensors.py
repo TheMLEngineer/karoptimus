@@ -71,6 +71,12 @@ class Sensors:
         heat = self._heat_file()
         return number(Path(str(heat).replace("_input", "_crit")), 1000) if heat else None
 
+    def processor_brakes(self) -> int:
+        """How often the whole chip has slowed itself down because of heat since the start of the system."""
+        counts = [number(file) for file in
+                  (self.sys / "devices/system/cpu").glob("cpu[0-9]*/thermal_throttle/package_throttle_count")]
+        return int(max((count for count in counts if count is not None), default=0))    # all cores tell the same
+
     def fans(self) -> dict[str, float]:
         """Every fan that has a name, in turns per minute."""
         found = {}

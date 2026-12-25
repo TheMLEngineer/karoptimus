@@ -1,5 +1,6 @@
 """What every adapter must offer. An adapter measures and never judges."""
 
+import math
 from dataclasses import dataclass, field
 from typing import Protocol
 
@@ -34,3 +35,52 @@ class Adapter(Protocol):
 
     def sample(self, test_id: str) -> dict:
         """One telemetry sample: source, device, period_ms, fresh, values and, where needed, missing."""
+
+
+# ---- Real machines ----
+
+def metric(name: str, value: object, unit: str, digits: int | None = None) -> dict:
+    """One value of a line. Not-a-number and infinity are findings and keep their name."""
+    if isinstance(value, float) and not math.isfinite(value):
+        value = "NaN" if math.isnan(value) else "Infinity" if value > 0 else "-Infinity"
+    elif digits is not None and value is not None:
+        value = round(value, digits)
+    return {"name": name, "value": value, "unit": unit}
+
+
+@dataclass(frozen=True)
+class Found:
+    """What a test brings back: the same measurement with its planted fault, and for real."""
+    plant: Measurement
+    real: Measurement
+
+
+class NotChecked(Exception):
+    """The test can't give a verdict here. The reason code is from the catalog, the values stay on record."""
+
+    def __init__(self, reason_code: str, detail: str = "", metrics: list[dict] | None = None):
+        super().__init__(detail or reason_code)
+        self.reason_code, self.detail, self.metrics = reason_code, detail, metrics or []
+
+
+class Stopped(Exception):
+    """The watchdog ended the run."""
+
+
+class RealMachine(Protocol):
+    """What the runner needs from a machine that can really be measured."""
+    name: str
+    platform: str       # the column of the catalog
+
+    def attach(self, run) -> None:
+        """Called once, before the first test. `run` offers sidecar, history, params, go_on and what else is shared."""
+
+    def sources(self) -> list: ...
+    def describe(self) -> dict: ...
+    def versions(self) -> dict[str, str]: ...
+    def has_graphics(self) -> bool: ...
+    def speed_must_wait(self) -> bool: ...
+    def order(self, test_ids: list[str]) -> list[str]: ...
+    def loads(self, test_id: str) -> tuple[str, ...]: ...
+    def probe(self, test_id: str) -> Found: ...
+    def close(self) -> None: ...

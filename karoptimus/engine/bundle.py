@@ -6,6 +6,7 @@ A bundle is a stranger's file. It is read in memory, never unpacked to the disk,
 import hashlib
 import io
 import struct
+import uuid
 import zipfile
 import zlib
 from dataclasses import dataclass
@@ -157,6 +158,17 @@ def _events(telemetry: list[dict]) -> list[dict]:
     return [line for line in telemetry if line["kind"] == "event"]
 
 
+def _without_private_words(machine: dict, catalog: dict) -> dict:
+    """The filter also takes away every UUID, because cards and drives carry them. The random one that this program
+    made for itself (version 4) is the only one that stays, and only as the machine's ID."""
+    cleaned = Filter(metric_names(catalog)).clean(machine)
+    try:
+        own = uuid.UUID(machine["id"]).version == 4
+    except ValueError:
+        own = False
+    return cleaned | {"id": machine["id"]} if own else cleaned
+
+
 def build(folder: Path, catalog_bytes: bytes, machine: dict, level: str, front_end: str = "cli",
           loop_hz: float | None = None, strict: bool = False) -> bytes:
     """Judges a recorded run and packs everything a stranger needs to judge it again."""
@@ -170,7 +182,7 @@ def build(folder: Path, catalog_bytes: bytes, machine: dict, level: str, front_e
     else:
         files[TELEMETRY_GZ] = gzip_bytes(telemetry_bytes)
     _telemetry(files)    # a bundle that nobody could replay is refused here and not at the stranger's
-    given = {"machine": Filter(metric_names(catalog)).clean(machine), "level": level, "front_end": front_end,
+    given = {"machine": _without_private_words(machine, catalog), "level": level, "front_end": front_end,
              "app_version": __version__,
              "loop_hz": loop_hz_for(catalog, level) if loop_hz is None else loop_hz, "strict": strict}
     report = _report(files, catalog, lines, telemetry, verdict, given)

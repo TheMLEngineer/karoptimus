@@ -1,8 +1,157 @@
-"""Placeholder. Milestone 2: runs the tests of one level in order, each with its plant first.
+"""The live run: planted faults first, then test after test, then the verdict and a bundle that replays.
 
-It will feed the recorder, ask the watchdog between two steps, and hand the finished run to bundle.py.
+The runner knows no hardware. It gives each test its telemetry and its watchdog, writes down what the machine brings
+back, and lets the judge decide.
 """
 
+import tempfile
+import uuid
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
 
-def run(level: str) -> None:
-    raise NotImplementedError("Milestone 2")
+from karoptimus.adapters.base import Found, Measurement, NotChecked, RealMachine, Stopped
+from karoptimus.engine import bundle, faults
+from karoptimus.engine.history import History
+from karoptimus.engine.judge import judge, judge_test
+from karoptimus.engine.recorder import Recorder, read_run
+from karoptimus.engine.telemetry import Sidecar
+from karoptimus.engine.watchdog import Watchdog
+from karoptimus.registry import load as registry
+
+
+class RawValueMissing(RuntimeError):
+    """A test gave a ratio without the values behind it. Nobody could check it, so it's our own error."""
+
+
+@dataclass
+class Run:
+    """What the tests of one run share."""
+    catalog: dict
+    level: str
+    sidecar: Sidecar
+    watchdog: Watchdog
+    history: History
+    model: Path | None = None
+    download: bool = False
+    writes_allowed: bool = True
+    values: dict[str, float] = field(default_factory=dict)      # for the history, if the run is clean
+    seen: dict[str, dict] = field(default_factory=dict)         # test: its real metrics by name
+
+    def go_on(self) -> None:
+        """Every test asks this at least ten times a second. It raises when the run has to end."""
+        self.sidecar.check()
+        if self.watchdog.look():
+            raise Stopped(self.watchdog.reason)
+
+    def params(self, test_id: str) -> dict:
+        return next(test for test in self.catalog["tests"] if test["id"] == test_id)["method_params"]
+
+
+@dataclass(frozen=True)
+class Finished:
+    data: bytes             # the bundle
+    replay: bundle.Replay   # already judged a second time from the bundle alone
+
+
+def run(machine: RealMachine, level: str, part: str | None = None, only: list[str] | None = None, strict: bool = False,
+        model: Path | None = None, download: bool = False, history: History | None = None,
+        say: Callable[[str], None] = lambda text: None,
+        plant_all: Callable[[], list[faults.PlantedFault]] = faults.plant_all) -> Finished:
+    catalog, history = registry.installed(), history or History()
+    test_ids = machine.order(only or registry.ids_for_level(catalog, level, part, machine.has_graphics()))
+    period_s = 1 / registry.loop_hz_for(catalog, level)
+    with tempfile.TemporaryDirectory(prefix="karoptimus-") as name:
+        folder = Path(name)
+        with Recorder(folder, str(uuid.uuid4()), registry.metric_names(catalog)) as recorder:
+            recorder.begin()
+            say("Planting the four faults")
+            planted = plant_all()
+            faults.record(recorder, planted)
+            proof = judge(catalog, [fault.line() for fault in planted], [])["detector_proof"]
+            versions = machine.versions()
+            if all(fault["caught"] for fault in proof):
+                watchdog = Watchdog(catalog["watchdog"])
+                with Sidecar(recorder, watchdog, machine.sources(), period_s) as sidecar:
+                    shared = Run(catalog, level, sidecar, watchdog, history, model, download)
+                    machine.attach(shared)
+                    _all_tests(machine, shared, recorder, test_ids, say)
+            else:       # a detector that sleeps must not judge anything
+                shared = None
+                for test_id in test_ids:
+                    recorder.measure("real", test_id, [], reason_code="PLANT_MISSED", adapter=machine.name)
+            recorder.end()
+        data = bundle.build(folder, registry.installed_bytes(), {**machine.describe(), "id": history.machine_id},
+                            level, strict=strict)
+        started_utc = read_run(folder)[0][0]["t_utc"]
+    replay = bundle.replay(data)
+    if replay.difference is not None:
+        raise RuntimeError(f"the fresh bundle doesn't replay: {replay.difference}")
+    if shared:
+        clean = replay.report["run"]["exit_code"] in (0, 1) and not any(
+            test["status"] == "FAIL" for test in replay.report["tests"])
+        history.add(started_utc, clean, shared.values, versions)
+    return Finished(data, replay)
+
+
+def _all_tests(machine: RealMachine, shared: Run, recorder: Recorder, test_ids: list[str],
+               say: Callable[[str], None]) -> None:
+    tests = {test["id"]: test for test in shared.catalog["tests"]}
+    for place, test_id in enumerate(test_ids):
+        say(f"{test_id:<9}{tests[test_id]['name']}")
+        shared.watchdog.set_active(machine.loads(test_id))
+        shared.sidecar.test_id = test_id
+        recorder.begin(test_id)
+        try:
+            shared.go_on()
+            _one_test(machine, shared, recorder, tests[test_id])
+            shared.go_on()
+        except Stopped:
+            shared.watchdog.record_stop(recorder, _without_a_line(recorder, test_ids[place:]), running=test_id)
+            return
+        finally:
+            shared.sidecar.test_id = None
+            recorder.end(test_id)
+
+
+def _without_a_line(recorder: Recorder, test_ids: list[str]) -> list[str]:
+    """If the stop came right after a test had finished, its line stands and isn't written twice."""
+    done = {line["test_id"] for line in read_run(recorder.folder)[1] if line["phase"] == "real"}
+    return [test_id for test_id in test_ids if test_id not in done]
+
+
+def _one_test(machine: RealMachine, shared: Run, recorder: Recorder, test: dict) -> None:
+    test_id, cell = test["id"], test["platforms"][machine.platform] or "N/A:NO_ADAPTER"
+    try:
+        if not cell.startswith("RUN"):
+            raise NotChecked(cell.split(":")[1])
+        if test["plant"]["fault_class"] == "STALL" and machine.speed_must_wait():
+            raise NotChecked("ON_BATTERY", "speed is judged only on mains and without a power saver")
+        found = machine.probe(test_id)
+    except Stopped:
+        raise
+    except NotChecked as told:
+        if told.detail:
+            recorder.event("OTHER", test_id, told.detail)
+        recorder.measure("real", test_id, told.metrics, reason_code=told.reason_code, adapter=machine.name)
+        return
+    except Exception as error:      # one broken test must not cost the others. It's written down and never an OK
+        recorder.event("OTHER", test_id, f"the test broke off: {type(error).__name__}: {error}")
+        recorder.measure("real", test_id, [], reason_code="NO_SENSOR", adapter=machine.name)
+        return
+    _write_down(machine, shared, recorder, test, found)
+
+
+def _write_down(machine: RealMachine, shared: Run, recorder: Recorder, test: dict, found: Found) -> None:
+    def line(result: Measurement, phase: str) -> dict:
+        return {"phase": phase, "metrics": result.metrics, **result.fields()}
+    real = line(found.real, "real")
+    if absent := registry.missing_raw_inputs(shared.catalog, real):
+        raise RawValueMissing(f"{test['id']}: {', '.join(absent)}")
+    recorder.measure("plant", test["id"], found.plant.metrics, test["plant"]["fault_class"], adapter=machine.name,
+                     **found.plant.fields())
+    recorder.measure("real", test["id"], found.real.metrics, adapter=machine.name, **found.real.fields())
+    shared.seen[test["id"]] = {metric["name"]: metric["value"] for metric in found.real.metrics}
+    if test["id"] == "SSD-01":      # nothing may be written to a drive that reports damage
+        status, _ = judge_test(test, 0, line(found.plant, "plant"), real, False)
+        shared.writes_allowed = status in ("OK", "NOTE")

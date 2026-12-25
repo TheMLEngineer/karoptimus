@@ -5,6 +5,7 @@ Exit codes: 0 no FAIL, 1 a FAIL or a difference, 2 detector not verified, 3 stop
 
 import argparse
 import contextlib
+import os
 import sys
 import tempfile
 import uuid
@@ -12,14 +13,14 @@ from pathlib import Path
 
 from karoptimus import __version__
 from karoptimus.adapters import mock_replay
-from karoptimus.engine import bundle, faults
+from karoptimus.engine import bundle, faults, runner
 from karoptimus.engine.judge import judge
 from karoptimus.engine.recorder import Recorder
 from karoptimus.registry import load as registry
 from karoptimus.schemas.load import write_json
 
 OWN_ERROR = 4
-NOT_BUILT = "Not built yet: Milestone 2"
+LEVELS = {"l1": "L1_SMOKE", "l2": "L2_PART", "l3": "L3_SOAK", "l4": "L4_BURN_IN", "pulse": "PULSE"}
 
 
 class _Parser(argparse.ArgumentParser):
@@ -101,9 +102,50 @@ def list_tests(arguments: argparse.Namespace) -> int:
     return 0
 
 
+def this_machine():
+    if sys.platform != "linux":
+        raise NotImplementedError("real tests run on Linux only so far. Windows, macOS and Android come later")
+    from karoptimus.adapters.linux.bench import Linux
+    return Linux()
+
+
 def run(arguments: argparse.Namespace) -> int:
-    _say(arguments, NOT_BUILT, {"error": NOT_BUILT})
-    return OWN_ERROR
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        raise PermissionError("don't run this as root. No test needs it")
+    out = Path(arguments.bundle) if arguments.bundle else None
+    if out and out.exists() and not arguments.force:
+        raise FileExistsError(f"{out.name} exists already. Choose another name, or add --force")
+    level = LEVELS[arguments.level]
+    if (level == "L2_PART") != bool(arguments.part):
+        raise ValueError("--part belongs to --level l2, and l2 needs it")
+    machine = this_machine()
+    try:
+        done = runner.run(machine, level, _part(arguments.part), strict=arguments.strict, model=arguments.model,
+                          download=arguments.download_ref_model,
+                          say=lambda text: print(text, file=sys.stderr, flush=True))
+        if out:         # before anything is closed: a driver that crashes while closing must not cost the result
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_bytes(done.data)
+    finally:
+        machine.close()
+    report = done.replay.report
+    top, rows = report["verdict"], []
+    for test in report["tests"]:
+        values = ", ".join(f"{metric['name']} {metric['value']}" for metric in test["metrics"][:4])
+        rows.append(f"{test['id']:<9}{test['status']:<12}{test.get('reason_code') or values}")
+    _say(arguments, "\n".join([*rows, "", top["line"], f"Status {top['status']}, AI setup {top['ai_setup']}",
+                               *([f"Written: {out.name}"] if out else [])]), report)
+    return report["run"]["exit_code"]
+
+
+def _part(words: str | None) -> str | None:
+    """The part by its name, or by the first letters of its test IDs: "Processor" or "cpu"."""
+    if words is None:
+        return None
+    for test in registry.installed()["tests"]:
+        if words.lower() in (test["part"].lower(), test["id"].split("-")[0].lower()):
+            return test["part"]
+    raise ValueError(f"unknown part: {words}")
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -124,14 +166,21 @@ def _parser() -> argparse.ArgumentParser:
     made_up.add_argument("--strict", action="store_true", help="a NOTE counts as exit code 1")
     command("replay", replay, "judge a bundle again and compare").add_argument("bundle", help="the bundle's zip file")
     command("list", list_tests, "the 71 tests with their platforms")
-    command("run", run, "test this machine (not built yet)")
+    live = command("run", run, "test this machine")
+    live.add_argument("--level", choices=LEVELS, default="l1", help="l1 takes minutes, l3 about 2 hours, l4 8 hours")
+    live.add_argument("--part", help="with l2: one part, such as cpu or Cooling")
+    live.add_argument("--strict", action="store_true", help="a NOTE counts as exit code 1")
+    live.add_argument("--bundle", help="the zip file to write, for replay")
+    live.add_argument("--force", action="store_true", help="replace the file if it exists")
+    live.add_argument("--model", type=Path, help="a GGUF model for the AI tests")
+    live.add_argument("--download-ref-model", action="store_true", help="fetch the small reference model once")
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = _parser()
     arguments, unknown = parser.parse_known_args(argv)
-    if unknown and arguments.command != "run":
+    if unknown:
         parser.error(f"unknown arguments: {' '.join(unknown)}")
     try:
         return arguments.function(arguments)
