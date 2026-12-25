@@ -64,6 +64,7 @@ class Linux:
         self.started_epoch = time.time()
         self.link_errors_before = self.link_errors()
         self.brakes_before = self.sensors.processor_brakes()
+        self.fans_before = self.sensors.fans()
         self.boot = text(Path("/proc/sys/kernel/random/boot_id")) or ""
 
     def sources(self) -> list:

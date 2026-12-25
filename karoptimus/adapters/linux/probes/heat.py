@@ -204,11 +204,14 @@ def speeding_up(calm: dict[str, float], hot: dict[str, float]) -> Measurement:
 
 @probe("COOL-06")
 def every_fan(bench: Linux) -> Found:
-    """At rest means the lowest speed that this fan has ever shown at rest here."""
+    """At rest means the lowest speed that this fan has shown before the load, now or in an earlier run.
+
+    The beginning of the run counts too: after an hour of tests a fan needs longer to calm down than anybody waits."""
     seen, history = heat_run(bench), bench.run.history
     if not set(seen.fans_calm) & set(seen.fans_hot):
         raise NotChecked("NO_SENSOR", "no fan tells its speed")
-    calm = {name: min(rpm, history.lowest(f"rest_rpm_{name}") or rpm) for name, rpm in seen.fans_calm.items()}
+    calm = {name: min(rpm, bench.fans_before.get(name, rpm), history.lowest(f"rest_rpm_{name}") or rpm)
+            for name, rpm in seen.fans_calm.items()}
     bench.run.values |= {f"rest_rpm_{name}": rpm for name, rpm in calm.items()}
     stuck = next(name for name in calm if name in seen.fans_hot)
     return Found(speeding_up(calm, {**seen.fans_hot, stuck: max(calm[stuck], 1.0)}), speeding_up(calm, seen.fans_hot))

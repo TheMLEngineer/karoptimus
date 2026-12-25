@@ -101,7 +101,7 @@ class Chaos:
         (self.folder / f"{name}.zip").write_bytes(done.data)
         tests = {test["id"]: test for test in done.replay.report["tests"]}
         entry = {"case": name, "what": what, "expected": expect,
-                 "noticed": all(tests[test_id]["status"] == status for test_id, status in expect.items())
+                 "as_expected": all(tests[test_id]["status"] == status for test_id, status in expect.items())
                  and (named is None or named in [(metric["name"], metric["value"]) for test in tests.values()
                                                  for metric in test["metrics"]]),
                  "ai_setup": done.replay.report["verdict"]["ai_setup"], "line": done.replay.report["verdict"]["line"],
@@ -109,7 +109,7 @@ class Chaos:
                                      **{metric["name"]: metric["value"] for metric in test["metrics"]}}
                            for test_id, test in tests.items()}}
         self.found.append(entry)
-        print(f"{'NOTICED' if entry['noticed'] else 'MISSED ':8}{name:16}"
+        print(f"{'RIGHT' if entry['as_expected'] else 'WRONG':8}{name:16}"
               + ", ".join(f"{test_id} {test['status']}" for test_id, test in tests.items()), flush=True)
 
 
@@ -146,8 +146,10 @@ def main() -> int:
                    ["VRAM-04", "AI-01"])
     core = list(cores())[5]     # of the ones that the tests use, one thread for each core
     with another_program(SPIN, str(core)):
-        chaos.look("core-busy", f"another program keeps core {core} busy", {"CPU-05": "NOTE"}, ["CPU-05"],
-                   named=("core_id", core))
+        # A busy core isn't a weak one. The first version expected a NOTE here, and that was wrong: CPU-05 measures how
+        # fast a core works, not how much of its time others take. So this case checks that nobody is accused.
+        chaos.look("core-busy", f"another program keeps core {core} busy, and no core may be called weak",
+                   {"CPU-05": "OK"}, ["CPU-05"])
     with another_program(RUN, str(chaos.history)) as victim:
         time.sleep(2)
         victim.send_signal(signal.SIGKILL)
@@ -156,7 +158,7 @@ def main() -> int:
                named=("running_test", "GPU-04"))
     chaos.look("calm-after", "nothing is disturbed any more", fine | {"MIX-04": "OK"}, CALM)
 
-    curve, noticed = spill_curve(layers), sum(entry["noticed"] for entry in chaos.found)
+    curve, noticed = spill_curve(layers), sum(entry["as_expected"] for entry in chaos.found)
     (chaos.folder / "chaos.json").write_text(json.dumps({"cases": chaos.found, "spill_curve": curve}, indent=1),
                                              encoding="utf-8")
     print(f"{noticed} of {len(chaos.found)} cases came out as expected")

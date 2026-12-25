@@ -4,7 +4,11 @@ Milestone 1 is closed with step 12. Milestone 2, steps 13 to 18, is being built 
 
 ## Blocked
 
-Nothing.
+**Free space, since December 26, 2026, 0:18.** Another program is filling the drive. Below 15% free space the watchdog stops every live run, as it should. The limit stays. These have to wait:
+
+- the last run of step 18 (`tools/chaos.py`). Its values from the run before are known, but the bundles of that run were overwritten by stopped runs
+- the repeat of the cooling and memory tests after the correction to COOL-06
+- `python tools/sabotage.py`, last run at step 15: 10 of 10
 
 ## Steps
 
@@ -74,6 +78,25 @@ Measured again for the second build, with `python tools/spike.py`.
 - [x] Two planted faults were missed at first, and both times the test was at fault. GPU-01 cut off fractions before it compared, so a flip in the lowest bits went unseen: the check is stricter now. The flip in path (b) made a number smaller, which stays inside the bound of the spec: the plant now flips an exponent bit that makes it larger.
 - [x] `pytest -q`: `1275 passed`, none skipped. `pytest -m hardware -q`: `5 passed`.
 
+### Step 17: the other 56 tests on Linux
+
+- [x] All 71 tests have a real function, and a CI test counts them. `pytest -m hardware`: 6 passed, among them a test that runs 54 of the 56 new ones live in a short form. No plant was missed. GPU-05 gives `NO_ADAPTER`, because it needs `test-backend-ops`, and that isn't installed.
+- [x] `karoptimus run --level l3 --json --bundle out/rtx4090_l3.zip`: exit 0 after 58 minutes. 54 OK, 9 NOTE, 4 not checked, no FAIL, no missed plant. 13,412 sensor lines, packed to 0.3 MB. Longest silence of a sensor 1.9 s, with one reading per second.
+- [x] `karoptimus replay out/rtx4090_l3.zip`: `IDENTICAL`, verdict SHA-256 `83c21a084bb6ff7ca1272975654e9938c244344d68e3ab82aea01ee144c63fd8`.
+- [x] No wrong bit and no wrong product anywhere: main memory held for 240 s under load, card memory held for 240 s, 15 minutes with all parts together.
+- [x] MIX-04 noticed a run that had really been cut off in MIX-01, and named the test.
+- [x] `karoptimus-sysprobe`, the read-only helper for root, is written and tested with a made-up table. **Nobody has run it as root yet.**
+
+**Not done:** PWR-05 needs somebody who pulls the plug. SSD-06 writes 40 GB and runs only on request; a short form with 4 GB worked. The night shift MIX-05 ran for 29 seconds, not for 8 hours, so nothing is known about rare faults. SYS-05 needs 30 starts and has 1.
+
+**Mistakes in the tests that the live runs showed:**
+
+- PCIE-03 reported 219 GB/s over a link for 15.75. The driver puts upload memory on the card, so the timed copy never crossed the link. Now the whole way counts, and an impossible speed gives no verdict.
+- TRAIN-01 missed its plant because the small net ran away into NaN, and two nets full of NaN look like twins. The step size is smaller now, and a net with NaN is an error.
+- SYS-02 counted the line "Correctable Errors collector initialized" as a hardware error, 17 times.
+- The memory tests held up the telemetry for 3 s, and the watchdog ended the run. The limit stayed, the tests work in smaller pieces now.
+- COOL-06 took a fan that was still fast from earlier tests as "at rest". The speed at the start of the run counts too now.
+
 ## The eight points of "Done means"
 
 As proven at step 11. The numbers of today are in step 12.
@@ -141,7 +164,9 @@ The board's sign-off on the three notes of step 12, also on December 25, 2026:
 
 1. **The 15% rule for the drive.** The watchdog stops below 20 GB or 15% free. Linux keeps 5% of the drive for itself, so "free" has two meanings: this laptop has 13.8% usable and 18.8% really empty space. Claude reads the 20 GB as usable space and the 15% as really empty space. With the other reading, every run on this laptop would stop.
 2. **CPU-04 on the first day sits on its mark.** All cores against one cold core gave 0.47, 0.60 and 0.64 on this laptop, depending on how warm it was. The mark for a NOTE is 0.50. Nothing is broken, the 16 small cores simply get little power when all 24 work. Should the mark go down, or should a warm laptop get this NOTE?
+3. **AI-05 is a NOTE on a machine without a fault.** After 16,000 tokens the card reaches 63% to 75% of the forecast. The forecast counts only the bytes that must be read. With a small model the calculation over the long chat costs more than the reading. Should the forecast get a second factor for long chats?
+4. **PCIE-03 sits close to its mark.** 0.63 to 0.65 to the card, with a NOTE below 0.60, because the processor writes with one thread. Is that mark meant for this way of measuring?
 
-## What Milestone 2 needs first
+## What comes next
 
-The Linux adapter with a real reading of temperature, battery, memory and drive, because the watchdog must see before anything puts a load on the machine. Then the runner, then CPU-02 as the first real test.
+Milestone 3 in [ROADMAP.md](ROADMAP.md), steps 19 to 23. It hasn't started and waits for a go-ahead.
