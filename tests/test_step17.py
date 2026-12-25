@@ -9,6 +9,7 @@ import pytest
 
 from karoptimus import sysprobe
 from karoptimus.adapters.base import Stopped
+from karoptimus.adapters.linux import clock
 from karoptimus.adapters.linux.bench import MODULES, PROBES, Linux
 from karoptimus.engine.history import History
 from karoptimus.registry.load import ids_for_level, installed
@@ -71,6 +72,23 @@ def test_an_answer_that_never_comes_is_noticed():
     assert circuits.answers_in_time(lambda: None, 5)
     assert not circuits.answers_in_time(lambda: never.wait(5), 0.05)
     never.set()
+
+
+@pytest.mark.parametrize("growths, fine", [([3.0, 3.1], True), ([3.0, 1.51], True), ([3.0, 1.5], False),
+                                           ([3.0, float("nan")], False)])
+def test_a_chain_whose_time_does_not_grow_is_no_clock(growths, fine):
+    if fine:
+        clock.check_growth(growths)
+    else:
+        with pytest.raises(clock.NoChain):
+            clock.check_growth(growths)
+
+
+def test_the_chain_needs_every_step():
+    """The last sum holds all steps, so none of them can be left out."""
+    ones, sums = np.ones(1024), np.empty(1024)
+    np.add.accumulate(ones, out=sums)
+    assert sums[-1] == 1024 and ones.nbytes + sums.nbytes == 16 * 1024
 
 
 # ---- Drive and network ----

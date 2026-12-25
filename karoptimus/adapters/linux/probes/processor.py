@@ -11,6 +11,7 @@ from karoptimus.adapters.linux.card import exact_matrices
 from karoptimus.adapters.linux.clock import cores, pace
 
 EXACT = 16_777_216
+CHAIN = "ns_per_accumulate"     # name in the history. Runs before December 26, 2026 timed another chain
 
 
 @probe("CPU-02")
@@ -42,7 +43,7 @@ def true_clock(bench: Linux, seconds: float = 4) -> Found:
     """All cores against one cold core, or against the best runs. The weaker kind of core decides."""
     params, kinds = bench.run.params("CPU-04"), cores()
     lengths = params["n_short"], params["n_long"]
-    if (lengths[1] + 1) * 8 > params["l1_max_kib"] * 1024:
+    if 2 * 8 * lengths[1] > params["l1_max_kib"] * 1024:
         raise ValueError("the chain doesn't fit into the first cache")
     first = {kind: next(number for number in kinds if kinds[number] == kind) for kind in sorted(set(kinds.values()))}
     alone = {kind: pace([number], lengths, 1)[number].ns_per_step for kind, number in first.items()}
@@ -54,8 +55,8 @@ def true_clock(bench: Linux, seconds: float = 4) -> Found:
         return {kind: statistics.median(found[number].ns_per_step for number in kinds if kinds[number] == kind)
                 for kind in first}
     slow, now = together(1, 10), together(seconds, 1)
-    best = {kind: bench.run.history.reference(f"ns_per_add_{kind}", higher_is_better=False) for kind in first}
-    bench.run.values |= {f"ns_per_add_{kind}": ns for kind, ns in now.items()}
+    best = {kind: bench.run.history.reference(f"{CHAIN}_{kind}", higher_is_better=False) for kind in first}
+    bench.run.values |= {f"{CHAIN}_{kind}": ns for kind, ns in now.items()}
     known = all(best.values())
     reference = best if known else alone
 
