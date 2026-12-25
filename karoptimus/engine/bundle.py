@@ -1,0 +1,219 @@
+"""The bundle: a run in one reproducible zip. And the replay, which judges it again and compares bytes.
+
+A bundle is a stranger's file. It is read in memory, never unpacked to the disk, and refused at the first doubt.
+"""
+
+import hashlib
+import io
+import struct
+import zipfile
+from dataclasses import dataclass
+from pathlib import Path
+
+from karoptimus import __version__
+from karoptimus.engine.judge import exit_code, judge
+from karoptimus.engine.recorder import MEASUREMENTS, TELEMETRY, Filter, ended_utc, run_bytes
+from karoptimus.registry.load import CatalogError, metric_names, read_catalog
+from karoptimus.schemas.load import SchemaError, check, read_json, read_lines, write_json
+
+SCHEMA_VERSION = "1.0"
+CATALOG = "tests_catalog.yaml"
+MANIFEST, REPORT, VERDICT = "manifest.json", "report.json", "verdict.json"
+ORDER = (MANIFEST, CATALOG, MEASUREMENTS, TELEMETRY, REPORT, VERDICT)    # report.html comes in a later version
+MAX_BYTES = 200_000_000
+_ZIP_ERRORS = (zipfile.BadZipFile, struct.error, RuntimeError, NotImplementedError, EOFError, OSError, ValueError)
+
+
+class BundleError(ValueError):
+    """A damaged or strange bundle. Nothing in it is believed."""
+
+
+@dataclass
+class Replay:
+    difference: str | None      # None: identical
+    verdict: dict
+    report: dict                # as stored in the bundle
+    sha256: str                 # of the verdict that the replay reached
+    catalog: bytes
+
+
+def sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def canonical(document: object) -> bytes:
+    """UTF-8, sorted keys, no spaces, floats as Python's repr. The same verdict always gives the same bytes."""
+    return write_json(document, sort_keys=True, separators=(",", ":")).encode("utf-8")
+
+
+def _pack(files: dict[str, bytes]) -> bytes:
+    """Fixed order, fixed dates, no compression: the same files always give the same zip."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_STORED) as archive:
+        for name in ORDER:
+            info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+            info.create_system, info.external_attr = 3, 0o644 << 16
+            archive.writestr(info, files[name])
+    return buffer.getvalue()
+
+
+def _manifest(files: dict[str, bytes], app_version: str) -> bytes:
+    hashes = {name: sha256(files[name]) for name in ORDER if name != MANIFEST}
+    return canonical({"schema_version": SCHEMA_VERSION, "app_version": app_version, "files": hashes})
+
+
+def _report(files: dict[str, bytes], catalog: dict, lines: list, telemetry: list, verdict: dict, given: dict) -> dict:
+    """The full report. `given` holds what neither the lines nor the judge can know."""
+    if not telemetry:
+        raise BundleError("the telemetry is empty, so nobody knows when the run started")
+    reals = {line["test_id"]: line for line in lines if line["phase"] == "real"}
+    detector = {line["fault_class"]: line for line in lines if line["phase"] == "detector"}
+    tests = {test["id"]: test for test in catalog["tests"]}
+    caught = {fault["class"]: fault["caught"] for fault in verdict["detector_proof"]}
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "run": {"id": telemetry[0]["run_id"], "started_utc": telemetry[0]["t_utc"], "ended_utc": ended_utc(telemetry),
+                "level": given["level"], "front_end": given["front_end"], "app_version": given["app_version"],
+                "registry_version": catalog["registry_version"], "registry_sha256": sha256(files[CATALOG]),
+                "exit_code": exit_code(verdict, lines, _events(telemetry), given["strict"])},
+        "machine": given["machine"],
+        "verdict": verdict["verdict"],
+        "detector_proof": {"verified": all(caught.values()), "faults": [
+            {"class": fault["class"], "injected_into": fault["injected_into"], "simulated": fault["simulated"],
+             "caught": caught[fault["class"]],
+             "ms_to_detect": detector.get(fault["class"], {}).get("ms_to_detect") if caught[fault["class"]] else None}
+            for fault in catalog["detector"]]},
+        "tests": [_report_test(result, tests[result["id"]], reals.get(result["id"], {}), telemetry,
+                               catalog["reason_codes"]) for result in verdict["tests"]],
+        "telemetry": {"file": TELEMETRY, "sha256": sha256(files[TELEMETRY]), "lines": len(telemetry),
+                      "loop_hz": given["loop_hz"]},
+        "files": [{"path": name, "sha256": sha256(files[name])} for name in (CATALOG, MEASUREMENTS, VERDICT)],
+    }
+
+
+def _report_test(result: dict, test: dict, real: dict, telemetry: list, reason_codes: dict) -> dict:
+    reason = result["reason_code"]
+    judged = bool(real) and "reason_code" not in real      # a plant was judged only if there was a real value
+    entry = {"id": result["id"], "status": result["status"], "blocks_ai": result["blocks_ai"], "code": result["code"],
+             "seconds": real.get("seconds", 0), "metrics": real.get("metrics", []),
+             "plant": {"class": test["plant"]["fault_class"], "caught": reason != "PLANT_MISSED"} if judged else None}
+    if reason:
+        entry |= {"reason_code": reason, "applicable": reason_codes.get(reason, {}).get("part_exists", True)}
+    entry |= {name: real[name] for name in ("coverage", "adapter", "limited") if name in real}
+    numbers = [line["seq"] for line in telemetry if line["test_id"] == result["id"]]
+    return entry | ({"telemetry_seq": [numbers[0], numbers[-1]]} if numbers else {})
+
+
+def _events(telemetry: list[dict]) -> list[dict]:
+    return [line for line in telemetry if line["kind"] == "event"]
+
+
+def build(folder: Path, catalog_bytes: bytes, machine: dict, level: str, front_end: str = "cli",
+          loop_hz: float = 10, strict: bool = False) -> bytes:
+    """Judges a recorded run and packs everything a stranger needs to judge it again."""
+    catalog = read_catalog(catalog_bytes)
+    telemetry_bytes, measurement_bytes = run_bytes(folder)
+    telemetry, lines = read_lines("telemetry", telemetry_bytes), read_lines("measurement", measurement_bytes)
+    verdict = judge(catalog, lines, _events(telemetry))
+    files = {CATALOG: catalog_bytes, MEASUREMENTS: measurement_bytes, TELEMETRY: telemetry_bytes,
+             VERDICT: canonical(verdict)}
+    given = {"machine": Filter(metric_names(catalog)).clean(machine), "level": level, "front_end": front_end,
+             "app_version": __version__, "loop_hz": loop_hz, "strict": strict}
+    report = _report(files, catalog, lines, telemetry, verdict, given)
+    check("report", report)
+    files[REPORT] = (write_json(report, indent=1) + "\n").encode("utf-8")
+    files[MANIFEST] = _manifest(files, __version__)
+    return _pack(files)
+
+
+def _unpack(data: bytes) -> dict[str, bytes]:
+    """Reads the zip in memory. Everything unusual is refused before its content is touched."""
+    if len(data) > MAX_BYTES:
+        raise BundleError("larger than 200 MB")
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            entries = archive.infolist()
+            names = [entry.filename for entry in entries]
+            strange = [name for name in names if name not in ORDER]
+            if strange:
+                raise BundleError(f"unknown file name in the bundle: {strange[0][:80]!r}")
+            if len(set(names)) != len(names):
+                raise BundleError("the same file name twice in the bundle")
+            if len(names) != len(ORDER):
+                raise BundleError(f"missing in the bundle: {', '.join(sorted(set(ORDER) - set(names)))}")
+            if any(entry.compress_type != zipfile.ZIP_STORED for entry in entries):
+                raise BundleError("compressed content, but a bundle is never compressed")
+            if sum(entry.file_size for entry in entries) > MAX_BYTES:
+                raise BundleError("more than 200 MB unpacked")
+            return {entry.filename: archive.read(entry) for entry in entries}
+    except BundleError:
+        raise
+    except _ZIP_ERRORS as error:
+        raise BundleError(f"damaged zip: {str(error)[:200]}") from None
+
+
+def _check_hashes(data: bytes, files: dict[str, bytes]) -> None:
+    """Every hash first. Then the zip itself, so that not one byte is left that nobody looked at."""
+    manifest = read_json(files[MANIFEST])
+    if not isinstance(manifest, dict) or not isinstance(manifest.get("files"), dict):
+        raise BundleError("the manifest has no list of files")
+    for name in ORDER[1:]:
+        if manifest["files"].get(name) != sha256(files[name]):
+            raise BundleError(f"SHA-256 of {name} doesn't match the manifest")
+    if manifest.get("schema_version") != SCHEMA_VERSION:
+        raise BundleError("unknown schema version")
+    if files[MANIFEST] != _manifest(files, manifest.get("app_version")):
+        raise BundleError("the manifest isn't in its canonical form")
+    if _pack(files) != data:
+        raise BundleError("the zip holds bytes that don't belong to its files")
+
+
+def replay(data: bytes) -> Replay:
+    """Checks every hash, judges the measurements again with the bundle's own catalog, and compares."""
+    files = _unpack(data)
+    try:
+        _check_hashes(data, files)
+        catalog = read_catalog(files[CATALOG])
+        lines, telemetry = read_lines("measurement", files[MEASUREMENTS]), read_lines("telemetry", files[TELEMETRY])
+        if len({line["run_id"] for line in [*lines, *telemetry]}) != 1:
+            raise BundleError("the lines belong to more than one run")
+        report, stored = read_json(files[REPORT]), read_json(files[VERDICT])
+        check("report", report)
+        verdict = judge(catalog, lines, _events(telemetry))
+        strict = report["run"]["exit_code"] == exit_code(verdict, lines, _events(telemetry), strict=True)
+        given = {**report["run"], "machine": report["machine"], "loop_hz": report["telemetry"]["loop_hz"],
+                 "strict": strict}
+        rebuilt = _report(files, catalog, lines, telemetry, verdict, given)
+        if read_json(files[MANIFEST])["app_version"] != report["run"]["app_version"]:
+            raise BundleError("manifest and report name different versions")
+    except BundleError:
+        raise
+    except (SchemaError, CatalogError, ValueError) as error:
+        raise BundleError(str(error)[:500]) from None
+    judged = canonical(verdict)
+    difference = None
+    if judged != files[VERDICT]:
+        difference = first_difference(stored, verdict, VERDICT) or f"{VERDICT}: not in canonical form"
+    difference = difference or first_difference(report, rebuilt, REPORT)
+    return Replay(difference, verdict, report, sha256(judged), files[CATALOG])
+
+
+def first_difference(stored: object, again: object, where: str) -> str | None:
+    """Where two documents part, in words: the path, the value in the bundle, and the value of the replay."""
+    if isinstance(stored, dict) and isinstance(again, dict):
+        for key in sorted(stored.keys() | again.keys()):
+            if key not in stored or key not in again:
+                return f"{where}.{key}: only in the {'bundle' if key in stored else 'replay'}"
+            found = first_difference(stored[key], again[key], f"{where}.{key}")
+            if found:
+                return found
+        return None
+    if isinstance(stored, list) and isinstance(again, list):
+        for number, (left, right) in enumerate(zip(stored, again, strict=False)):
+            found = first_difference(left, right, f"{where}[{number}]")
+            if found:
+                return found
+        return None if len(stored) == len(again) else f"{where}: {len(stored)} entries, the replay has {len(again)}"
+    if type(stored) is type(again) and stored == again:
+        return None
+    return f"{where}: the bundle says {stored!r:.80}, the replay says {again!r:.80}"

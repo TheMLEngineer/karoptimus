@@ -1,0 +1,237 @@
+"""The replay gives the same bytes, and a damaged or strange bundle is refused."""
+
+import io
+import json
+import os
+import random
+import subprocess
+import sys
+import warnings
+import zipfile
+
+import pytest
+from conftest import ROOT, RUN_ID, detector_lines
+
+from karoptimus.adapters.mock_replay import MACHINE
+from karoptimus.engine import bundle
+from karoptimus.engine.bundle import BundleError, canonical, replay
+from karoptimus.engine.recorder import Recorder
+from karoptimus.registry.load import installed, installed_bytes, metric_names
+
+
+def unpack(data: bytes) -> dict[str, bytes]:
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        return {name: archive.read(name) for name in archive.namelist()}
+
+
+def repack(files: dict[str, bytes], fix_hashes: bool = True) -> bytes:
+    """What a forger with this program could do: change a file and write fresh hashes."""
+    files = dict(files)
+    if fix_hashes:
+        report = json.loads(files["report.json"])
+        files["manifest.json"] = bundle._manifest(files, report["run"]["app_version"])
+    return bundle._pack(files)
+
+
+def test_the_replay_is_identical(demo_bundle):
+    result = replay(demo_bundle)
+    assert result.difference is None
+    assert canonical(result.verdict) == unpack(demo_bundle)["verdict.json"]
+    assert result.verdict["verdict"]["line"].startswith("SYNTHETIC")
+    assert result.report["run"]["ended_utc"] is not None
+
+
+def test_the_verdict_is_in_canonical_form(demo_bundle):
+    text = unpack(demo_bundle)["verdict.json"]
+    document = json.loads(text)
+    assert text == json.dumps(document, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+    assert set(document) == {"detector_proof", "tests", "verdict"}
+    assert set(document["tests"][0]) == {"id", "status", "reason_code", "blocks_ai", "code"}
+    assert canonical({"b": 0.1 + 0.2, "a": "°"}) == '{"a":"°","b":0.30000000000000004}'.encode()
+    with pytest.raises(ValueError):
+        canonical(float("nan"))
+
+
+def test_the_zip_is_reproducible(demo_bundle):
+    files = unpack(demo_bundle)
+    assert bundle._pack(files) == demo_bundle
+    with zipfile.ZipFile(io.BytesIO(demo_bundle)) as archive:
+        assert archive.namelist() == list(bundle.ORDER)
+        assert {info.date_time for info in archive.infolist()} == {(1980, 1, 1, 0, 0, 0)}
+
+
+def test_the_zip_writer_gives_the_same_bytes_on_every_system():
+    """A fixed hash. It would change if a Python version or a system wrote the zip in another way."""
+    files = {name: name.encode() for name in bundle.ORDER}
+    assert bundle.sha256(bundle._pack(files)) == "10edc8f772a255e8b7b0882dc6d6e9665cb0288037f8e07dce71b7f289c708bf"
+
+
+@pytest.mark.parametrize("settings", [
+    {"PYTHONHASHSEED": "1", "TZ": "Asia/Kolkata", "LC_ALL": "C"},
+    {"PYTHONHASHSEED": "4242", "TZ": "America/St_Johns", "LC_ALL": "de_DE.UTF-8"},
+])
+def test_a_fresh_process_with_other_settings_reaches_the_same_bytes(demo_bundle, tmp_path, settings):
+    path = tmp_path / "demo.zip"
+    path.write_bytes(demo_bundle)
+    answer = subprocess.run([sys.executable, "-m", "karoptimus.cli.main", "replay", "--json", str(path)],
+                            env={**os.environ, **settings}, cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
+    assert answer.returncode == 0, answer.stderr
+    document = json.loads(answer.stdout)
+    assert document["result"] == "IDENTICAL"
+    assert document["verdict_sha256"] == bundle.sha256(unpack(demo_bundle)["verdict.json"])
+
+
+def test_one_changed_byte_is_refused_wherever_it_is(demo_bundle):
+    rng = random.Random(11)
+    size = len(demo_bundle)
+    places = {0, 10, 12, 30, size - 1, size - 5, size - 25} | {rng.randrange(size) for _ in range(150)}
+    for place in places:
+        damaged = bytearray(demo_bundle)
+        damaged[place] ^= 1 << rng.randrange(8)
+        with pytest.raises(BundleError):
+            replay(bytes(damaged))
+
+
+def test_a_changed_file_is_refused_by_its_hash(demo_bundle):
+    """The zip around it is made anew, so that only the SHA-256 in the manifest can notice."""
+    for name in bundle.ORDER[1:]:
+        files = unpack(demo_bundle)
+        files[name] = files[name][:-2] + b" " + files[name][-2:]
+        with pytest.raises(BundleError, match=f"SHA-256 of {name}"):
+            replay(repack(files, fix_hashes=False))
+
+
+def test_added_bytes_are_refused(demo_bundle):
+    for damaged in (b"x" + demo_bundle, demo_bundle + b"x", demo_bundle[:-1], b"", b"not a zip"):
+        with pytest.raises(BundleError):
+            replay(damaged)
+
+
+def test_a_forged_verdict_or_report_shows_the_first_difference(demo_bundle):
+    files = unpack(demo_bundle)
+    files["verdict.json"] = files["verdict.json"].replace(b'"status":"NOTE"', b'"status":"OK"')
+    assert "verdict.json.tests" in replay(repack(files)).difference
+    files = unpack(demo_bundle)
+    files["report.json"] = files["report.json"].replace(b'"suspect": "load"', b'"suspect": "driver"')
+    assert replay(repack(files)).difference == (
+        "report.json.verdict.suspect: the bundle says 'driver', the replay says 'load'")
+    files = unpack(demo_bundle)
+    files["verdict.json"] += b"\n"
+    assert "verdict.json" in replay(repack(files)).difference
+
+
+def test_a_changed_measurement_changes_the_verdict(demo_bundle):
+    files = unpack(demo_bundle)
+    old = b'{"name": "wrong_products", "value": 0, "unit": "count"}'
+    assert files["measurements.jsonl"].count(old) == 1
+    files["measurements.jsonl"] = files["measurements.jsonl"].replace(old, old.replace(b"0", b"3"))
+    result = replay(repack(files))
+    assert result.difference is not None
+    assert result.verdict["verdict"]["status"] == "FAIL"
+
+
+def test_the_catalog_inside_the_bundle_decides(demo_bundle):
+    files = unpack(demo_bundle)
+    old = b'{metric: hot_speed_ratio, op: "<", value: 0.80}'
+    files["tests_catalog.yaml"] = files["tests_catalog.yaml"].replace(old, old.replace(b"0.80", b"0.99"), 1)
+    result = replay(repack(files))
+    assert {test["id"]: test["status"] for test in result.verdict["tests"]}["COOL-01"] == "NOTE"
+
+
+def raw_zip(entries: list[tuple[str, bytes]], method: int = zipfile.ZIP_STORED) -> bytes:
+    buffer = io.BytesIO()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")     # zipfile itself warns about a name that comes twice
+        with zipfile.ZipFile(buffer, "w", method) as archive:
+            for name, content in entries:
+                archive.writestr(name, content)
+    return buffer.getvalue()
+
+
+def test_strange_names_are_refused(demo_bundle, tmp_path):
+    entries = list(unpack(demo_bundle).items())
+    for name in ("../evil.txt", "/etc/evil", "sub/../verdict.json", "..\\evil", "notes.txt", "Report.json"):
+        with pytest.raises(BundleError, match="unknown file name"):
+            replay(raw_zip([*entries, (name, b"x")]))
+    with pytest.raises(BundleError, match="twice"):
+        replay(raw_zip([*entries, entries[-1]]))
+    with pytest.raises(BundleError, match="missing"):
+        replay(raw_zip(entries[:-1]))
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_zip_bomb_is_refused_before_it_unpacks(demo_bundle, monkeypatch):
+    entries = list(unpack(demo_bundle).items())
+    with pytest.raises(BundleError, match="compressed"):
+        replay(raw_zip(entries, zipfile.ZIP_DEFLATED))
+    monkeypatch.setattr(bundle, "MAX_BYTES", len(demo_bundle) - 1)
+    with pytest.raises(BundleError, match="200 MB"):
+        replay(demo_bundle)
+
+
+def test_more_than_200_mb_unpacked_is_refused(demo_bundle):
+    """The sizes in the zip's directory are only claims, but a claim of 300 MB is enough to say no."""
+    damaged = bytearray(demo_bundle)
+    place = damaged.index(b"PK\x01\x02") + 24
+    damaged[place:place + 4] = (300_000_000).to_bytes(4, "little")
+    with pytest.raises(BundleError, match="200 MB"):
+        replay(bytes(damaged))
+
+
+@pytest.mark.parametrize("name, content", [
+    ("manifest.json", b"[]"),
+    ("manifest.json", b"{"),
+    ("tests_catalog.yaml", b"!!python/object/apply:os.system ['true']"),
+    ("tests_catalog.yaml", b"[" * 5000),
+    ("measurements.jsonl", b'{"v": NaN}\n'),
+    ("telemetry.jsonl", b""),
+    ("report.json", b"{}"),
+    ("verdict.json", b"\xff"),
+])
+def test_nonsense_inside_a_correct_zip_is_refused(demo_bundle, name, content):
+    files = unpack(demo_bundle)
+    version = json.loads(files["report.json"])["run"]["app_version"]
+    files[name] = content
+    if name != "manifest.json":
+        files["manifest.json"] = bundle._manifest(files, version)
+    with pytest.raises(BundleError):
+        replay(bundle._pack(files))
+
+
+def test_lines_of_two_runs_are_refused(demo_bundle):
+    files = unpack(demo_bundle)
+    first, rest = files["measurements.jsonl"].split(b"\n", 1)
+    line = json.loads(first) | {"run_id": RUN_ID}
+    files["measurements.jsonl"] = json.dumps(line).encode() + b"\n" + rest
+    with pytest.raises(BundleError, match="more than one run"):
+        replay(repack(files))
+
+
+def record(folder, detector, end=True, machine=MACHINE):
+    with Recorder(folder, RUN_ID, metric_names(installed())) as recorder:
+        recorder.begin()
+        for line in detector:
+            recorder.measure("detector", None, line["metrics"], line["fault_class"], ms_to_detect=1)
+        recorder.measure("real", "PWR-04", [], reason_code="NO_BATTERY")
+        if end:
+            recorder.end()
+    return bundle.build(folder, installed_bytes(), machine, "L2_PART")
+
+
+def test_a_run_without_its_end_is_a_finding(tmp_path):
+    result = replay(record(tmp_path, detector_lines(), end=False))
+    assert result.difference is None and result.report["run"]["ended_utc"] is None
+    assert result.report["tests"][0]["applicable"] is False
+
+
+def test_an_unverified_run_fits_the_schema_too(tmp_path):
+    result = replay(record(tmp_path, detector_lines()[1:]))
+    assert result.report["detector_proof"]["verified"] is False
+    assert result.report["detector_proof"]["faults"][0]["ms_to_detect"] is None
+    assert (result.report["run"]["exit_code"], result.report["verdict"]["ai_setup"]) == (2, "blocked")
+
+
+def test_the_machine_description_is_cleaned(tmp_path, monkeypatch):
+    monkeypatch.setenv("USER", "zaphod")
+    data = record(tmp_path, detector_lines(), machine=MACHINE | {"cpu": "the CPU of zaphod, S/N: 12345"})
+    assert b"zaphod" not in data and b"12345" not in data
