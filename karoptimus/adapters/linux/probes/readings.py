@@ -89,7 +89,7 @@ def drive_health(bench: Linux) -> Found:
 
 
 # What the kernel writes when hardware fails. Order matters: "uncorrected" also contains "corrected".
-UNCORRECTED = re.compile(r"NVRM: Xid|uncorrect(?:ed|able)|Machine Check Exception|I/O error|"
+UNCORRECTED = re.compile(r"uncorrect(?:ed|able)|Machine Check Exception|I/O error|"
                          r"nvme\S*: .*(?:timeout|reset controller)|GPU has fallen off the bus", re.IGNORECASE)
 CORRECTED = re.compile(r"corrected error|correctable error|severity=Correct|Hardware Error", re.IGNORECASE)
 
@@ -99,19 +99,51 @@ READY = re.compile(r"collector initialized|error (?:reporting|handling|logging) 
                    r"(?:AER|DPC|EDAC|APEI|HEST|GHES)\b.*(?:enabled|initialized)", re.IGNORECASE)
 
 
+# NVIDIA numbers the error lines of its driver. These mean lost data, or a card that needs a reset.
+XID = re.compile(r"NVRM: Xid[^:]*(?:\([^)]*\))?: (\d+)", re.IGNORECASE)
+HARD_XIDS = frozenset({48, 58, 62, 64, 74, 79, 80, 94, 95, 109, 119, 120, 140, 154})
+# 63 and 92 mean that memory was repaired or often corrected. All others, such as 13 and 31, mostly come from a
+# program that asked for something wrong. Both kinds are a NOTE: seen, and no proof of broken hardware.
+
+
+def xids(lines: list[str]) -> list[int]:
+    return [int(found[1]) for line in lines if (found := XID.search(line))]
+
+
+def is_hard(line: str) -> bool:
+    numbers = xids([line])
+    return numbers[0] in HARD_XIDS if numbers else bool(UNCORRECTED.search(line))
+
+
 def count_errors(lines: list[str]) -> tuple[int, int]:
     """Corrected and uncorrected ones."""
     lines = [line for line in lines if not READY.search(line)]
-    bad = sum(bool(UNCORRECTED.search(line)) for line in lines)
-    return sum(bool(CORRECTED.search(line)) and not UNCORRECTED.search(line) for line in lines), bad
+    hard = sum(map(is_hard, lines))
+    return sum((bool(CORRECTED.search(line)) or bool(xids([line]))) and not is_hard(line) for line in lines), hard
+
+
+def name_xids(lines: list[str]) -> list[dict]:
+    """The numbers themselves, so that a reader can look them up."""
+    numbers = sorted(set(xids(lines)))
+    return [metric("xid_numbers", ", ".join(map(str, numbers)), "text")] if numbers else []
+
+
+def journal(*what: str) -> list[str]:
+    """Lines of the system log. No line is an answer only if this user may read the kernel's lines at all: journalctl
+    gives everybody else an empty page, and that must never look like a clean month."""
+    def ask(*words: str) -> subprocess.CompletedProcess:
+        return subprocess.run(["journalctl", "-q", "--no-pager", *words], capture_output=True, text=True, timeout=120,
+                              errors="replace")
+    answer = ask(*what)
+    if not answer.stdout.strip() and not ask("-k", "-n", "1", "-o", "cat").stdout.strip():
+        raise NotChecked("PRIVILEGE", "this user can't read the kernel log")
+    if answer.returncode and (answer.stderr.strip() or answer.stdout.strip()):      # 1 without a word: nothing found
+        raise NotChecked("PRIVILEGE", "the system log can't be read")
+    return answer.stdout.splitlines()
 
 
 def kernel_log(*since: str) -> list[str]:
-    answer = subprocess.run(["journalctl", "-k", "-q", "--no-pager", "-o", "cat", *since], capture_output=True,
-                            text=True, timeout=60)
-    if answer.returncode:
-        raise NotChecked("PRIVILEGE", "the kernel log can't be read")
-    return answer.stdout.splitlines()
+    return journal("-k", "-o", "cat", *since)
 
 
 @probe("SYS-03")
@@ -123,7 +155,7 @@ def new_errors(bench: Linux) -> Found:
     def measured(log: list[str], coverage: str) -> Measurement:
         soft, hard = count_errors(log)
         return Measurement([metric("corrected_errors", soft + links["aer_correctable"], "count"),
-                            metric("uncorrected_errors", hard + links["aer_uncorrectable"], "count")],
+                            metric("uncorrected_errors", hard + links["aer_uncorrectable"], "count"), *name_xids(log)],
                            coverage=coverage)
     planted = "NVRM: Xid (PCI:0000:01:00): 79, GPU has fallen off the bus."
     return Found(measured([*lines, planted], "the same log and one made-up error of the card"),

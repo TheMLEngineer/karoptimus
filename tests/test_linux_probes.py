@@ -47,13 +47,45 @@ def test_a_hardware_brake_far_from_the_limit_is_a_fail_and_heat_is_a_note():
 
 
 @pytest.mark.parametrize("line, expected", [
-    ("NVRM: Xid (PCI:0000:01:00): 79, pid=1", (0, 1)), ("EDAC MC0: 1 UE uncorrected error", (0, 1)),
+    ("NVRM: Xid (PCI:0000:01:00): 79, pid=1", (0, 1)), ("NVRM: Xid (PCI:0000:01:00): 63, pid=1", (1, 0)),
+    ("NVRM: Xid (PCI:0000:01:00): 92, pid=1", (1, 0)), ("NVRM: Xid (PCI:0000:01:00): 31, pid=1, timeout", (1, 0)),
+    ("NVRM: Xid (PCI:0000:01:00): 154, GPU recovery action changed", (0, 1)),
+    ("EDAC MC0: 1 UE uncorrected error", (0, 1)),
     ("nvme nvme0: I/O tag 5 QID 1 timeout, aborting", (0, 1)), ("PCIe Bus Error: severity=Corrected, type=", (1, 0)),
     ("EDAC MC0: 1 CE corrected error", (1, 0)), ("wlan0: associated", (0, 0)),
     ("nvidia 0000:01:00.0: enabling device", (0, 0)),
 ])
 def test_kernel_lines_are_sorted_by_how_bad_they_are(line, expected):
     assert readings.count_errors([line]) == expected
+
+
+def test_the_numbers_of_the_drivers_errors_are_kept():
+    assert {48, 58, 62, 64, 74, 79, 80, 94, 95, 109, 119, 120, 140, 154} == readings.HARD_XIDS
+    log = [f"NVRM: Xid (PCI:0000:01:00): {number}, pid=7, name=x" for number in (79, 13, 79)]
+    assert readings.xids([*log, "usb 1-1: new device"]) == [79, 13, 79]
+    assert readings.name_xids(log)[0]["value"] == "13, 79" and readings.name_xids([]) == []
+    assert "xid_numbers" in metric_names(installed())
+
+
+@pytest.mark.parametrize("answer, may_read, wanted", [
+    ((0, "one\ntwo\n", ""), True, ["one", "two"]),
+    ((0, "", ""), True, []),
+    ((1, "", ""), True, []),                                    # journalctl -g has found nothing
+    ((0, "", ""), False, "PRIVILEGE"),                          # an empty page for a user without rights
+    ((1, "", ""), False, "PRIVILEGE"),
+    ((1, "", "No journal files were opened"), True, "PRIVILEGE"),
+])
+def test_a_log_that_nobody_may_read_is_not_a_clean_log(monkeypatch, answer, may_read, wanted):
+    def run(words, **_):
+        code, out, err = answer if "-n" not in words else (0, "a line\n" if may_read else "", "")
+        return SimpleNamespace(returncode=code, stdout=out, stderr=err)
+    monkeypatch.setattr(readings.subprocess, "run", run)
+    if isinstance(wanted, list):
+        assert readings.journal("-g", "x") == wanted
+        return
+    with pytest.raises(readings.NotChecked) as told:
+        readings.journal("-g", "x")
+    assert told.value.reason_code == wanted
 
 
 def test_the_bound_for_fp32_accepts_rounding_and_refuses_a_flipped_exponent():

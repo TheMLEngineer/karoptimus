@@ -1,6 +1,5 @@
 """Tests of single circuits of the card: 16-bit numbers, curves, load steps, and answers that never come."""
 
-import re
 import shutil
 import threading
 import time
@@ -15,7 +14,7 @@ from karoptimus.adapters.linux.clock import cores
 from karoptimus.adapters.linux.crew import Crew, pause
 from karoptimus.adapters.linux.files import text
 from karoptimus.adapters.linux.probes.host import KnownSums
-from karoptimus.adapters.linux.probes.readings import kernel_log
+from karoptimus.adapters.linux.probes.readings import HARD_XIDS, kernel_log, xids
 
 EXACT, BOOT = 16_777_216, Path("/proc/sys/kernel/random/boot_id")
 
@@ -158,9 +157,8 @@ class Bursts:
 
 
 def xid_count(bench: Linux) -> int:
-    """How often the driver has reported an error of the card since the start of this run."""
-    return sum(bool(re.search(r"NVRM: Xid", line))
-               for line in kernel_log("--since", f"@{int(bench.started_epoch)}"))
+    """How often the driver has reported a hard error of the card since the start of this run."""
+    return sum(number in HARD_XIDS for number in xids(kernel_log("--since", f"@{int(bench.started_epoch)}")))
 
 
 @probe("GPU-04")

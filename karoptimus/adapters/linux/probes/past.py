@@ -1,21 +1,12 @@
 """What happened before this run: crashes, starts, and whether the last run came to its end."""
 
-import subprocess
 import time
 
 from karoptimus.adapters.base import Found, Measurement, NotChecked, metric
 from karoptimus.adapters.linux.bench import Linux, probe
-from karoptimus.adapters.linux.probes.readings import count_errors
+from karoptimus.adapters.linux.probes.readings import count_errors, journal, name_xids
 
 DAYS, STARTS = 30, 30
-
-
-def journal(*what: str) -> list[str]:
-    answer = subprocess.run(["journalctl", "-q", "--no-pager", *what], capture_output=True, text=True, timeout=120,
-                            errors="replace")
-    if answer.returncode:
-        raise NotChecked("PRIVILEGE", "the system log can't be read")
-    return answer.stdout.splitlines()
 
 
 def hard_resets() -> tuple[int, int]:
@@ -41,7 +32,7 @@ def past_crashes(bench: Linux) -> Found:
 
     def measured(log: list[str]) -> Measurement:
         return Measurement([metric("hardware_errors_30d", sum(count_errors(log)), "count"),
-                            metric("hard_resets_30d", resets, "count")], 1,
+                            metric("hard_resets_30d", resets, "count"), *name_xids(log)], 1,
                            f"{len(log)} suspicious kernel lines of {DAYS} days and the ends of {starts} earlier starts")
     planted = "mce: [Hardware Error]: Machine check events logged"
     return Found(measured([*lines, planted]), measured(lines))
