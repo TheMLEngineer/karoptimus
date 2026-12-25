@@ -1,6 +1,6 @@
 # KarOptimus: master spec matrix
 
-Version 3, December 25, 2026, with the review board's 8 patches (section 12) and its answers to 8 questions (section 13). The core that judges is built. The tests on real machines are a plan. **Every mark in the matrix is a proposal.** Exact tests (0 mismatches, equal fingerprints) and a stuck brake can FAIL from the first day, because arithmetic needs no reference machine. GPU-05 and AI-02 earn at most a NOTE, and AI-03 no verdict at all, until ten healthy machines of different makes have confirmed their marks. The values in the JSON examples are made up.
+Version 3, December 25, 2026, with the review board's 8 patches (section 12) and its answers to 8 questions (section 13). The core that judges is built. The tests on real machines are a plan. The order of the work is in [ROADMAP.md](../ROADMAP.md). **Every mark in the matrix is a proposal.** Exact tests (0 mismatches, equal fingerprints) and a stuck brake can FAIL from the first day, because arithmetic needs no reference machine. GPU-05 and AI-02 earn at most a NOTE, and AI-03 no verdict at all, until ten healthy machines of different makes have confirmed their marks. The values in the JSON examples are made up.
 
 ## 1. Counts
 
