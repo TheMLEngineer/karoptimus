@@ -397,7 +397,7 @@ tests:
 - id: CPU-04
   part: Processor
   name: "The true clock"
-  threshold_text: "OK: ≥ 1.0 · NOTE: 0.5 to 1.0 · FAIL: < 0.5. Without a calibrated cycles_per_add (RUN:LIMITED): ratio_self, OK: ≥ 0.80 · NOTE: 0.50 to 0.80 · FAIL: < 0.50"
+  threshold_text: "OK: ≥ 1.0 · NOTE: 0.5 to 1.0 · FAIL: < 0.5. Without a calibrated cycles_per_add (RUN:LIMITED): ratio_self against baseline_ref, OK: ≥ 0.80 · NOTE: 0.50 to 0.80 · FAIL: < 0.50; on the first day against one cold core, OK: ≥ 0.50 · NOTE: 0.25 to 0.50 · FAIL: < 0.25"
   platforms: {linux: RUN, windows: RUN, macos: "RUN:LIMITED", android: "RUN:LIMITED", web: null}
   method_params: {l1_max_kib: 16, n_short: 256, n_long: 1024}
   marks:
@@ -406,9 +406,9 @@ tests:
   baseline_marks:
     - {status: FAIL, all: [{metric: ratio_self, op: "<", value: 0.50}]}
     - {status: NOTE, all: [{metric: ratio_self, op: "<", value: 0.80}]}
-  first_day_marks:           # against a burst on one cold core in the same run
-    - {status: FAIL, all: [{metric: ratio_self, op: "<", value: 0.50}]}
-    - {status: NOTE, all: [{metric: ratio_self, op: "<", value: 0.80}]}
+  first_day_marks:           # all cores under load against a burst on one cold core: a sound laptop may lose half
+    - {status: FAIL, all: [{metric: ratio_self, op: "<", value: 0.25}]}
+    - {status: NOTE, all: [{metric: ratio_self, op: "<", value: 0.50}]}
   plant:
     fault_class: STALL
     expect: FAIL

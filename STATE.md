@@ -1,6 +1,6 @@
 # State of Milestone 1
 
-Milestone 1 is closed with step 12. Step 13 starts only after Karthikeyan's go-ahead; the order of all steps is in `ROADMAP.md`. Every tick carries one line of proof, taken from a command on December 25, 2026.
+Milestone 1 is closed with step 12. The board gave its go for steps 13 to 16 and wants to look at the first real report after step 16, so step 17 waits. The order of all steps is in `ROADMAP.md`. Every tick carries one line of proof, taken from a command on December 25, 2026.
 
 ## Blocked
 
@@ -92,6 +92,12 @@ On December 25, 2026. The details are in section 13 of the spec.
 7. **`simulated`:** a field in telemetry and measurement lines.
 8. **CPU-04 without a calibrated factor:** compared with itself; the rule with 12 cycles is gone.
 
+The board's sign-off on the three notes of step 12, also on December 25, 2026:
+
+9. **AI-03:** the proposed mark, a KL value of 0.10, is approved as built.
+10. **SSD-04 and SSD-05:** the stronger plants for phones are approved as built.
+11. **CPU-04 on the first day,** all cores against one cold core: OK from 0.50, NOTE from 0.25, FAIL below 0.25. Against `baseline_ref` the marks stay at 0.80 and 0.50.
+
 ## Questions for the board
 
 None.
@@ -99,5 +105,3 @@ None.
 ## What Milestone 2 needs first
 
 The Linux adapter with a real reading of temperature, battery, memory and drive, because the watchdog must see before anything puts a load on the machine. Then the runner, then CPU-02 as the first real test.
-
-**To measure there:** CPU-04 without a calibrated factor compares all cores under load with a short burst on one cold core. A laptop whose clock under full load is less than half of that burst would get a FAIL and a blocked AI setup without being broken. And a brake that is already on during the burst stays unseen. Real machines must show how often that happens.
