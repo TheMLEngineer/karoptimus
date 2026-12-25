@@ -192,14 +192,41 @@ def hidden_hot_spot(bench: Linux) -> Found:
                  hot_spot(seen.hot["gpu0"], limit, seen.load_s))
 
 
-def speeding_up(calm: dict[str, float], hot: dict[str, float]) -> Measurement:
-    """The fan that gains least. One that stands still at rest speeds up as soon as it turns."""
+def fan_is_fine(idle: float, load: float, zone_c: float | None, rules: dict) -> bool:
+    """A fan does its work in one of five ways. An unknown temperature never helps it."""
+    def cooler_than(limit_c: float) -> bool:
+        return zone_c is not None and zone_c < limit_c
+    if load <= 0:
+        return cooler_than(rules["still_max_c"])                                    # nobody needs it yet
+    if idle <= 0:
+        return True                                                                 # it stood still and turns now
+    return (load / idle >= rules["ramp_ratio"] or load - idle >= rules["ramp_rpm"]  # it speeds up
+            or (load >= rules["high_rpm"] and load >= rules["high_ratio"] * idle)   # it was near its top already
+            or (load >= rules["cool_rpm"] and cooler_than(rules["cool_max_c"])))    # that much is enough
+
+
+def judge_fans(calm: dict[str, float], hot: dict[str, float], zones: dict[str, float | None],
+               rules: dict) -> Measurement:
+    """All fans, and the raw values of the one that gained least. A stuck one goes first."""
     both = [name for name in calm if name in hot]
-    gains = {name: hot[name] / max(calm[name], 1.0) if hot[name] else 0.0 for name in both}
-    weakest = min(gains, key=gains.get)
-    return Measurement([metric("weakest_fan_ratio", gains[weakest], "ratio", 3),
-                        metric("rpm_load", hot[weakest], "rpm"), metric("rpm_idle", max(calm[weakest], 1.0), "rpm"),
-                        metric("fan", weakest, "text")], coverage=f"{len(both)} fans, at rest and hot")
+    fine = {name: fan_is_fine(calm[name], hot[name], zones.get(name), rules) for name in both}
+    shown = min(both, key=lambda name: (fine[name], hot[name] / max(calm[name], 1.0)))
+    told = ", ".join(f"{name} {calm[name]:.0f} to {hot[name]:.0f} rpm"
+                     + (f" at {zones[name]:.0f} °C" if zones.get(name) is not None else "") for name in both)
+    zone = [metric("zone_temp_load_c", zones[shown], "C", 1)] if zones.get(shown) is not None else []
+    return Measurement([metric("stuck_fans", sum(not good for good in fine.values()), "count"),
+                        metric("rpm_load", hot[shown], "rpm"), metric("rpm_idle", calm[shown], "rpm"), *zone,
+                        metric("fan", shown, "text")], coverage=f"at rest and hot: {told}")
+
+
+def zone_heat(late: dict[str, list[dict]], fans: list[str]) -> dict[str, float | None]:
+    """What each fan has to cool, by its name: the processor, the card, or whatever is hotter."""
+    def middle(device: str) -> float | None:
+        heat = [look["temp_c"] for look in late.get(device, []) if "temp_c" in look]
+        return statistics.median(heat) if heat else None
+    cpu, card = middle("cpu"), middle("gpu0")
+    hotter = max((heat for heat in (cpu, card) if heat is not None), default=None)
+    return {name: cpu if "cpu" in name.lower() else card if "gpu" in name.lower() else hotter for name in fans}
 
 
 @probe("COOL-06")
@@ -207,11 +234,12 @@ def every_fan(bench: Linux) -> Found:
     """At rest means the lowest speed that this fan has shown before the load, now or in an earlier run.
 
     The beginning of the run counts too: after an hour of tests a fan needs longer to calm down than anybody waits."""
-    seen, history = heat_run(bench), bench.run.history
+    seen, history, rules = heat_run(bench), bench.run.history, bench.run.params("COOL-06")
     if not set(seen.fans_calm) & set(seen.fans_hot):
         raise NotChecked("NO_SENSOR", "no fan tells its speed")
     calm = {name: min(rpm, bench.fans_before.get(name, rpm), history.lowest(f"rest_rpm_{name}") or rpm)
             for name, rpm in seen.fans_calm.items()}
     bench.run.values |= {f"rest_rpm_{name}": rpm for name, rpm in calm.items()}
-    stuck = next(name for name in calm if name in seen.fans_hot)
-    return Found(speeding_up(calm, {**seen.fans_hot, stuck: max(calm[stuck], 1.0)}), speeding_up(calm, seen.fans_hot))
+    zones, stuck = zone_heat(seen.late, list(calm)), next(name for name in calm if name in seen.fans_hot)
+    return Found(judge_fans(calm | {stuck: 2400.0}, seen.fans_hot | {stuck: 2400.0}, zones | {stuck: 85.0}, rules),
+                 judge_fans(calm, seen.fans_hot, zones, rules))

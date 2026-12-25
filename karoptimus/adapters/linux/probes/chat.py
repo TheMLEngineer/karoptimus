@@ -18,7 +18,7 @@ from karoptimus.adapters.linux import models
 from karoptimus.adapters.linux.bench import Linux, probe
 from karoptimus.adapters.linux.crew import pause
 from karoptimus.adapters.linux.engine import Answer, Engine
-from karoptimus.adapters.linux.probes.ai import OTHER, PROMPT
+from karoptimus.adapters.linux.probes.ai import OTHER, PROMPT, shares
 from karoptimus.engine import roofline
 
 
@@ -98,19 +98,22 @@ def fresh_starts(bench: Linux, tokens: int = 128) -> Found:
 
 @probe("AI-05")
 def long_chat(bench: Linux) -> Found:
+    """The forecast knows only the short chat. The long one then tells how fast the chat memory is really read, and
+    the history keeps that for later forecasts."""
     if not bench.nvidia:
         raise NotChecked("NO_SENSOR", "the card doesn't tell how much memory is free")
     header, go_on = bench.header(), bench.run.go_on
     context = min(16384, header.fact(".context_length"))
-    kv_gb, weights_gb = header.cache_bytes(context) / 1e9, header.bytes_per_token / 1e9
+    kv_gb = header.cache_bytes(context) / 1e9
     free = bench.nvidia.memory_gb()[0]
     if kv_gb + header.file_bytes / 1e9 + 0.5 > free:
         raise NotChecked("LOW_MEMORY", f"a chat of {context} tokens doesn't fit into {free:.1f} GB")
     gb_s = bench.run.values.get("vram_gb_s") or bench.card().copy_gb_s()
     short = bench.engine()
     short.write(OTHER, 32, go_on)
-    eta = roofline.calibrate(statistics.median(short.write(OTHER, 128, go_on).tok_s for _ in range(3)), gb_s,
-                             weights_gb)
+    first = statistics.median(short.write(OTHER, 128, go_on).tok_s for _ in range(3))
+    few = header.load(len(short.words(OTHER)) + 64, short.flash_attn)
+    machine = roofline.calibrate(first, gb_s, few, flash_attn=short.flash_attn)
     engine = Engine(bench.model(), context=context)
     try:
         left = bench.nvidia.memory_gb()[0]
@@ -118,18 +121,20 @@ def long_chat(bench: Linux) -> Found:
         piece = engine.words(OTHER + " ")
         text = (piece * (context // len(piece) + 1))[:context - 300]
         engine.write(text[:64], 32, go_on)
-        speed = engine.write(text, 256, go_on).tok_s
+        speed, flash = engine.write(text, 256, go_on).tok_s, engine.flash_attn
     finally:
         engine.close()
-    used = header.cache_bytes(len(text) + 128) / 1e9    # what one token really has to read from the memory of the chat
+    many = header.load(len(text) + 128, flash)      # only what is really in the chat, not the room for it
+    plan = roofline.forecast(machine, many)
+    bench.run.values[f"eta_kv {bench.model_name()}"] = roofline.refine(machine, (few, first), (many, speed)).eta_kv
 
     def measured(kv: float, tok_s: float) -> Measurement:
-        plan = roofline.forecast(gb_s, weights_gb + used, eta)
         return Measurement([metric("forecast_ratio", tok_s / plan.forecast_tok_s, "ratio", 3),
                             metric("tok_s", tok_s, "tok/s", 1),
                             metric("forecast_tok_s", plan.forecast_tok_s, "tok/s", 1),
                             metric("on_card", on_card == layers and left + kv_gb - kv > 0, "bool"),
-                            metric("kv_gb", kv, "GB", 3), metric("context_tokens", len(text) + 256, "count")], 3,
+                            metric("kv_gb", kv, "GB", 3), metric("context_tokens", len(text) + 256, "count"),
+                            *shares(machine, flash)], 3,
                            f"256 tokens after a chat of {len(text)}")
     return Found(measured(left + kv_gb + 4, speed), measured(kv_gb, speed))
 

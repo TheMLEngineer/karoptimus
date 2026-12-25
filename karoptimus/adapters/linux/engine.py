@@ -38,7 +38,10 @@ def _logprob_of_the_best(logits: np.ndarray) -> float:
 
 class Engine:
     def __init__(self, model: Path, context: int = CONTEXT, layers: int = -1):
-        """With `layers` 0 the processor does everything, and the card isn't asked for anything."""
+        """With `layers` 0 the processor does everything, and the card isn't asked for anything.
+
+        Flash attention is asked for by name. Without it long chats take half as long again, and the default of the
+        package is off."""
         global _LISTENER
         try:
             import llama_cpp
@@ -49,8 +52,15 @@ class Engine:
         llama_cpp.llama_log_set(_LISTENER, ctypes.c_void_p())
         begin = len(_LOG)
         self._llama = llama_cpp.Llama(str(model), n_gpu_layers=layers, n_ctx=context, verbose=False, seed=1,
-                                      offload_kqv=layers != 0, op_offload=layers != 0)
+                                      offload_kqv=layers != 0, op_offload=layers != 0, flash_attn=True)
         self.log = "".join(_LOG[begin:])
+        self.context = context
+
+    @property
+    def flash_attn(self) -> bool:
+        """What the engine says it does, not what it was asked for. Some models can't, and then it says so."""
+        return bool(re.search(r"flash_attn\s*=\s*(?:enabled|1)\b", self.log)) and not re.search(
+            r"flash_attn.*(?:forcing off|not compatible|disabled)", self.log)
 
     def placement(self) -> tuple[int, int, str]:
         """Layers on the card, all layers, and the name of the chip that holds them."""

@@ -68,11 +68,11 @@ def test_every_ratio_can_be_calculated_again(demo_bundle):
             rule = {"headroom_gb": lambda a, b: a - b, "wrong_products": max}.get(name, lambda a, b: a / b)
             assert values[name] == pytest.approx(rule(first, second), abs=1e-4), name
             calculated.add(name)
-    # The rest belongs to plants, to runs with less evidence, to the fan that the made-up laptop doesn't have,
-    # or to SSD-06, which L3 leaves out.
+    # The rest belongs to plants, to runs with less evidence, or
+    # to SSD-06, which L3 leaves out.
     assert raw_inputs.keys() - calculated == {
-        "kl_separation", "ratio_self", "bandwidth_vs_baseline", "weakest_fan_ratio",
-        "read_vs_baseline", "p99_vs_baseline", "round_spread", "round_trend"}
+        "kl_separation", "ratio_self", "bandwidth_vs_baseline", "read_vs_baseline",
+        "p99_vs_baseline", "round_spread", "round_trend"}
 
 
 def test_less_evidence_survives_the_bundle(tmp_path):

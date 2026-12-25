@@ -47,7 +47,7 @@ EDGES = {
     "COOL-04": [({"heat_resistance_vs_best": 1.2}, OK), ({"heat_resistance_vs_best": above(1.2)}, NOTE)],
     "COOL-05": [({"thermal_brake": True, "margin_c": 15}, NOTE), ({"thermal_brake": True, "margin_c": below(15)}, OK),
                 ({"margin_c": 15}, OK)],
-    "COOL-06": [({"weakest_fan_ratio": above(1.0)}, OK), ({"weakest_fan_ratio": 1.0}, NOTE)],
+    "COOL-06": [({"stuck_fans": 0}, OK), ({"stuck_fans": 1}, NOTE)],
     "CPU-01": WRONG,
     "CPU-02": WRONG,
     "CPU-03": WRONG,

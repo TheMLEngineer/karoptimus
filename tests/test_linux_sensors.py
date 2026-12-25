@@ -38,7 +38,7 @@ def small(tmp_path):
 
 def test_the_processor_is_read_from_the_sensor_for_the_whole_chip(small):
     look = small[0].cpu()
-    assert look.values == {"temp_c": 71.0, "clock_mhz": 4100, "fan_rpm": 4800.0}
+    assert look.values == {"temp_c": 71.0, "clock_mhz": 4100}
     assert look.missing == {"power_w": "NO_SENSOR"}
     assert (look.readings[0].device, look.readings[0].temp_limit_c) == ("cpu", 100.0)
 
@@ -53,6 +53,17 @@ def test_the_point_where_the_chip_switches_off_comes_only_from_its_own_zone(smal
     write(folder / "sys/class/thermal", {"thermal_zone1/trip_point_1_type": "critical",
                                          "thermal_zone1/trip_point_1_temp": 115000})
     assert Sensors(folder / "sys", folder / "proc", folder).cpu().readings[0].shutdown_c == 115.0
+
+
+def test_the_fans_are_asked_once_a_second_at_most(small):
+    sensors, folder, clock = small
+    assert sensors.fan().values == {"fan_rpm": 4800.0}
+    write(folder / "sys", {"class/hwmon/hwmon2/fan1_input": 2400})
+    clock[0] += 0.9
+    assert sensors.fans() == {"cpu_fan": 4800.0} and sensors.fan().values == {"fan_rpm": 4800.0}
+    clock[0] += 0.1
+    assert sensors.fans() == {"cpu_fan": 2400.0}
+    assert {source.name: source.every_s for source in sensors.sources()}["hwmon fans"] == 1.0
 
 
 def test_battery_lid_and_memory_reach_the_watchdog(small):

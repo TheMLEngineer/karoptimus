@@ -7,6 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from karoptimus.engine import roofline
 from karoptimus.engine.room import enough_for
 
 NAME = "qwen2.5-0.5b-instruct-q4_k_m.gguf"      # Apache-2.0, 491 MB
@@ -87,6 +88,14 @@ class Header:
         """The KV cache in FP16: two values per layer, token and channel."""
         width = self.fact(".embedding_length") // self.fact(".attention.head_count")
         return 2 * 2 * self.layers * context * width * self.fact(".attention.head_count_kv")
+
+    def load(self, tokens: float, flash_attn: bool, kind: str = "F16") -> roofline.Load:
+        """What one token reads while so many tokens are in the chat."""
+        heads = self.fact(".attention.head_count")
+        width = self.fact(".embedding_length") // heads
+        return roofline.Load(self.bytes_per_token / 1e9,
+                             roofline.kv_gb(self.layers, tokens, self.fact(".attention.head_count_kv"), width, kind),
+                             0.0 if flash_attn else roofline.scores_gb(self.layers, heads, tokens))
 
     @property
     def bytes_per_token(self) -> int:

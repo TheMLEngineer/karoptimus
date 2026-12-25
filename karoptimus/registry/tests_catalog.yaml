@@ -111,7 +111,8 @@ levels:
 shown_metrics: [charger_w, first_10_s_ratio, free_gb, gb_tested, gb_fitted, mb_s, jitter_ms, tok_s, ttft_ms, peak_gb,
                 temp_limit_c, longest_dispatch_ms, filled_gb, chip_in_use, eta, gb_per_token, runs, temp_idle_c, temp_hot_c,
                 power_w, fan, worst_curve, speed_after_ratio, charge_start_pct, p50_ms, p99_gap_s, kv_gb, context_tokens,
-                largest_batch, clean_starts, starts, error_at_h, xid_numbers]
+                largest_batch, clean_starts, starts, error_at_h, xid_numbers, rpm_load, rpm_idle,
+                zone_temp_load_c, t0_ms, eta_w, eta_kv, flash_attn, kv_dtype]
 
 # The raw values behind every derived one. A line that holds a derived value must hold these too, so that a reader can
 # calculate it again. If nothing else is said, the derived value is the first one divided by the second.
@@ -121,7 +122,6 @@ raw_inputs:
   capacity_ratio: [full_charge_wh, design_wh]
   hot_speed_ratio: [hot_speed, cold_speed]
   heat_resistance_vs_best: [c_per_w, best_c_per_w]
-  weakest_fan_ratio: [rpm_load, rpm_idle]
   clock_ratio: [effective_ghz, base_ghz]
   ratio_self: [ns_per_add_ref, ns_per_add_now]
   slowest_core_ratio: [slowest_core_s, median_core_s]
@@ -338,15 +338,16 @@ tests:
 - id: COOL-06
   part: Cooling
   name: "Fans"
-  threshold_text: "OK: every fan speeds up · NOTE: one does not · FAIL: never"
+  threshold_text: "OK: every fan starts, speeds up by 15% or 300 rpm, already runs near its top, or its zone stays cool · NOTE: one does none of that · FAIL: never"
   platforms: {linux: RUN, windows: "NOT_CHECKED:NO_SENSOR", macos: "NOT_CHECKED:NO_SENSOR", android: "N/A:NO_FAN", web: null}
+  method_params: {still_max_c: 65, ramp_ratio: 1.15, ramp_rpm: 300, high_rpm: 4000, high_ratio: 0.90, cool_rpm: 2500, cool_max_c: 70}
   marks:
-    - {status: NOTE, all: [{metric: weakest_fan_ratio, op: "<=", value: 1.0}]}
+    - {status: NOTE, all: [{metric: stuck_fans, op: ">=", value: 1}]}
   plant:
     fault_class: READING
     expect: NOTE
     metrics:
-      - {name: weakest_fan_ratio, value: 1.0, unit: ratio}
+      - {name: stuck_fans, value: 1, unit: count}
   suspect: hardware
   blocks_ai: false
   needs_machines: 0

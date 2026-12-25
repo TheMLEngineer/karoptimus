@@ -1,6 +1,7 @@
 """Tests with a real language model on the card."""
 
 import statistics
+from dataclasses import replace
 
 from karoptimus.adapters.base import Found, Measurement, NotChecked, metric
 from karoptimus.adapters.linux import models
@@ -32,18 +33,27 @@ def the_right_chip(bench: Linux) -> Found:
                  measured(on_card, fits, f"the engine's own log for {layers} layers"))
 
 
+def shares(machine: roofline.Machine, flash_attn: bool) -> list[dict]:
+    """What the forecast is made of, so that anybody can work it out again."""
+    return [metric("t0_ms", machine.t0_ms, "ms", 4), metric("eta_w", machine.eta_w, "ratio", 3),
+            metric("eta_kv", machine.eta_kv, "ratio", 3), metric("flash_attn", flash_attn, "bool"),
+            metric("kv_dtype", "F16", "text")]
+
+
 @probe("AI-01")
 def the_forecast(bench: Linux, tokens: int = 256) -> Found:
-    """eta comes from this machine's best runs. On the first day it's measured with one text and used on another."""
+    """t0 comes from this machine's best runs. On the first day it's measured with one text and used on another."""
     engine, header, go_on = bench.engine(), bench.header(), bench.run.go_on
     gb_s = bench.run.values.get("vram_gb_s") or bench.card().copy_gb_s()
-    gb = header.bytes_per_token / 1e9
+    flash, before = engine.flash_attn, len(engine.words(OTHER))
+    load = header.load(before + tokens / 2, flash)
     engine.write(OTHER, 32, go_on)      # the first words also pay for waking up
     first = statistics.median(engine.write(OTHER, tokens, go_on).tok_s for _ in range(3))
-    known = bench.run.history.reference(f"eta {bench.model_name()}")
-    eta = known or roofline.calibrate(first, gb_s, gb)
-    bench.run.values[f"eta {bench.model_name()}"] = roofline.calibrate(first, gb_s, gb)
-    plan = roofline.forecast(gb_s, gb, eta)
+    now, name = roofline.calibrate(first, gb_s, load, flash_attn=flash), f"t0_ms {bench.model_name()}"
+    known = bench.run.history.reference(name, higher_is_better=False)
+    bench.run.values[name] = now.t0_ms
+    machine = replace(now, t0_ms=known) if known else now
+    plan = roofline.forecast(machine, load)
 
     def measured(speeds: list[float], first_ms: float) -> Measurement:
         tok_s = statistics.median(speeds)
@@ -52,9 +62,9 @@ def the_forecast(bench: Linux, tokens: int = 256) -> Found:
                             metric("share_of_limit", tok_s / plan.limit_tok_s, "ratio", 3),
                             metric("tok_s", tok_s, "tok/s", 1),
                             metric("forecast_tok_s", plan.forecast_tok_s, "tok/s", 1),
-                            metric("limit_tok_s", plan.limit_tok_s, "tok/s", 1), metric("eta", eta, "ratio", 3),
-                            metric("ttft_ms", first_ms, "ms", 1), metric("gb_per_token", gb, "GB", 4)], 3,
-                           f"{len(speeds)} times {tokens} tokens, eta from {source}")
+                            metric("limit_tok_s", plan.limit_tok_s, "tok/s", 1), metric("eta", plan.eta, "ratio", 3),
+                            metric("ttft_ms", first_ms, "ms", 1), metric("gb_per_token", load.gb, "GB", 4),
+                            *shares(machine, flash)], 3, f"{len(speeds)} times {tokens} tokens, t0 from {source}")
     slow = engine.write(PROMPT, 64, go_on, wait=1.0)
     real = [engine.write(PROMPT, tokens, go_on) for _ in range(3)]
     return Found(measured([slow.tok_s], slow.first_s * 1000),

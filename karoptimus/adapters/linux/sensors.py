@@ -15,6 +15,7 @@ from karoptimus.engine.room import room
 from karoptimus.engine.telemetry import Look, Source
 from karoptimus.engine.watchdog import Reading
 
+FANS_EVERY_S = 1.0
 PAGE = os.sysconf("SC_PAGE_SIZE") if hasattr(os, "sysconf") else 4096
 
 
@@ -33,6 +34,7 @@ class Sensors:
         self.battery = next((supply for supply, kind in supplies.items() if kind == "Battery"), None)
         self._mains = [supply for supply, kind in supplies.items() if kind == "Mains"]
         self._swap: tuple[float, float] | None = None
+        self._fans: tuple[float, dict[str, float]] | None = None
         self._cpu_shutdown_c = self._shutdown_c()
 
     # ---- Processor ----
@@ -59,11 +61,6 @@ class Sensors:
             values["clock_mhz"] = round(statistics.median(known))
         else:
             missing["clock_mhz"] = "NO_SENSOR"
-        fans = self.fans()
-        if fans:
-            values["fan_rpm"] = fans.get("cpu_fan", max(fans.values()))
-        else:
-            missing["fan_rpm"] = "NO_SENSOR"
         missing["power_w"] = why_missing(self.sys / "class/powercap/intel-rapl:0/energy_uj")
         limit = number(Path(str(heat).replace("_input", "_crit")), 1000) if heat else None
         return Look(values, missing, (Reading("cpu", temp_c=values.get("temp_c"), temp_limit_c=limit,
@@ -89,8 +86,25 @@ class Sensors:
                   (self.sys / "devices/system/cpu").glob("cpu[0-9]*/thermal_throttle/package_throttle_count")]
         return int(max((count for count in counts if count is not None), default=0))    # all cores tell the same
 
+    def fan(self) -> Look:
+        fans = self.fans()
+        if not fans:
+            return Look({}, {"fan_rpm": "NO_SENSOR"})
+        return Look({"fan_rpm": fans.get("cpu_fan", max(fans.values()))})
+
     def fans(self) -> dict[str, float]:
-        """Every fan that has a name, in turns per minute."""
+        """Every fan that has a name, in turns per minute.
+
+        Each question goes to the firmware of the laptop, and that has more important things to do. So it's asked once
+        a second at most, whoever wants to know."""
+        now = self._clock()
+        if self._fans and now - self._fans[0] < FANS_EVERY_S * 0.95:
+            return dict(self._fans[1])
+        found = self._ask_fans()
+        self._fans = (now, found)
+        return dict(found)
+
+    def _ask_fans(self) -> dict[str, float]:
         found = {}
         for chip in self._chips.values():
             for label in sorted(chip.glob("fan*_label")):
@@ -161,7 +175,8 @@ class Sensors:
         return Look({"temp_c": heat}, {}, tuple(readings))
 
     def sources(self) -> list[Source]:
-        return [Source("sysfs", "cpu", self.cpu), Source("procfs", "machine", self.machine),
+        return [Source("sysfs", "cpu", self.cpu), Source("hwmon fans", "cpu", self.fan, every_s=FANS_EVERY_S),
+                Source("procfs", "machine", self.machine),
                 Source("hwmon nvme", "ssd0", self.drive, every_s=1.0)]
 
 

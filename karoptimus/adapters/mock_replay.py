@@ -16,7 +16,7 @@ CLEAN = {
     "COOL-03": {"hw_brake": False, "margin_c": 18, "any_brake": False},
     "COOL-04": {"heat_resistance_vs_best": 1.04},
     "COOL-05": {"thermal_brake": False, "margin_c": 18},
-    "COOL-06": {"weakest_fan_ratio": 1.8},
+    "COOL-06": {"stuck_fans": 0},
     "CPU-01": {"mismatches": 0},
     "CPU-02": {"mismatches": 0},
     "CPU-03": {"mismatches": 0},

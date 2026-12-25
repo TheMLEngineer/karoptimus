@@ -115,14 +115,80 @@ def test_the_weaker_end_sets_the_limit_of_the_link(tmp_path):
     assert graphics.link_limits(tmp_path / "card") == (8, 4)
 
 
-def test_the_forecast():
-    eta = roofline.calibrate(200, 500, 0.5)
-    assert eta == pytest.approx(0.2)
-    plan = roofline.forecast(500, 5, eta)
-    assert (plan.limit_tok_s, plan.forecast_tok_s) == (100, pytest.approx(20))
-    for wrong in ((0, 1, 1), (1, 0, 1), (1, 1, 0)):
+def test_the_forecast_by_hand():
+    small = roofline.Load(0.4)
+    machine = roofline.calibrate(500, 500, small)        # 2 ms, of which 0.4 / (0.8 x 500) = 1 ms are reading
+    assert (machine.t0_ms, machine.eta_w, machine.eta_kv) == (pytest.approx(1), 0.8, pytest.approx(0.64))
+    assert roofline.forecast(machine, small).forecast_tok_s == pytest.approx(500)
+    large = roofline.forecast(machine, roofline.Load(8, 0.64))      # 1 + 20 + 2 ms
+    assert large.forecast_tok_s == pytest.approx(1000 / 23) and large.limit_tok_s == pytest.approx(500 / 8.64)
+    assert roofline.calibrate(300, 60, roofline.Load(0.1), on_card=False).eta_w == 0.70
+
+
+def test_one_factor_for_all_sizes_would_be_far_too_low_for_a_large_model():
+    machine = roofline.calibrate(500, 500, roofline.Load(0.4))
+    old = 500 * 0.4 / 8         # tokens per second, scaled by size alone
+    assert roofline.forecast(machine, roofline.Load(8)).forecast_tok_s > 1.8 * old
+
+
+def test_the_memory_of_the_chat():
+    assert roofline.kv_gb(24, 1000, 2, 64) == pytest.approx(2 * 24 * 1000 * 2 * 64 * 2 / 1e9)
+    for kind, share in (("Q8_0", 1.0625 / 2), ("Q4_0", 0.5625 / 2)):
+        assert roofline.kv_gb(24, 1000, 2, 64, kind) == pytest.approx(share * roofline.kv_gb(24, 1000, 2, 64))
+    assert roofline.scores_gb(24, 14, 1000) == pytest.approx(2 * 24 * 14 * 1000 * 4 / 1e9)
+
+
+def test_the_measured_long_chat_of_december_26():
+    """RTX 4090 Laptop, 505 GB/s: 1.746 ms with an empty chat, 2.239 ms with 15,900 tokens, 3.467 without flash."""
+    def load(tokens, flash):
+        scores = 0 if flash else roofline.scores_gb(24, 14, tokens)
+        return roofline.Load(0.39186, roofline.kv_gb(24, tokens, 2, 64), scores)
+    machine = roofline.calibrate(1000 / 1.746, 505.3, load(100, True))
+    assert 1000 / 2.239 / roofline.forecast(machine, load(15980, True)).forecast_tok_s == pytest.approx(1.05, abs=0.03)
+    without = roofline.calibrate(1000 / 1.836, 505.3, load(100, False), flash_attn=False)
+    assert without.eta_kv == 0.45
+    assert 1000 / 3.467 / roofline.forecast(without, load(15980, False)).forecast_tok_s > 0.80
+
+
+def test_a_second_point_turns_a_guess_into_a_measurement():
+    true = roofline.Machine(500, 0.7, 0.9, 0.5)
+    small, chat, large = roofline.Load(0.4), roofline.Load(0.4, 0.5), roofline.Load(5, 0.1)
+
+    def speed(load):
+        return roofline.forecast(true, load).forecast_tok_s
+    start = roofline.calibrate(speed(small), 500, small)
+    assert roofline.refine(start, (small, speed(small)), (chat, speed(chat))).eta_kv == pytest.approx(0.5)
+    better = roofline.refine(start, (small, speed(small)), (large, speed(large)))
+    assert better.eta_w == pytest.approx(0.9, abs=0.02) and better.t0_ms == pytest.approx(0.7, abs=0.05)
+    assert roofline.refine(start, (small, 500), (chat, 600)) == start       # longer and faster: that point is wrong
+
+
+def test_a_machine_that_is_better_than_usual_has_no_negative_overhead():
+    machine = roofline.calibrate(110, 500, roofline.Load(4))
+    assert machine.t0_ms == 0 and machine.eta_w == pytest.approx(0.88)
+    assert roofline.forecast(machine, roofline.Load(4)).forecast_tok_s == pytest.approx(110)
+
+
+def test_a_forecast_from_nothing_is_refused():
+    fine = roofline.Machine(1, 0, 1, 1)
+    for machine, load in ((roofline.Machine(0, 0, 1, 1), roofline.Load(1)), (fine, roofline.Load(0)),
+                          (roofline.Machine(1, 0, 0, 1), roofline.Load(1))):
         with pytest.raises(ValueError):
-            roofline.forecast(*wrong)
+            roofline.forecast(machine, load)
+    with pytest.raises(ValueError):
+        roofline.calibrate(0, 1, roofline.Load(1))
+    assert roofline.Forecast(100, 250).eta == 1.0 and roofline.Forecast(100, 0.1).eta == 0.01
+
+
+@pytest.mark.parametrize("log, on", [
+    ("llama_context: flash_attn            = enabled", True), ("llama_context: flash_attn = disabled", False),
+    ("flash_attn = 1", True), ("flash_attn = 0", False), ("", False),
+    ("flash_attn = enabled\nllama_init: flash_attn is not compatible with Grok - forcing off", False)])
+def test_flash_attention_is_what_the_engine_says(log, on):
+    from karoptimus.adapters.linux.engine import Engine
+    engine = object.__new__(Engine)
+    engine.log = log
+    assert engine.flash_attn == on
 
 
 def test_every_value_that_a_plant_shows_is_known_to_the_recorder():
@@ -157,11 +223,29 @@ def test_a_brake_far_below_the_limit_points_to_a_hot_spot():
     assert status("COOL-05", heat.hot_spot([normal, {"temp_c": 65.0, "throttle": ["THERMAL"]}], 87.0, 1)) == "NOTE"
 
 
-def test_the_fan_that_gains_least_counts():
-    calm = {"cpu": 2400.0, "gpu": 0.0}
-    assert status("COOL-06", heat.speeding_up(calm, {"cpu": 4800.0, "gpu": 3000.0})) == "OK"
-    assert status("COOL-06", heat.speeding_up(calm, {"cpu": 2400.0, "gpu": 3000.0})) == "NOTE"
-    assert status("COOL-06", heat.speeding_up(calm, {"cpu": 4800.0, "gpu": 0.0})) == "NOTE"
+@pytest.mark.parametrize("idle, load, zone_c, fine", [
+    (0, 1200, 85, True),                                                    # it stood still and turns
+    (0, 0, 64.9, True), (0, 0, 65, False), (3000, 0, 90, False), (0, 0, None, False),
+    (2400, 2760, 85, True), (2400, 2699, 85, False),                        # 15% more
+    (1000, 1150, 85, True), (3000, 3300, 85, True), (3000, 3299, 85, False),     # or 300 rpm more
+    (4800, 4800, 95, True), (4400, 4000, 95, True), (4500, 4000, 95, False), (3999, 3999, 95, False),
+    (2500, 2500, 69.9, True), (2500, 2500, 70, False), (2499, 2499, 60, False), (2500, 2500, None, False),
+    (2400, 2400, 85, False),                                                # the planted fault
+])
+def test_a_fan_does_its_work_in_one_of_five_ways(idle, load, zone_c, fine):
+    rules = TESTS["COOL-06"]["method_params"]
+    assert heat.fan_is_fine(idle, load, zone_c, rules) == fine
+    result = heat.judge_fans({"cpu_fan": idle, "other": 0}, {"cpu_fan": load, "other": 900}, {"cpu_fan": zone_c}, rules)
+    assert status("COOL-06", result) == ("OK" if fine else "NOTE")
+    shown = {metric["name"]: metric["value"] for metric in result.metrics}
+    assert fine or (shown["fan"], shown["rpm_idle"], shown["rpm_load"]) == ("cpu_fan", idle, load)
+
+
+def test_each_fan_is_compared_with_the_heat_of_its_own_zone():
+    late = {"cpu": [{"temp_c": 90.0}, {"fan_rpm": 4800}], "gpu0": [{"temp_c": 70.0}]}
+    names = ["cpu_fan", "gpu_fan", "mid_fan"]
+    assert heat.zone_heat(late, names) == {"cpu_fan": 90.0, "gpu_fan": 70.0, "mid_fan": 90.0}
+    assert heat.zone_heat({}, names) == dict.fromkeys(names)
 
 
 # ---- The model file ----
