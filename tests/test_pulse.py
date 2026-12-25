@@ -336,7 +336,8 @@ def test_the_autostart_writes_three_things_and_takes_them_away(tmp_path, monkeyp
     capsys.readouterr()
 
 
-def test_a_file_of_somebody_else_is_never_touched(tmp_path):
+def test_a_file_of_somebody_else_is_never_touched(tmp_path, monkeypatch):
+    monkeypatch.setattr(autostart.sys, "executable", "/opt/a folder/python")
     foreign = tmp_path / "autostart/karoptimus-pulse.desktop"
     foreign.parent.mkdir()
     foreign.write_text("mine")
