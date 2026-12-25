@@ -36,7 +36,7 @@ Nothing.
 
 1. **Publishing.** The build prompt says nothing leaves the machine. Karthikeyan's newer message asks to publish. The newer message wins for GitHub only, and only after all eight points were proven without a remote. PyPI, karoptimus.com and all other repositories stay untouched.
 2. **File names.** The spec and the chart arrived with a "1" at the end of their names. They are stored without it, with unchanged bytes.
-3. **Missing PNG.** `KarOptimus-flow-chart.png` was not attached. It's not in `spec/`, and no replacement was made.
+3. **PNG of the chart.** It was not attached. At Karthikeyan's request, `spec/KarOptimus-flow-chart.png` was rendered from the SVG with headless Chrome at twice the size; all 245 labels are visible.
 4. **Commit line.** Commits carry the `Co-Authored-By` line because the build prompt asks for it.
 5. **Build backend `uv_build`.** The installed `uv` contains it, so nothing beyond the five allowed packages (and what they need) was downloaded.
 6. **Files beyond the layout:** `.gitattributes` (the same bytes on every system, because files are hashed), `tools/sabotage.py`, `tests/fixtures`.
