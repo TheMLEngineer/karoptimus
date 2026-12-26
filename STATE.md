@@ -4,7 +4,8 @@ Milestone 1 is closed with step 12. Milestone 2, steps 13 to 18, was built a sec
 
 ## Blocked
 
-Nothing.
+- **Step 27, packages:** waits for Karthikeyan's decision, see that step below. The brief for Milestone 4 breaks off in step 26, and the rest was asked for.
+- Three questions for the board are open, see "Questions for the board".
 
 ## Steps
 
