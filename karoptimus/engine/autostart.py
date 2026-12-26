@@ -74,7 +74,7 @@ def install(config: Path | None = None) -> list[Path]:
         raise FileExistsError(f"{strange[0].name} exists already and isn't from KarOptimus")
     for path, content in written.items():
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(content, encoding="utf-8")
+        path.write_text(content, encoding="utf-8", newline="\n")
     link = _link(config)
     link.parent.mkdir(parents=True, exist_ok=True)
     if not link.is_symlink():

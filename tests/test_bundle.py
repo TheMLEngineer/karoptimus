@@ -16,6 +16,7 @@ import pytest
 from conftest import ROOT, RUN_ID, detector_lines
 
 from karoptimus.adapters.mock_replay import MACHINE
+from karoptimus.cli.main import main
 from karoptimus.engine import bundle
 from karoptimus.engine.bundle import BundleError, canonical, replay
 from karoptimus.engine.recorder import Recorder
@@ -112,14 +113,16 @@ def test_the_zip_is_reproducible(demo_bundle):
     files = unpack(demo_bundle)
     assert bundle._pack(files) == demo_bundle
     with zipfile.ZipFile(io.BytesIO(demo_bundle)) as archive:
-        assert archive.namelist() == list(bundle.ALWAYS)
+        assert archive.namelist() == sorted(bundle.ALWAYS)
         assert {info.date_time for info in archive.infolist()} == {(1980, 1, 1, 0, 0, 0)}
 
 
 def test_the_zip_writer_gives_the_same_bytes_on_every_system():
     """A fixed hash. It would change if a Python version or a system wrote the zip in another way."""
     files = {name: name.encode() for name in bundle.ALWAYS}
-    assert bundle.sha256(bundle._pack(files)) == "10edc8f772a255e8b7b0882dc6d6e9665cb0288037f8e07dce71b7f289c708bf"
+    assert bundle.sha256(bundle._pack(files)) == "9e80218a386d092f2897b3d6b91e8999ef499ccac808b96bce27a10588ccad90"
+    assert bundle.sha256(bundle._pack(files, "0.1.0")) == (      # bundles of the first version stay readable
+        "10edc8f772a255e8b7b0882dc6d6e9665cb0288037f8e07dce71b7f289c708bf")
 
 
 @pytest.mark.parametrize("settings", [
@@ -168,7 +171,7 @@ def test_a_forged_verdict_or_report_shows_the_first_difference(demo_bundle):
     files["verdict.json"] = files["verdict.json"].replace(b'"status":"NOTE"', b'"status":"OK"')
     assert "verdict.json.tests" in replay(repack(files)).difference
     files = unpack(demo_bundle)
-    files["report.json"] = files["report.json"].replace(b'"suspect": "load"', b'"suspect": "driver"')
+    files["report.json"] = files["report.json"].replace(b'"suspect":"load"', b'"suspect":"driver"')
     assert replay(repack(files)).difference == (
         "report.json.verdict.suspect: the bundle says 'driver', the replay says 'load'")
     files = unpack(demo_bundle)
@@ -178,7 +181,7 @@ def test_a_forged_verdict_or_report_shows_the_first_difference(demo_bundle):
 
 def test_a_changed_measurement_changes_the_verdict(demo_bundle):
     files = unpack(demo_bundle)
-    old = b'{"name": "wrong_products", "value": 0, "unit": "count"}'
+    old = b'{"name":"wrong_products","unit":"count","value":0}'
     assert files["measurements.jsonl"].count(old) == 1
     files["measurements.jsonl"] = files["measurements.jsonl"].replace(old, old.replace(b"0", b"3"))
     result = replay(repack(files))
@@ -320,13 +323,14 @@ def build_from(files: dict[str, bytes], folder, level: str = "L4_BURN_IN") -> by
 def test_a_large_log_is_packed_and_replays_identically(large_run, tmp_path):
     data = build_from(large_run, tmp_path)
     files = unpack(data)
-    assert list(files) == [name if name != "telemetry.jsonl" else "telemetry.jsonl.gz" for name in bundle.ALWAYS]
+    assert list(files) == sorted(name if name != "telemetry.jsonl" else "telemetry.jsonl.gz" for name in bundle.ALWAYS)
     assert len(files["telemetry.jsonl.gz"]) < len(large_run["telemetry.jsonl"]) / 10
     assert gzip.decompress(files["telemetry.jsonl.gz"]) == large_run["telemetry.jsonl"]     # any gzip tool can read it
     result = replay(data)
     assert result.difference is None
     assert result.report["telemetry"] == {
-        "file": "telemetry.jsonl.gz", "sha256": bundle.sha256(files["telemetry.jsonl.gz"]), "lines": 5002, "loop_hz": 1}
+        "file": "telemetry.jsonl.gz", "sha256": bundle.sha256(large_run["telemetry.jsonl"]), "lines": 5002,
+        "loop_hz": 1}
     assert build_from(large_run, tmp_path) == data      # built twice, the same bytes
 
 
@@ -335,6 +339,51 @@ def test_packed_bytes_have_a_fixed_head():
     assert packed[:10].hex() == "1f8b08000000000000ff"      # deflate, no name, time 0, level 6, system unknown
     assert packed == bundle.gzip_bytes(b"karoptimus" * 1000)
     assert bundle.gunzip_bytes(packed, 10_000) == b"karoptimus" * 1000
+
+
+def deflated(text: bytes, level: int) -> bytes:
+    """The same text as another encoder would pack it: other bytes, equally valid."""
+    packer = zlib.compressobj(level, zlib.DEFLATED, -zlib.MAX_WBITS)
+    tail = struct.pack("<II", zlib.crc32(text), len(text))
+    return bundle._GZIP_HEAD + packer.compress(text) + packer.flush() + tail
+
+
+def test_another_encoder_gives_other_bytes_and_the_same_replay(large_run, tmp_path, monkeypatch):
+    """Python 3.14 on Windows packs with zlib-ng, Linux and macOS with zlib. A stranger must be able to replay both."""
+    built = {}
+    for level in (6, 9):
+        monkeypatch.setattr(bundle, "gzip_bytes", lambda text, level=level: deflated(text, level))
+        built[level] = build_from(large_run, tmp_path)
+    monkeypatch.setattr(bundle, "gzip_bytes", lambda text: pytest.fail("a replay never packs again"))
+    assert unpack(built[6])["telemetry.jsonl.gz"] != unpack(built[9])["telemetry.jsonl.gz"]
+    results = [replay(data) for data in built.values()]
+    assert [result.difference for result in results] == [None, None]
+    assert results[0].report == results[1].report and results[0].sha256 == results[1].sha256
+    for data in built.values():
+        start, size = data.index(bundle._GZIP_HEAD), len(data)
+        for place in (start + 500, start + 5000, 6, size - 10, data.rindex(b"PK\x01\x02") + 8):
+            damaged = bytearray(data)
+            damaged[place] ^= 1
+            path = tmp_path / "damaged.zip"
+            path.write_bytes(damaged)
+            assert main(["replay", str(path)]) == 4, place
+
+
+def test_a_packed_log_with_another_text_is_noticed(large_run, tmp_path):
+    files = unpack(build_from(large_run, tmp_path))
+    files["telemetry.jsonl.gz"] = bundle.gzip_bytes(large_run["telemetry.jsonl"].replace(b"41", b"42", 1))
+    assert "report.json.telemetry.sha256" in replay(repack(files)).difference
+
+
+def test_bundles_of_the_first_version_replay_as_they_are(large_run, tmp_path, monkeypatch):
+    with monkeypatch.context() as past:
+        past.setattr(bundle, "__version__", "0.1.0")
+        past.setattr(bundle, "_pack", lambda files, version="0.1.0", pack=bundle._pack: pack(files, version))
+        old = build_from(large_run, tmp_path)
+    files = unpack(old)
+    result = replay(old)
+    assert result.difference is None and list(files)[0] == "manifest.json"
+    assert result.report["telemetry"]["sha256"] == bundle.sha256(files["telemetry.jsonl.gz"])
 
 
 def test_the_threshold_is_exact(large_run, tmp_path, monkeypatch):

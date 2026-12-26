@@ -1540,7 +1540,9 @@ A replay judges the measurements again, so the bundle keeps them unjudged.
 
 **Canonical form:** UTF-8, keys sorted, no spaces, floats as Python's `repr`, no time and no run ID inside. It holds `detector_proof` (class and caught), `tests` (ID, status, reason code, blocks_ai, help code) and `verdict`. `karoptimus replay` judges `measurements.jsonl` and the events in `telemetry.jsonl` with the registry from the bundle, and must produce the same bytes as `verdict.json`.
 
-**Large logs:** from 1,000,000 bytes on, the telemetry is stored with gzip: level 6, no name, no time, always the same head. The other files stay as they are. SHA-256 covers the packed bytes. A replay unpacks them and never packs again, because another zlib version may pack the same text into other bytes. It refuses a strange head, a second gzip file behind the first, and more than 200 MB in total.
+**The zip:** names in alphabetical order, no compression, one fixed date, the same system and rights for every entry. All JSON has sorted keys and no spaces. Bundles of version 0.1.0 keep their own order, and the hash of the packed log in the report.
+
+**Large logs:** from 1,000,000 bytes on, the telemetry is stored with gzip: level 6, no name, no time, always the same head. The other files stay as they are. The manifest holds the SHA-256 of the packed bytes, and the report that of the text, because another encoder (zlib-ng in Python 3.14 on Windows) may pack the same text into other bytes. So a replay unpacks them and never packs again. It refuses a strange head, a second gzip file behind the first, and more than 200 MB in total.
 
 **Raw values travel along:** a real line that holds a derived value (a ratio, `headroom_gb`, `wrong_products`) also holds the values it was calculated from, for example `measured_gb_s` and `rated_gb_s` next to `bandwidth_ratio`. The catalog lists them as `raw_inputs`. The judge reads only the derived value; the raw ones let a person check it.
 

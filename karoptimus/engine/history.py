@@ -116,7 +116,7 @@ class History:
     def mark(self, running_test: str, ended: bool = False) -> None:
         """On the drive before a test begins, so that a frozen machine still tells which test it was."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        with open(self._mark_path(), "w", encoding="utf-8") as file:
+        with open(self._mark_path(), "w", encoding="utf-8", newline="\n") as file:
             json.dump({"ended": ended, "running_test": running_test}, file)
             file.flush()
             os.fsync(file.fileno())

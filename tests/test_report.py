@@ -171,7 +171,7 @@ def test_the_match_is_made_again_by_the_replay(made, tmp_path):
     data = bundle.build(tmp_path, installed_bytes(), machine, "L3_SOAK", models=installed_models_bytes())
     assert bundle.replay(data).difference is None and "match" in bundle.replay(data).report
     names = [entry["path"] for entry in bundle.replay(data).report["files"]]
-    assert names == ["tests_catalog.yaml", "models_catalog.yaml", "measurements.jsonl", "verdict.json"]
+    assert names == ["measurements.jsonl", "models_catalog.yaml", "tests_catalog.yaml", "verdict.json"]
 
 
 # ---- The commands ----

@@ -118,7 +118,7 @@ class _Place:
     def remember(self, order: Order, proof: str | None) -> None:
         new = self.meta.with_name(self.meta.name + ".new")
         new.write_text(json.dumps({"url": order.url, "size": order.size, "sha256": order.sha256, "if_range": proof}),
-                       encoding="utf-8")
+                       encoding="utf-8", newline="\n")
         os.replace(new, self.meta)
 
     def forget(self) -> None:
