@@ -1,3 +1,3 @@
 """KarOptimus judges hardware measurements against written marks. See README.md."""
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"

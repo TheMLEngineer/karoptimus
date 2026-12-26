@@ -377,6 +377,18 @@ Karthikeyan's decision: a wheel and a source package on GitHub, for `uvx` and `p
 
 Checked on this laptop: `cmake`, `ninja`, `g++` and `clang` are here. The headers of Vulkan, its compiler `glslc` and CUDA's `nvcc` are not. Without them llama.cpp can't be built for the card, and installing them needs root. So, as decided, nothing was built. AI-07 and GPU-05 keep saying `NO_ADAPTER`. The one missing step is `sudo apt install libvulkan-dev glslc spirv-headers`.
 
+### All checks before the merge, December 26, evening
+
+On this laptop with the RTX 4090, at `ae80b6d`:
+
+- [x] `pytest -q`: `1922 passed, 21 deselected`, none skipped, none xfailed. `ruff check .`: clean.
+- [x] `pytest -m hardware -q`: `6 passed` in 6 min 27 s. `pytest -m live -q`: `15 passed` in 3 min 21 s.
+- [x] `karoptimus verify-detector`: `4 of 4 = VERIFIED`. `python tools/extract_spec.py --check`: `same` for all 6 files.
+- [x] `python tools/sabotage.py` stopped at number 2: the answer to question 6 had changed the line of the judge that it breaks. The tool now looks for the new line, and prints `10 of 10 noticed` again. New: `--fits` tells in a second whether all ten places still exist, and GitHub asks that with every push. It isn't a test of the suite, because it would go red with every sabotage and make all of them look noticed.
+- [x] [GitHub](https://github.com/TheMLEngineer/karoptimus/actions/runs/51948478308): the normal tests on three systems with two Pythons, the live tests on three systems, the packages built and tried on three systems.
+
+The tag `v0.3.1-m3` names `4f60a8a`, the green end of Milestone 3. `v0.3.0-m3` stays where it was. The version is 0.4.0 now.
+
 ## What comes next
 
-Karthikeyan's answer about step 27 and the rest of the brief. Milestone 4 is not merged, and there is no tag for it.
+Milestone 4 goes into `main` with the tag `v0.4.0-m4` as soon as GitHub is green, and Milestone 5 starts on the branch `milestone-5` with the Android adapter.
