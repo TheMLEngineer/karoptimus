@@ -1,6 +1,6 @@
-# State of the work
+# State of Milestones 1 to 3
 
-Milestone 1 is closed with step 12. The board gave its go for steps 13 to 16 and wants to look at the first real report after step 16, so step 17 waits. The order of all steps is in `ROADMAP.md`. Every tick carries one line of proof, taken from a command on December 25, 2026.
+Milestone 1 is closed with step 12. Milestone 2, steps 13 to 18, was built a second time from scratch, on the branch `milestone-2`. The first attempt is kept on the branch `milestone-2-first-attempt`. The order of all steps is in `ROADMAP.md`. Every tick carries one line of proof, taken from a command on December 25 or 26, 2026.
 
 ## Blocked
 
@@ -35,80 +35,185 @@ Nothing.
 - [x] `python tools/sabotage.py`: `10 of 10 noticed`. Eleven more, one for each new rule, were tried by hand in a copy: all noticed.
 - [x] GitHub, on Linux, Windows and macOS 15 with Python 3.12 and 3.14: `1223 passed` in all six jobs, twice. The [second run](https://github.com/TheMLEngineer/karoptimus/actions/runs/51789645038) was started by a commit that changed only the spec.
 
-## Milestone 2A
+### Step 13: what this laptop lets us measure
 
-All numbers were measured on December 25, 2026, on one laptop: Core i9-14900HX, RTX 4090 Laptop GPU (16 GB), Ubuntu 26.04, driver 595.112.07, on mains, with two other programs holding 4.2 GB of graphics memory.
+Measured again for the second build, with `python tools/spike.py`.
 
-### Step 13: the hardware spike
-
-`python tools/hardware_spike.py` repeats the graphics part.
-
-| What | Measured |
-| --- | --- |
-| Adapter | `NVIDIA GeForce RTX 4090 Laptop GPU`, Vulkan, through `wgpu` 0.33 |
-| Copies inside the graphics memory | 503.7 GB/s, read plus written bytes (30 rounds, 502.7 to 506.2). That's 87% of the rated 576 |
-| Checked product of 2,048 by 2,048 whole numbers | exact in FP32 and in int32; longest dispatch 15 ms; one changed value was noticed |
-| Memory pattern, 2 GiB in 256 MiB buffers and 128 MiB windows | 0 wrong bits, and exactly 1 after one planted flip; longest dispatch 3 ms |
-| Card under load | 60 °C, 136 W, 2,295 MHz, memory 9,001 MHz, PCIe generation 4 with 8 lanes, no brake |
-| Asking all NVML sensors once | about 1 ms, 24 ms at worst |
-| Heat limits according to NVML | slowdown 97, shutdown 100, "GPU max" 105. The adapter takes the lowest |
-| CPU-04, one cold core against all 24 | 0.61 on the 8 fast cores, 0.52 to 0.61 on the 16 small ones. The system's clock agrees: 5.5 against 3.4 GHz |
-| CPU-04 with two threads per core | 0.43 to 0.49. The threads share a core, so that isn't the clock. The test uses one thread per core |
-| CPU-04, loop stretched 10 times | 0.06 |
-| llama.cpp | `llama-cpp-python` 0.3.38 with Vulkan installs cleanly and sees the card. The CUDA build wasn't tried: it needs CUDA's own libraries, and they aren't installed here |
-
-**Readable without root:** temperatures of processor, drive and card, fans, `cpufreq`, thermal brake counters, battery, lid, PCIe width, speed and AER counters, the kernel journal (the user is in the group `adm`), and the full NVMe health record through UDisks2, including a fresh reading.
-
-**Not offered by this card (`NO_SENSOR`):** both ECC counters. The PCIe replay counter does work here.
-
-**Needs root (`PRIVILEGE`),** so this is all that `karoptimus-sysprobe` would have to read:
-
-- processor power (`intel-rapl`, `energy_uj`)
-- the DMI table with type and rated speed of the memory modules, which RAM-04 needs for its rated value
-- processor registers (`/dev/cpu/*/msr`), only as a second witness for the clock
-- the drive directly (`/dev/nvme0`, for `smartctl`), only on systems without UDisks2
-
-This processor's memory has no ECC, so EDAC offers no counters, with or without root.
-
-**Core isolation:** `tests/test_isolation.py` blocks `wgpu`, `pynvml`, `psutil`, `httpx`, `llama_cpp` and `flet`. Every core module loads, and `verify-detector`, `demo` and `replay` work.
+- [x] Card: `NVIDIA GeForce RTX 4090 Laptop GPU` through Vulkan, with FP16. Copies inside its memory: 505.5 GB/s, 88% of the rated 576.
+- [x] Exact matrix product with Freivalds' check: 29.9 ms at 2048 by 2048, 160.6 ms at 4096 by 4096 in pieces of at most 99.7 ms. No random check failed. With one flipped bit, 9 and 11 of 20 failed.
+- [x] NVML ten times a second during that work: longest gap 110 ms, slowest answer 21 ms. Both ECC counters are `NO_SENSOR` on this card, without an exception.
+- [x] CPU-04, all cores against one: 0.598 on the 16 small cores, 0.662 on the 8 fast ones. The mark of the first day is 0.50.
+- [x] Readable without root: temperatures, fans, clocks, battery, mains, PCIe link and its error counters, kernel log, and the drive's health through UDisks2.
+- [x] `PRIVILEGE`, so work for `karoptimus-sysprobe`: processor power (`intel-rapl`), memory modules (DMI table), processor registers (MSR), the drive itself. `NO_SENSOR`: memory error counters (EDAC).
+- [x] `tests/test_isolation.py`: with `wgpu`, `pynvml`, `llama_cpp`, `flet` and `httpx` blocked, `verify-detector`, `demo` and `replay` run with exit 0.
 
 ### Step 14: live telemetry and the watchdog
 
-- [x] `pytest -m hardware`: four seconds of real sensors, about 10 lines per second for processor and card, one per second for drive and battery, no gap in `seq`, no stop.
-- [x] `fresh` and `period_ms` come from the values themselves. Only a changed value counts as fresh, because sensors don't say when they refreshed. So a steady value reads as old, and a period can come out too long, never too short.
-- [x] A sleeping card isn't asked, because the question would wake it. A card that dies stops the run only while it's under test.
-- [x] Nothing private in real lines or in the machine description. The filter had cut the processor's name to "i9[removed]"; now hyphens no longer count towards a serial number.
+- [x] `engine/telemetry.py`: one thread on a steady beat, 10 Hz, and 1 Hz for L3 and L4. `fresh` and `period_ms` come from the changes that were seen. On this laptop NVML brings a new value every 500 ms, although it answers ten times a second.
+- [x] `adapters/linux/sensors.py`: processor, fans, battery, mains, lid, memory, swap, drive and card without root. A card that has switched itself off is not woken up.
+- [x] The watchdog gets only what was really read. Five seconds on this laptop: no false alarm. An error in the telemetry thread ends the run.
+- [x] Privacy filter: model names such as `i9-14900HX` stay, while serial numbers, user name, host name and paths go.
 
-**Found on the way:** the thermal brake of this processor engages for moments even at rest. Single cores jump to 94 °C at 5.5 GHz, faster than the temperature reading follows. So a processor brake counts as `THERMAL`, never as a stuck hardware brake: next to a reading that comes too late, it would look like one.
+### Step 15: the real runner and the first four tests
 
-### Step 15: the runner and the first four real tests
+- [x] `karoptimus run --level l1|l2|l3|l4|pulse`, with `--part`, `--json`, `--strict`, `--bundle`, `--force`, `--model` and `--download-ref-model`. It refuses to run as root.
+- [x] Order of a run: four planted faults, then for each test its own planted fault and the real measurement, then the judge, the bundle, and at once a replay of the fresh bundle. If the detector misses a fault, no test starts and the exit code is 2.
+- [x] PWR-01, SSD-01, CPU-02 and COOL-03 live on this laptop: 3 OK, 1 NOTE, all four plants caught, `replay` prints `IDENTICAL`. The NOTE is real: with all cores at work the processor came within 4 °C of its limit and slowed itself down.
+- [x] A ratio without its raw values ends the run as our own error. So does a fresh bundle that doesn't replay.
+- [x] Found by a new test: the privacy filter had also removed the machine's own random ID. That one ID now stays; UUIDs of cards and drives still go.
+- [x] `pytest -q`: `1252 passed`, none skipped. `pytest -m hardware -q`: `4 passed`. `python tools/sabotage.py`: `10 of 10 noticed`.
 
-- [x] `karoptimus run --level l1 --bundle out/first.zip`, then `karoptimus replay out/first.zip`: `IDENTICAL`, exit 0.
-- [x] PWR-01, SSD-01, CPU-02 and COOL-03 ran for real: 1,725 products without a mismatch in 8 s, the drive's record read without root, 90 points of spare margin.
-- [x] COOL-03 gave a NOTE, and it's a true one: the processor's thermal brake engaged under full load while the card stayed 45 °C below its limit.
-- [x] `pytest -q`: 1286 passed. The runner's own tests cover a missed plant, a broken test, a stop in the middle, dead sensors, battery and the first day.
-- [x] If the detector misses a planted fault, no test runs. The report then names every test as `NOT_CHECKED:PLANT_MISSED`, exit 2.
+### Step 16: all 14 smoke tests on the RTX 4090
 
-**A new file on the machine:** `~/.local/state/karoptimus/history.json` keeps the values of clean runs, because "against the best day" needs earlier days. It holds a random machine ID, versions and speeds, and it's never part of a bundle.
+- [x] `karoptimus run --level l1 --download-ref-model --json --bundle out/rtx4090_l1.zip`, exit 0 after 49 s. First day: 11 OK, 2 NOTE, SYS-06 without a baseline. The run after it judged all 14: 13 OK, 1 NOTE. Every judged test caught its planted fault.
+- [x] `karoptimus replay out/rtx4090_l1.zip`: `IDENTICAL`, verdict SHA-256 `ace127edd8b5ed711fe5f1a4130b91c4b89aa961df49421b0598312b637ba12f`. Report, telemetry and measurements: 0 schema errors.
+- [x] Card: 509.0 GB/s (88% of 576), 42 products without a wrong one, 10.5 GB of its memory written 167 times without a wrong bit, link at generation 4 with 8 lanes, which is all that this laptop's slot has. Longest piece of work 99 ms.
+- [x] Model: 25 of 25 layers on the card, 493 tokens/s, 38% of the limit, 20 equal answers. One flipped bit in the weights changes the answer.
+- [x] COOL-03 is a NOTE in every run: the processor reaches its limit of 100 °C and slows itself down.
+- [x] Reference model: `qwen2.5-0.5b-instruct-q4_k_m.gguf`, Apache-2.0, pinned to one revision and SHA-256. A broken download goes on where it stopped, a wrong one is thrown away.
+- [x] Two planted faults were missed at first, and both times the test was at fault. GPU-01 cut off fractions before it compared, so a flip in the lowest bits went unseen: the check is stricter now. The flip in path (b) made a number smaller, which stays inside the bound of the spec: the plant now flips an exponent bit that makes it larger.
+- [x] `pytest -q`: `1275 passed`, none skipped. `pytest -m hardware -q`: `5 passed`.
 
-### Step 16: all 14 tests of `L1_SMOKE` on real hardware
+### Step 17: the other 56 tests on Linux
 
-- [x] `karoptimus run --level l1 --download-ref-model --json --bundle out/rtx4090_l1.zip`: exit 0 after 44 s. 12 OK, 1 NOTE (COOL-03), 1 `NO_BASELINE` (SYS-06, first day). A second run judged all 14.
-- [x] `karoptimus replay out/rtx4090_l1.zip`: `IDENTICAL`, exit 0. All 1,463 sensor lines, 31 measurement lines and the report fit their schemas.
-- [x] `pytest -m hardware -q`: 5 passed on the RTX 4090. `python tools/sabotage.py`: 10 of 10 noticed.
-- [x] The reference model (491,400,032 bytes, Apache-2.0) was downloaded once and is checked against its SHA-256 before each use.
+- [x] All 71 tests have a real function, and a CI test counts them. `pytest -m hardware`: 6 passed, among them a test that runs 54 of the 56 new ones live in a short form. No plant was missed. GPU-05 gives `NO_ADAPTER`, because it needs `test-backend-ops`, and that isn't installed.
+- [x] `karoptimus run --level l3 --json --bundle out/rtx4090_l3.zip`: exit 0 after 58 minutes. 54 OK, 9 NOTE, 4 not checked, no FAIL, no missed plant. 13,412 sensor lines, packed to 0.3 MB. Longest silence of a sensor 1.9 s, with one reading per second.
+- [x] `karoptimus replay out/rtx4090_l3.zip`: `IDENTICAL`, verdict SHA-256 `83c21a084bb6ff7ca1272975654e9938c244344d68e3ab82aea01ee144c63fd8`.
+- [x] No wrong bit and no wrong product anywhere: main memory held for 240 s under load, card memory held for 240 s, 15 minutes with all parts together.
+- [x] Repeats on December 26 with `--level l2`: memory 4 OK and 1 NOTE (RAM-05, some swapping, because other programs filled the memory); cooling 3 OK and 3 NOTE (COOL-02, COOL-03, COOL-06). Both `IDENTICAL`. RAM-04 and COOL-04 now had an earlier run to compare with: 94% of the best speed, and 9.5% more degrees per watt.
+- [x] MIX-04 noticed a run that had really been cut off in MIX-01, and named the test.
+- [x] `python tools/sabotage.py` on the code of step 17: `10 of 10 noticed`.
+- [x] `karoptimus-sysprobe`, the read-only helper for root, is written and tested with a made-up table. **Nobody has run it as root yet.**
 
-| Value, first run | Result |
+**Not done:** PWR-05 needs somebody who pulls the plug. SSD-06 writes 40 GB and runs only on request; a short form with 4 GB worked. The night shift MIX-05 ran for 29 seconds, not for 8 hours, so nothing is known about rare faults. SYS-05 needs 30 starts and has 1.
+
+**Mistakes in the tests that the live runs showed:**
+
+- PCIE-03 reported 219 GB/s over a link for 15.75. The driver puts upload memory on the card, so the timed copy never crossed the link. Now the whole way counts, and an impossible speed gives no verdict.
+- TRAIN-01 missed its plant because the small net ran away into NaN, and two nets full of NaN look like twins. The step size is smaller now, and a net with NaN is an error.
+- SYS-02 counted the line "Correctable Errors collector initialized" as a hardware error, 17 times.
+- The memory tests held up the telemetry for 3 s, and the watchdog ended the run. The limit stayed, the tests work in smaller pieces now.
+- COOL-06 took a fan that was still fast from earlier tests as "at rest". The speed at the start of the run counts too now. **That didn't settle it:** in the repeat the fans ran at 4,700 to 4,800 rpm from the first second, and five minutes after the load still at 4,600 to 4,700. The NOTE stays, and nobody knows yet whether the fans ever go slower here.
+
+### Step 18: disturbed on purpose, on the real RTX 4090
+
+- [x] `python tools/chaos.py out/chaos`: `7 of 7 cases came out as expected`, exit 0. Every case has a bundle, and all 7 replay as `IDENTICAL`.
+
+| Disturbance | What the tests said |
 | --- | --- |
-| CPU-04, all cores against one | 0.54 on the small cores, which decide. 0.63 to 0.64 on the fast ones, measured separately. Loop stretched 10 times: 0.06 |
-| GPU-01 | 9 products of 4096 × 4096, none wrong, longest piece of work 110 ms |
-| VRAM-02 | 7.0 GB written and compared 46 times, no wrong bit |
-| VRAM-04 | 497.7 GB/s, 86% of the rated 576 |
-| PCIE-01 | generation 4 with 8 lanes, the most that card and slot can do together; 8.9 GB/s to the card |
-| SYS-01, AI-01, AI-02 | 25 of 25 layers on the card; 418 tokens/s, 33% of the memory's limit; 20 equal outputs |
-| Hottest moments | processor 97 °C with a limit of 100, card 81 °C with a limit of 97 |
+| nothing, before and after | OK |
+| another program fills the card's memory | VRAM-01 NOTE: 1.34 GB free, 1.52 GB needed |
+| 13 of 25 layers lie outside the card | SYS-01 FAIL, AI-01 NOTE at 21% of the forecast |
+| another program copies on the card without a break | VRAM-04 NOTE at 42% of the rated speed |
+| another program keeps one core busy | CPU-05 OK: a busy core isn't a weak one |
+| the run before was killed in GPU-04 | MIX-04 NOTE, naming GPU-04 |
 
-**Corrected after step 13:** the clock test of the spike used `np.add.accumulate`. On small cores, one and the same core then took 0.56 or 1.77 ns, so the ratios in the table of step 13 can't be trusted for them. The new chain gives 2.2 clocks per step on the fast cores and 4.4 on the small ones, every time.
+| Layers on the card | 25 of 25 | 20 | 12 | 6 | 0 |
+| --- | --- | --- | --- | --- | --- |
+| Tokens per second | 497 | 202 | 102 | 85 | 83 |
+
+One fifth of the layers outside the card already costs more than half of the speed.
+
+**One expectation was wrong, not the test.** At first the tool expected a NOTE for the busy core. CPU-05 measures how fast a core works, not how much of its time others take. One early run did give that NOTE, but for another core than the busy one. Now the case checks that no core is accused.
+
+**A real stop:** on December 26 a backup filled the drive during a run. The watchdog ended that run and every new one until there was more than 15% free space. (That rule has changed since, see below.)
+
+### The night of December 26: an audit, and the board's four answers
+
+Seven areas were looked at once more. What was wrong, and what it is now:
+
+- [x] `b46fddc` CPU-04 and CPU-05 time a chain of additions (`np.add.accumulate`, 16 KiB at most), and refuse a time that doesn't grow with the length: `t(1024)` must be more than 1.5 times `t(256)`.
+- [x] `9f15083` SSD-06 stops when five rounds are steady (within 20% of their mean, slope within 10%), as SNIA asks. The buffers for `O_DIRECT` were aligned already, and a FAIL of SSD-01 already forbade writes.
+- [x] `7eb772c`, `1320cd7` NIC-04 and NIC-05: addresses of IPv6 are read in the right byte order, so only real loopback counts as home. A file that closes while the list is read no longer hides the sockets after it.
+- [x] `3dee1e1` SYS-02 and SYS-03: the card's error numbers are sorted into hard and soft ones and named. A log that can't be read is `PRIVILEGE`, not zero errors.
+- [x] TRAIN-03 had the demanded rule already. Nothing changed.
+- [x] `2d73912` AI-07 needs llama.cpp's own server with four slots. **It isn't installed here, so AI-07 now says `NO_ADAPTER`.** Before, a small server of our own answered, and that wasn't a true test. `9326192`: VRAM-02, VRAM-03 and GPU-07 give the card's memory back on every way out.
+- [x] `1005574`, `58d2161` The watchdog stops at once 2 °C before a shutdown. `karoptimus-sysprobe` opens two files and nothing else.
+- [x] `6bd8e77` Found on the way: the cooling part claimed 3,000 s of checking for one heat run of 900 s, because four tests read the same run. Now its time counts once.
+- [x] Found on the way: tests named the time they were planned to take. Now the runner measures it, and no test can claim more than it took. The `38 s` in the bundles below come from before that.
+- [x] Found on the way: with other programs at work, `verify-detector` could call itself NOT VERIFIED, because the control of the planted delay was timed after its reference and not beside it. Now each control is compared with its neighbour. Under a load that comes and goes, the control's 99th percentile fell from 2.53 to 1.02. The limit is still 3.
+
+| What | Before | After |
+| --- | --- | --- |
+| Drive with 171 GB of usable room, 14.2% | every run refused | runs, with a floor by level |
+| CPU-04 on the first day | 0.467, NOTE | 0.561 to 0.585, OK |
+| PCIE-03 to the card and back | 0.647 and 0.826 | 0.786 and 0.82 of 15.75 GB/s |
+| AI-05 after 16,000 tokens | 253 tokens/s, 0.63 to 0.75 of the forecast, NOTE | 392.6 tokens/s at 1.02 on a calm card, 298.6 at 0.86 right after the heat run, OK |
+| COOL-06, fans at 4,700 rpm before and after | NOTE | OK: they were near their top already |
+
+AI-05 was slow because flash attention was off. With it, one token after 15,900 others takes 2.24 ms.
+
+- [x] `python tools/extract_spec.py --check`: 6 times `same`. `pytest -q`: `1432 passed`, none skipped, none xfailed. `python tools/sabotage.py`: `10 of 10 noticed`. `verify-detector`: `4 of 4 = VERIFIED`.
+- [x] `karoptimus run --level l1 --bundle out/m2_fixed_l1.zip`: exit 0, 13 OK, 1 NOTE (COOL-03). `replay`: `IDENTICAL`, verdict SHA-256 `aed10bbcf732a4496ee34a4b9d8187ae442b7fcdbb95ba692921b44e40c83629`.
+- [x] `run --level l2 --part Cooling`: exit 0, COOL-06 OK, NOTE for COOL-02 and COOL-03: processor and card slowed themselves down for heat. After 15 minutes the card held 87 °C at 65 W, 14% more degrees per watt than in the best earlier run. `IDENTICAL`, `6c21ddce…`.
+- [x] `run --level l2 --part "AI answers"`: exit 0, AI-05 OK, NOTE for AI-04 (the first answers after a start differ by 24% in speed). AI-03 waits for a confirmed mark, AI-07 for `llama-server`. `IDENTICAL`, `34380466…`.
+- [x] `pytest -m hardware -q`: `6 passed`. The first try had one failure: the test still expected an answer from AI-07.
+
+### Step 19: which AI fits
+
+- [x] `karoptimus match --report out/m3_rtx4090.zip`: 12.3 GB free, read at 506 GB/s. Best: `qwen3-14b-q4_k_m`, 10.3 GB with its chat, about 43 tokens/s. Also `qwen3-8b` (74) and `qwen2.5-7b` (82). Exit 0.
+- [x] The list has 12 public models with licence, size and SHA-256. The choice is written into the report, and the replay works it out again.
+- [x] A FAIL blocks the choice. Five kinds of FAIL can be overruled with `--overrule`, all others can't.
+- [x] Models of your own: `match --own` reads only the header.
+
+**Proven for one large model:** see "Before Milestone 4". The others are forecasts.
+
+### Step 20: download and trial
+
+- [x] A download goes on where it stopped, only if the server's ETag is still the same, needs 1.5 times the free room, and is deleted if one byte is wrong. Tested against a server of our own that breaks off, lies and changes the file.
+- [x] `karoptimus setup --report out/m3_rtx4090.zip --model qwen2.5-0.5b-instruct-q4_k_m`: 25 of 25 layers, three equal and right answers, 487.8 tokens/s, 0.99 of the forecast, exit 0.
+- [x] Too large or too slow means one step down, twice at most. A wrong answer ends it at once.
+
+### Step 21: Karo
+
+- [x] `karoptimus karo --report out/m3_rtx4090.zip --prompt "Summarize my hardware health and explain any NOTE." --tts none --verify-egress --json`: NIC-05 OK, 0 connections to the outside, planted connection caught, 853 tokens of facts, no number that isn't in the report. Exit 0.
+- [x] While it answers, a hook refuses connections, programs and written files, and a watcher reads the kernel's lists 20 times a second.
+
+**Not proven:** speech. No voice program is installed here, so only the silent way ran for real. **Known weakness:** a small model can call a machine good that has a NOTE. So the verdict and each NOTE always stand below its answer, from fixed texts.
+
+### Step 22: Pulse
+
+- [x] `karoptimus pulse --bundle out/m3_pulse.zip --json`: 5.4 s, no drift, exit 0. `replay`: `IDENTICAL`, verdict SHA-256 `46d842f8777fb1dc0733ad9701dc7d8e63c5e4804fdaf1e54831fc25c651bd67`.
+- [x] The history is SQLite in WAL mode. The file itself refuses to change or delete a row. The old `history.json` was taken over and still lies there.
+- [x] The two autostart files pass `systemd-analyze verify` and `desktop-file-validate`, in a temporary folder. **Autostart isn't switched on here.** That needs `karoptimus pulse install-autostart`.
+
+**Not proven:** a real drift on real hardware. It was tested with made-up histories only.
+
+### Step 23: the page, and all 11 commands
+
+- [x] `run --html` and `report --out`: one file of 47 kB. `grep -c -i -E "https?:|//"` finds 0 lines. A rule in the page forbids loading anything.
+- [x] The replay draws the page again and compares every byte. One changed byte in `report.html`: refused, exit 4.
+- [x] Looked at in light and dark, and 390 pixels wide.
+
+### Before Milestone 4: fixes and the live proof
+
+- [x] **Replay across packers.** Another version of zlib packs the same log into other bytes. The report now holds the hash of the unpacked text, all JSON has one form with sorted keys, and the names in the zip are sorted. A log packed at level 6 and one at level 9 both replay as `IDENTICAL`. One flipped bit, in the packed log or in a header, still means exit 4. Bundles of version 0.1.0 replay as before.
+- [x] **"1 of 14 tests has a note".**
+- [x] **Karo in a process of its own.** `karo/worker.py` talks over its own input and output and has no port. `engine/gpu_lease.py` starts it with the first question, ends it after 300 s without one, and kills it before every run, also if another program started it. `tests/test_worker.py`: 22 tests with a real process. Live: 0 MB before the first question, 4.10 GB while Qwen3 4B is loaded, 0 MB 0.1 s after the hard end.
+- [x] **Licences.** `tests/test_licenses.py`: no import and no needed package is under the GPL, and no command goes through a shell. A planted import is noticed.
+- [x] **Downloads.** Two files with pinned SHA-256: Qwen3 14B (9.00 GB, 730 s), Qwen3 4B Instruct 2507 (2.50 GB, 206 s). Qwen3 1.7B (1.28 GB) is in the list and wasn't fetched. The `X-Linked-ETag` of Hugging Face equals the pinned sum for all three.
+- [x] `karoptimus setup --report out/m3_rtx4090.zip --model qwen3-14b-q4_k_m --context 4096`: 41 of 41 layers (the 40 of the model and the output layer), flash attention on, three equal and right answers, 54.8 tokens/s, exit 0. With `--context 512`: 54.6. With `--context 8192 --kv q8_0`: 53.4.
+- [x] `python tools/measure_model.py out/m3_rtx4090.zip qwen3-14b-q4_k_m --context 512 4096`, the details are in [docs/case-studies.md](docs/case-studies.md):
+
+| Room | Tokens in the chat | Forecast | Measured |
+| --- | --- | --- | --- |
+| 512 | 256 | 44.8 | 54.2 |
+| 512 | 384 | 44.6 | 53.9 |
+| 4,096 | 2,048 | 43.0 | 52.2 |
+| 4,096 | 3,968 | 41.3 | 50.6 |
+
+The forecast was 21% too careful, because it assumes that 80% of the memory speed reaches the model. Here it's about 93%. The usual value stays in the program until more machines have been measured.
+
+- [x] Live with Qwen3 4B: `karoptimus karo --report out/m3_rtx4090.zip --prompt "Summarize my hardware and explain any NOTE" --verify-egress`: names COOL-03 and its first step, every number stands in the report, NIC-05 OK with 0 connections in 149 looks, 0 MB afterwards, exit 0.
+
+- [x] **The watcher looks once before the first word.** On a busy machine a short answer was over before the first look, and NIC-05 said "not checked". Found because one of its tests was red now and then. Provoked with a second suite at the same time: before the fix 2 of 25 runs were red, afterwards 0 of 75.
+- [x] A fresh quick run with the finished version, `karoptimus run --level l1 --download-ref-model --html --force --bundle out/m3_rtx4090.zip`: 12 OK, 2 NOTE (COOL-03, the processor braked because of heat, and SYS-06, KarOptimus itself has changed since the last clean run), 37 s, exit 0. Its replay is `IDENTICAL`. `pytest -m hardware -q`: 6 passed in 456 s. [docs/sample_rtx4090_report.html](docs/sample_rtx4090_report.html) shows this run, with the names of private programs replaced.
+
+### Last proofs of Milestone 3
+
+- [x] `python tools/extract_spec.py --check`: 6 times `same`. `verify-detector`: `4 of 4 = VERIFIED`.
+- [x] `karoptimus run --level l1 --download-ref-model --html --bundle out/m3_rtx4090.zip`: exit 0, 13 OK, 1 NOTE (COOL-03: the processor reached its heat limit and slowed itself down), 37 s of checking. `replay`: `IDENTICAL`, verdict SHA-256 `0e3c94a137eebc1ed966f8a54c073fe8d5a927dbc8180d56059c35e52f25e9e0`.
+- [x] `pytest -q`: `1714 passed`, none skipped, none xfailed. `pytest -m hardware -q`: `6 passed`. `python tools/sabotage.py`: `10 of 10 noticed`.
 
 ## The eight points of "Done means"
 
@@ -153,13 +258,15 @@ New in step 12:
 23. **Plants for phones are stronger than the old text.** Half the speed can still be above the floor of the first day, and 5 ms more can still be below 10 ms. The spec now says 0.10 GB/s and 20 ms.
 24. **Memory growth in TRAIN-03** is a NOTE if it's above 64 MiB and above 5% of the working set. That's the same as the larger of both.
 25. **The threshold for gzip is 1,000,000 bytes.** Below it a log must be plain, above it must be packed, so there is only one valid form.
-26. **Room on the drive is two values** (step 14). 20 GB counts what programs may still use. 15% counts what is really empty, with the 5% that Linux keeps for itself, because that rule protects the drive. On this laptop the difference decides: 13.8% usable, 18.8% empty. The marks are unchanged.
-27. **The clock test uses `np.subtract.reduce` on floating-point numbers** (step 16), because it keeps the running value in a register. The spec's tool column says so now.
-28. **The link test keeps the card busy while copying.** Otherwise the card saves power, and a perfect link shows generation 3.
-29. **VRAM-01 plants a program that leaves 1 GB too little,** at least 6 GB. With 6 GB alone, a card with 10 GB of room would still say OK, and the plant would be missed.
-30. **Xids of the driver:** 48, 62, 64, 74, 79, 94 and 95 count as uncorrected, all others as corrected, because programs cause most of them.
-31. **η on the first day** comes from the same run with another prompt. The report declares that as `RUN:LIMITED`.
-32. **Sensors are read as files,** without psutil. That's one package less, and the reason for each missing value stays visible.
+
+New in Milestone 3:
+
+26. **Pulse has 27 s for its work.** What doesn't fit is `NOT_CHECKED:USER_SKIPPED`, and never an OK.
+27. **A drift is a hint, not a FAIL.** Exit 0, and 1 only with `--strict`.
+28. **Two ways to start Pulse, one Pulse.** The second one sees that this start has been checked already.
+29. **Pulse asks two time servers,** as SYS-06 always did. That's its only contact with the network.
+30. **After a redirect the ETag of the last server counts,** because that one sends the file.
+31. **NIC-05 watches this program and its children,** and the native part of the engine too, because it reads the kernel's list and not our own code.
 
 ## Resolved by the board
 
@@ -178,12 +285,26 @@ The board's sign-off on the three notes of step 12, also on December 25, 2026:
 
 9. **AI-03:** the proposed mark, a KL value of 0.10, is approved as built.
 10. **SSD-04 and SSD-05:** the stronger plants for phones are approved as built.
-11. **CPU-04 on the first day,** all cores against one cold core: OK from 0.50, NOTE from 0.25, FAIL below 0.25. Against `baseline_ref` the marks stay at 0.80 and 0.50.
+11. **CPU-04 on the first day,** all cores against one cold core: OK from 0.50, NOTE from 0.25. Replaced by answer 13.
+
+On December 26, 2026. The details are in section 14 of the spec.
+
+12. **Room on the drive:** by level, and only what this user may still use.
+13. **CPU-04 on the first day:** OK from 0.40, NOTE from 0.20, FAIL below. Against `baseline_ref` 0.80 and 0.50 stay.
+14. **The forecast** has two parts, a fixed time for each token and the time for reading. Flash attention is asked for.
+15. **PCIE-03** times the card's own copies. Through `wgpu` it's OK from 0.45.
+16. **COOL-06** judges each fan by what it has to cool. A fan that already runs near its top needn't speed up.
+
+On December 26, 2026, before Milestone 4:
+
+17. **Qwen3 14B** may be downloaded once, to prove the forecast. It isn't Karo's model.
+18. **Karo's model** is Qwen3 4B Instruct 2507 from 6 GB of free card memory on, else Qwen3 1.7B. The reference model stays for the tests only.
+19. **`milestone-3` becomes `main`** after the fixes, the live proof and the checks below, with the tag `v0.3.0-m3`.
 
 ## Questions for the board
 
-None.
+None are open.
 
-## What Milestone 2 needs first
+## What comes next
 
-The Linux adapter with a real reading of temperature, battery, memory and drive, because the watchdog must see before anything puts a load on the machine. Then the runner, then CPU-02 as the first real test.
+Milestone 4 in [ROADMAP.md](ROADMAP.md), steps 24 to 28: one window with Flet, Windows and macOS. It hasn't started and waits for a go-ahead.

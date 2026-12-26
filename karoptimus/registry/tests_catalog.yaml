@@ -48,12 +48,19 @@ confirmed_machines: {GPU-05: 0, AI-02: 0, AI-03: 0}
 
 # The safety watchdog. It stops the run as soon as one of these limits is crossed.
 watchdog:
-  temp_hold_s: 5             # at or above the chip's own limit for this long
+  temp_hold_s: 5             # at or above the chip's own limit for this long, without a break
+  temp_shutdown_margin_c: 2  # this close to the point where the chip switches off, it stops at once
   battery_min_pct: 50        # below this while not on mains
   memory_free_min_gb: 1
   memory_free_min_share: 0.05
-  drive_free_min_gb: 20
-  drive_free_min_share: 0.15
+  # Room that this user may still use: max(least, min(share of the drive, most)). Heavy: long runs, and SSD-03's file.
+  drive_light_least_gb: 2
+  drive_light_share: 0.05
+  drive_light_most_gb: 10
+  drive_heavy_least_gb: 8
+  drive_heavy_share: 0.10
+  drive_heavy_most_gb: 20
+  drive_files_min: 1000      # new files that still fit. Some file systems don't count them, and then nobody asks
   max_silence_s: 3           # no reading for this long
 
 # Section 6 of the spec. part_exists: false means the device has no such part ("applicable": false in the report).
@@ -77,15 +84,16 @@ reason_codes:
   NO_BASELINE: {part_exists: true, meaning: "no best day to compare with yet"}
   USER_SKIPPED: {part_exists: true, meaning: "skipped by the user"}
 
-# The one line on top, at most 120 characters. {judged}: tests with a verdict. {count}: tests with the worst status.
+# The one line on top, at most 120 characters. {judged}: tests with a verdict. {count}: tests with the worst status, {have}: has or have.
+# {tests} and {were} follow {judged}: 1 test was, 2 tests were.
 lines:
   synthetic_prefix: "SYNTHETIC: "
   detector_missed: "The detector missed a planted fault, so this run proves nothing. Fix that first."
-  FAIL: "FAIL in {count} of {judged} tests, first in {id}. The report shows the values and the help code."
-  stopped: "The safety watchdog stopped this run. Only {judged} tests were finished before that."
+  FAIL: "FAIL in {count} of {judged} {tests}, first in {id}. The report shows the values and the help code."
+  stopped: "The safety watchdog stopped this run. Only {judged} {tests} {were} finished before that."
   nothing: "No test reached a verdict. The reason codes say why."
-  NOTE: "No FAIL, but {count} of {judged} tests have a note, first {id}. Time spent checking: {seconds} s."
-  OK: "No fault found by {judged} tests in {seconds} s of checking. Rarer faults can still hide."
+  NOTE: "No FAIL, but {count} of {judged} {tests} {have} a note, first {id}. Time spent checking: {seconds} s."
+  OK: "No fault found by {judged} {tests} in {seconds} s of checking. Rarer faults can still hide."
 
 # Section 2 of the spec. loop_hz: how often the loop asks the sensors. Long runs ask once a second, or the log
 # of a night would grow past every limit.
@@ -96,15 +104,16 @@ levels:
     tests: [PWR-01, COOL-03, CPU-04, GPU-01, VRAM-01, VRAM-02, VRAM-04, SSD-01, PCIE-01, SYS-01, SYS-03, SYS-06, AI-01, AI-02]
     without_graphics: {GPU-01: CPU-02, VRAM-01: RAM-05, VRAM-02: RAM-01, VRAM-04: RAM-04}
   L2_PART: {time: "1 to 20 min", loop_hz: 10, one_part: true}
-  L3_SOAK: {time: "about 2 h", loop_hz: 1, all_except: [SSD-06, PWR-05, SYS-05, MIX-05]}
-  L4_BURN_IN: {time: "8 h", loop_hz: 1, tests: [MIX-05]}
+  L3_SOAK: {time: "about 2 h", loop_hz: 1, drive_floor: heavy, all_except: [SSD-06, PWR-05, SYS-05, MIX-05]}
+  L4_BURN_IN: {time: "8 h", loop_hz: 1, drive_floor: heavy, tests: [MIX-05]}
   PULSE: {time: "30 s", loop_hz: 10, tests: [SYS-01, SYS-06, AI-02, AI-01]}
 
 # Values that a report may show but no mark uses.
 shown_metrics: [charger_w, first_10_s_ratio, free_gb, gb_tested, gb_fitted, mb_s, jitter_ms, tok_s, ttft_ms, peak_gb,
-                power_profile, temp_limit_c, temp_at_c, brakes_seen, brake_share_pct, available_spare_pct,
-                spare_threshold_pct, longest_dispatch_ms, filled_gb, programs_on_card, copy_gb_s, chip_in_use, eta,
-                gb_per_token, distinct_token_lists, runs]
+                temp_limit_c, longest_dispatch_ms, filled_gb, chip_in_use, eta, gb_per_token, runs, temp_idle_c, temp_hot_c,
+                power_w, fan, worst_curve, speed_after_ratio, charge_start_pct, p50_ms, p99_gap_s, kv_gb, context_tokens,
+                largest_batch, clean_starts, starts, error_at_h, xid_numbers, rpm_load, rpm_idle,
+                zone_temp_load_c, t0_ms, eta_w, eta_kv, flash_attn, kv_dtype]
 
 # The raw values behind every derived one. A line that holds a derived value must hold these too, so that a reader can
 # calculate it again. If nothing else is said, the derived value is the first one divided by the second.
@@ -114,7 +123,6 @@ raw_inputs:
   capacity_ratio: [full_charge_wh, design_wh]
   hot_speed_ratio: [hot_speed, cold_speed]
   heat_resistance_vs_best: [c_per_w, best_c_per_w]
-  weakest_fan_ratio: [rpm_load, rpm_idle]
   clock_ratio: [effective_ghz, base_ghz]
   ratio_self: [ns_per_add_ref, ns_per_add_now]
   slowest_core_ratio: [slowest_core_s, median_core_s]
@@ -331,15 +339,16 @@ tests:
 - id: COOL-06
   part: Cooling
   name: "Fans"
-  threshold_text: "OK: every fan speeds up · NOTE: one does not · FAIL: never"
+  threshold_text: "OK: every fan starts, speeds up by 15% or 300 rpm, already runs near its top, or its zone stays cool · NOTE: one does none of that · FAIL: never"
   platforms: {linux: RUN, windows: "NOT_CHECKED:NO_SENSOR", macos: "NOT_CHECKED:NO_SENSOR", android: "N/A:NO_FAN", web: null}
+  method_params: {still_max_c: 65, ramp_ratio: 1.15, ramp_rpm: 300, high_rpm: 4000, high_ratio: 0.90, cool_rpm: 2500, cool_max_c: 70}
   marks:
-    - {status: NOTE, all: [{metric: weakest_fan_ratio, op: "<=", value: 1.0}]}
+    - {status: NOTE, all: [{metric: stuck_fans, op: ">=", value: 1}]}
   plant:
     fault_class: READING
     expect: NOTE
     metrics:
-      - {name: weakest_fan_ratio, value: 1.0, unit: ratio}
+      - {name: stuck_fans, value: 1, unit: count}
   suspect: hardware
   blocks_ai: false
   needs_machines: 0
@@ -400,7 +409,7 @@ tests:
 - id: CPU-04
   part: Processor
   name: "The true clock"
-  threshold_text: "OK: ≥ 1.0 · NOTE: 0.5 to 1.0 · FAIL: < 0.5. Without a calibrated cycles_per_add (RUN:LIMITED): ratio_self against baseline_ref, OK: ≥ 0.80 · NOTE: 0.50 to 0.80 · FAIL: < 0.50; on the first day against one cold core, OK: ≥ 0.50 · NOTE: 0.25 to 0.50 · FAIL: < 0.25"
+  threshold_text: "OK: ≥ 1.0 · NOTE: 0.5 to 1.0 · FAIL: < 0.5. Without a calibrated cycles_per_add (RUN:LIMITED): ratio_self against baseline_ref, OK: ≥ 0.80 · NOTE: 0.50 to 0.80 · FAIL: < 0.50; on the first day against one cold core, OK: ≥ 0.40 · NOTE: 0.20 to 0.40 · FAIL: < 0.20"
   platforms: {linux: RUN, windows: RUN, macos: "RUN:LIMITED", android: "RUN:LIMITED", web: null}
   method_params: {l1_max_kib: 16, n_short: 256, n_long: 1024}
   marks:
@@ -409,9 +418,9 @@ tests:
   baseline_marks:
     - {status: FAIL, all: [{metric: ratio_self, op: "<", value: 0.50}]}
     - {status: NOTE, all: [{metric: ratio_self, op: "<", value: 0.80}]}
-  first_day_marks:           # all cores under load against a burst on one cold core: a sound laptop may lose half
-    - {status: FAIL, all: [{metric: ratio_self, op: "<", value: 0.25}]}
-    - {status: NOTE, all: [{metric: ratio_self, op: "<", value: 0.50}]}
+  first_day_marks:           # all cores under load against a burst on one cold core: a sound laptop may lose more than half
+    - {status: FAIL, all: [{metric: ratio_self, op: "<", value: 0.20}]}
+    - {status: NOTE, all: [{metric: ratio_self, op: "<", value: 0.40}]}
   plant:
     fault_class: STALL
     expect: FAIL
@@ -854,6 +863,7 @@ tests:
   name: "After the fast lane (on request)"
   threshold_text: "OK: steady · NOTE: not steady in the space allowed · FAIL: never"
   platforms: {linux: RUN, windows: RUN, macos: RUN, android: "NOT_CHECKED:WEAR", web: null}
+  method_params: {window_rounds: 5, write_share: 0.25, write_most_gb: 64, left_min_gb: 10}
   marks:
     - {status: NOTE, all: [{metric: round_spread, op: ">", value: 0.20}]}
     - {status: NOTE, all: [{metric: round_trend, op: ">", value: 0.10}]}
@@ -907,16 +917,22 @@ tests:
 - id: PCIE-03
   part: Links
   name: "H2D / D2H bandwidth"
-  threshold_text: "OK: ≥ 0.60 · NOTE: < 0.60 · FAIL: never"
+  threshold_text: "OK: ≥ 0.60 · NOTE: < 0.60 · FAIL: never. Through a staging buffer that the processor fills on the clock (RUN:LIMITED): OK: ≥ 0.45 · NOTE: < 0.45"
   platforms: {linux: RUN, windows: RUN, macos: "N/A:NO_LINK", android: "N/A:NO_LINK", web: null}
   marks:
     - {status: NOTE, all: [{metric: to_card_ratio, op: "<", value: 0.60}]}
     - {status: NOTE, all: [{metric: from_card_ratio, op: "<", value: 0.60}]}
+  limited_marks:             # the processor's own writing is on the clock too
+    - {status: NOTE, all: [{metric: to_card_ratio, op: "<", value: 0.45}]}
+    - {status: NOTE, all: [{metric: from_card_ratio, op: "<", value: 0.45}]}
   plant:
     fault_class: STALL
     expect: NOTE
     metrics:
       - {name: to_card_ratio, value: 0.42, unit: ratio}
+      - {name: from_card_ratio, value: 0.41, unit: ratio}
+    limited_metrics:
+      - {name: to_card_ratio, value: 0.32, unit: ratio}
       - {name: from_card_ratio, value: 0.41, unit: ratio}
   suspect: hardware
   blocks_ai: false

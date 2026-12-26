@@ -13,8 +13,11 @@ FAULT_CLASSES = ("BITFLIP", "STALL", "CORRUPT", "READING")
 SUSPECTS = ("hardware", "thermal", "driver", "load", "unknown")
 PLATFORMS = ("linux", "windows", "macos", "android", "web")
 LINES = ("synthetic_prefix", "detector_missed", "FAIL", "stopped", "nothing", "NOTE", "OK")
-LIMITS = ("temp_hold_s", "battery_min_pct", "memory_free_min_gb", "memory_free_min_share",
-          "drive_free_min_gb", "drive_free_min_share", "max_silence_s")
+LIMITS_BEFORE = ("temp_hold_s", "battery_min_pct", "memory_free_min_gb", "memory_free_min_share",
+          "drive_free_min_gb", "drive_free_min_share", "max_silence_s")     # bundles from before December 26, 2026
+LIMITS = ("temp_hold_s", "temp_shutdown_margin_c", "battery_min_pct", "memory_free_min_gb", "memory_free_min_share",
+          "drive_light_least_gb", "drive_light_share", "drive_light_most_gb",
+          "drive_heavy_least_gb", "drive_heavy_share", "drive_heavy_most_gb", "drive_files_min", "max_silence_s")
 TEST_KEYS = {"id", "part", "name", "threshold_text", "platforms", "marks", "plant", "suspect", "blocks_ai",
              "needs_machines", "help_code"}
 # Marks for a run with less evidence, and the values that the plant shows in that mode.
@@ -127,7 +130,7 @@ def _check_catalog(catalog: object) -> None:
         _need(set(fault) == {"class", "injected_into", "simulated", "expect", "marks"}, "a detector fault is broken")
         _need(fault["expect"] in STATUSES, f"{fault['class']}: expect")
         _check_marks(fault["class"], fault["marks"])
-    _need(set(catalog["watchdog"]) == set(LIMITS), "the watchdog limits are incomplete")
+    _need(set(catalog["watchdog"]) in (set(LIMITS), set(LIMITS_BEFORE)), "the watchdog limits are incomplete")
     _need(all(_is_number(limit) and limit > 0 for limit in catalog["watchdog"].values()), "a watchdog limit is broken")
     _need(all(isinstance(catalog["lines"].get(name), str) for name in LINES), "a sentence is missing")
     raw_inputs = catalog.get("raw_inputs", {})
@@ -195,14 +198,6 @@ def missing_raw_inputs(catalog: dict, line: dict) -> list[str]:
 def loop_hz_for(catalog: dict, level: str) -> float:
     """How often the loop asks the sensors at this level."""
     return catalog["levels"].get(level, {}).get("loop_hz", MAX_LOOP_HZ)
-
-
-def part_named(catalog: dict, name: str) -> str:
-    """The part for a name such as "Cooling" or for the letters of its tests, such as "cool"."""
-    for test in catalog["tests"]:
-        if name.lower() in (test["part"].lower(), test["id"].split("-")[0].lower()):
-            return test["part"]
-    raise ValueError(f"unknown part: {name}")
 
 
 def ids_for_level(catalog: dict, level: str, part: str | None = None, graphics: bool = True) -> list[str]:

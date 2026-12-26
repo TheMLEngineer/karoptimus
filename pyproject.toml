@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "karoptimus"
-version = "0.1.0"
+version = "0.3.0"
 description = "Judges hardware measurements against written marks, proves its own detector first, and can replay every verdict"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -14,14 +14,15 @@ authors = [{ name = "Karthikeyan Muthu" }]
 dependencies = ["numpy>=2.0", "jsonschema>=4.21", "PyYAML>=6.0"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.9", "httpx>=0.28"]     # httpx: the download is tested against a made-up server
-# Only adapters import these, and only when a real machine is tested. The core runs without all of them.
-linux = ["wgpu>=0.33", "nvidia-ml-py>=13", "httpx>=0.28"]
-ai = ["llama-cpp-python>=0.3.38", "httpx>=0.28"]    # the build for graphics cards: see README.md
-gui = ["flet>=1.0"]                                 # Milestone 4, nothing uses it yet
+dev = ["pytest>=8", "ruff>=0.9", "httpx>=0.27"]
+# Loaded only by the adapter that needs them. The core runs without all of them.
+linux = ["wgpu>=0.33", "nvidia-ml-py>=13", "httpx>=0.27"]
+ai = ["llama-cpp-python>=0.3.38", "httpx>=0.27"]
+gui = ["flet>=0.28"]
 
 [project.scripts]
 karoptimus = "karoptimus.cli.main:entry"
+karoptimus-sysprobe = "karoptimus.sysprobe:main"
 
 [tool.uv.build-backend]
 module-name = "karoptimus"
@@ -30,9 +31,9 @@ module-root = ""
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # Everything the tests write stays inside the repository folder.
-addopts = "-m 'not hardware' --strict-markers --strict-config --basetemp=.pytest_tmp -p no:cacheprovider"
+addopts = "--strict-markers --strict-config --basetemp=.pytest_tmp -p no:cacheprovider -m 'not hardware'"
+markers = ["hardware: needs a real Linux machine with a graphics card. Run with: pytest -m hardware"]
 xfail_strict = true
-markers = ["hardware: needs a real graphics card and real sensors. Run them with: pytest -m hardware"]
 filterwarnings = ["error"]
 
 [tool.ruff]

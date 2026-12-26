@@ -36,8 +36,8 @@ _PATTERNS = [re.compile(pattern) for pattern in (
     r"(?i)\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b",           # network card address
     r"(?i)\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b",  # UUID of a card or a drive
     r"(?i)\b(?:serial(?: ?(?:number|no\.?))?|s/n)\s*[:=#]?\s*\S+",
-    # Looks like a serial number: at least 8 letters and digits. Hyphens don't count, or "i9-14900HX" would be one.
-    r"\b(?=[A-Z0-9-]*[0-9])(?=[A-Z0-9-]*[A-Z])[A-Z0-9](?:-*[A-Z0-9]){7,}\b",
+    # Looks like a serial number: 8 or more capital letters and digits. Hyphens don't count, or i9-14900HX would go.
+    r"\b(?=[A-Z0-9-]*[0-9])(?=[A-Z0-9-]*[A-Z])(?=(?:-*[A-Z0-9]){8})[A-Z0-9][A-Z0-9-]*\b",
 )]
 
 _TABLES = """
@@ -115,7 +115,7 @@ def _to_disk(file) -> None:
     os.fsync(file.fileno())
 
 
-def _utc_now() -> str:
+def utc_now() -> str:
     return datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
@@ -123,7 +123,7 @@ class Recorder:
     """Every line gets its number, its time and its place on the disk under one lock."""
 
     def __init__(self, folder: Path, run_id: str, metric_names: Iterable[str], private: Iterable[str] | None = None,
-                 clock: Callable[[], int] = time.monotonic_ns, utc: Callable[[], str] = _utc_now):
+                 clock: Callable[[], int] = time.monotonic_ns, utc: Callable[[], str] = utc_now):
         self.folder, self.run_id = Path(folder), run_id
         self.folder.mkdir(parents=True, exist_ok=True)
         self._filter = Filter(metric_names, private)

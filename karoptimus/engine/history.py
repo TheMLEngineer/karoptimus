@@ -1,48 +1,169 @@
-"""What this machine did on earlier days. Only clean runs are kept, because only they can be a best day.
+"""What this machine did before: one small SQLite file, kept on this machine and never part of a bundle.
 
-One small JSON file in the user's own state folder. It stays on this machine and is never part of a bundle.
+Rows are only added, never changed and never deleted, and SQLite itself refuses both. Every row is on the drive before
+the program goes on (write-ahead log, synchronous=FULL), so a machine that switches off keeps all rows before.
+Only clean runs count as a reference: the detector was verified, the watchdog didn't stop, nothing failed.
 """
 
 import json
 import os
-import secrets
+import sqlite3
+import uuid
+from contextlib import closing
 from pathlib import Path
 
 from karoptimus.engine.baseline import baseline_ref
 
-KEPT = 200
+LOOK_BACK = 1000        # runs that are read. Older ones stay in the file
+PULSE = "PULSE"
+_TABLES = """
+CREATE TABLE IF NOT EXISTS machine (id TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS runs (seq INTEGER PRIMARY KEY, started_utc TEXT NOT NULL, level TEXT NOT NULL,
+                                 clean INTEGER NOT NULL, data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS starts (seq INTEGER PRIMARY KEY, boot TEXT NOT NULL, clean INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS claims (boot TEXT PRIMARY KEY);
+""" + "".join(f"CREATE TRIGGER IF NOT EXISTS {table}_{verb.lower()} BEFORE {verb} ON {table} "
+              f"BEGIN SELECT RAISE(ABORT, 'rows are only added'); END;\n"
+              for table in ("machine", "runs", "starts", "claims") for verb in ("UPDATE", "DELETE"))
 
 
 def default_path() -> Path:
-    base = os.environ.get("KAROPTIMUS_STATE") or os.environ.get("XDG_STATE_HOME")
-    return Path(base or Path.home() / ".local" / "state") / "karoptimus" / "history.json"
+    if folder := os.environ.get("KAROPTIMUS_STATE"):
+        return Path(folder) / "pulse.db"
+    return Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "karoptimus/pulse.db"
 
 
 class History:
     def __init__(self, path: Path | None = None):
         self.path = path or default_path()
-        self.machine_id, self.runs = f"m-{secrets.token_hex(4)}", []
+        self.runs: list[dict] = []
+        self.starts: dict[str, bool] = {}
         try:
-            stored = json.loads(self.path.read_text(encoding="utf-8"))
-            self.machine_id, self.runs = str(stored["machine_id"]), list(stored["runs"])
-        except FileNotFoundError:
-            pass    # the first day
-        except (ValueError, KeyError, TypeError):
-            # A damaged file is set aside and not overwritten. The day then counts as the first one.
-            self.path.replace(self.path.with_suffix(".damaged"))
+            self.machine_id = self._read()
+        except sqlite3.DatabaseError as error:
+            if isinstance(error, sqlite3.OperationalError):
+                raise       # locked, or no room. That's no reason to put the file aside
+            self._put_aside()
+            self.machine_id = self._read()
+        self.before = self._mark()      # how the run before this one ended
+
+    # ---- The file ----
+
+    def _open(self) -> closing:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        file = sqlite3.connect(self.path, timeout=10)
+        try:
+            file.execute("PRAGMA journal_mode=WAL")
+            file.execute("PRAGMA synchronous=FULL")
+        except sqlite3.DatabaseError:
+            file.close()
+            raise
+        return closing(file)
+
+    def _read(self) -> str:
+        with self._open() as file:
+            file.executescript(_TABLES)
+            with file:
+                file.execute("BEGIN IMMEDIATE")     # two programs that start together must not both be the first
+                if not file.execute("SELECT 1 FROM machine").fetchone():
+                    self._begin(file)
+            (machine_id,) = file.execute("SELECT id FROM machine").fetchone()
+            rows = file.execute("SELECT started_utc, level, clean, data FROM runs ORDER BY seq DESC LIMIT ?",
+                                (LOOK_BACK,)).fetchall()
+            for started_utc, level, clean, data in reversed(rows):
+                self.runs.append({"started_utc": started_utc, "level": level, "clean": bool(clean), **json.loads(data)})
+            for boot, clean in file.execute("SELECT boot, clean FROM starts ORDER BY seq"):
+                self.starts[boot] = bool(clean) and self.starts.get(boot, True)
+        return machine_id
+
+    def _begin(self, file: sqlite3.Connection) -> None:
+        """The first row. What earlier versions kept in history.json is taken over, and that file stays as it is."""
+        try:
+            old = json.loads(self.path.with_name("history.json").read_text(encoding="utf-8"))
+            machine_id = str(old["machine_id"])
+            runs = [(str(run["started_utc"]), str(run.get("level", "")), int(bool(run["clean"])),
+                     json.dumps({"values": dict(run["values"]), "versions": dict(run["versions"]), "facts": {}}))
+                    for run in old["runs"]]
+            starts = [(str(boot), int(bool(clean))) for boot, clean in dict(old.get("starts", {})).items()]
+        except (OSError, ValueError, KeyError, TypeError):
+            machine_id, runs, starts = str(uuid.uuid4()), [], []
+        file.execute("INSERT INTO machine VALUES (?)", (machine_id,))
+        file.executemany("INSERT INTO runs (started_utc, level, clean, data) VALUES (?, ?, ?, ?)", runs)
+        file.executemany("INSERT INTO starts (boot, clean) VALUES (?, ?)", starts)
+
+    def _put_aside(self) -> None:
+        """A file that is no database any more. It's kept under another name, in case somebody can still read it."""
+        self.runs, self.starts = [], {}
+        number = next(number for number in range(1, 10_000)
+                      if not self.path.with_name(f"{self.path.name}.broken-{number}").exists())
+        for ending in ("", "-wal", "-shm"):
+            part = self.path.with_name(self.path.name + ending)
+            if part.exists():
+                part.replace(self.path.with_name(f"{self.path.name}.broken-{number}{ending}"))
+
+    # ---- Did the last run come to its end? ----
+
+    def _mark_path(self) -> Path:
+        return self.path.with_name("last-run.json")
+
+    def _mark(self) -> dict | None:
+        try:
+            mark = json.loads(self._mark_path().read_text(encoding="utf-8"))
+            return {"ended": bool(mark["ended"]), "running_test": str(mark["running_test"])}
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+
+    def mark(self, running_test: str, ended: bool = False) -> None:
+        """On the drive before a test begins, so that a frozen machine still tells which test it was."""
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with open(self._mark_path(), "w", encoding="utf-8", newline="\n") as file:
+            json.dump({"ended": ended, "running_test": running_test}, file)
+            file.flush()
+            os.fsync(file.fileno())
+
+    # ---- How often did the machine start well? ----
+
+    def start(self, boot: str, clean: bool) -> None:
+        """One start counts once. If any run after it found a fault, it wasn't clean."""
+        together = clean and self.starts.get(boot, True)
+        if self.starts.get(boot) == together:
+            return
+        with self._open() as file, file:
+            file.execute("INSERT INTO starts (boot, clean) VALUES (?, ?)", (boot, int(clean)))
+        self.starts[boot] = together
+
+    def claim(self, boot: str) -> bool:
+        """True for the first one that asks after a start. Two entries for the autostart then make one Pulse."""
+        try:
+            with self._open() as file, file:
+                file.execute("INSERT INTO claims VALUES (?)", (boot,))
+            return True
+        except sqlite3.IntegrityError:
+            return False
+
+    # ---- Runs ----
+
+    def _clean(self) -> list[dict]:
+        return [run for run in self.runs if run["clean"]]
+
+    def _full(self) -> list[dict]:
+        """Without Pulse, whose short tests are compared only with each other."""
+        return [run for run in self._clean() if run["level"] != PULSE]
 
     def reference(self, name: str, higher_is_better: bool = True) -> float | None:
-        """The best day for one value, or None on the first day."""
-        found = [run["values"][name] for run in self.runs if isinstance(run["values"].get(name), int | float)]
-        return baseline_ref(found, higher_is_better)
+        return baseline_ref([run["values"][name] for run in self._full() if name in run["values"]], higher_is_better)
 
-    def last_versions(self) -> dict | None:
-        return self.runs[-1]["versions"] if self.runs else None
+    def lowest(self, name: str) -> float | None:
+        """For values with a floor, such as a fan at rest."""
+        return min((run["values"][name] for run in self._full() if name in run["values"]), default=None)
 
-    def add(self, started_utc: str, versions: dict, values: dict) -> None:
-        """Only for a clean run: detector verified, no stop, no FAIL. The caller checks that."""
-        self.runs = [*self.runs, {"started_utc": started_utc, "versions": versions, "values": values}][-KEPT:]
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        new = self.path.with_suffix(".new")
-        new.write_text(json.dumps({"machine_id": self.machine_id, "runs": self.runs}, indent=1), encoding="utf-8")
-        new.replace(self.path)      # a crash leaves the old file or the new one, never half of one
+    def last_versions(self) -> dict[str, str] | None:
+        return next((run["versions"] for run in reversed(self._clean()) if run.get("versions")), None)
+
+    def add(self, started_utc: str, clean: bool, values: dict[str, float], versions: dict[str, str],
+            level: str = "", facts: dict | None = None) -> None:
+        data = {"values": values, "versions": versions, "facts": facts or {}}
+        with self._open() as file, file:
+            file.execute("INSERT INTO runs (started_utc, level, clean, data) VALUES (?, ?, ?, ?)",
+                         (started_utc, level, int(clean), json.dumps(data)))
+        self.runs.append({"started_utc": started_utc, "level": level, "clean": clean, **data})

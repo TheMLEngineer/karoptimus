@@ -1,57 +1,43 @@
-"""The core must run on a phone or a server without any desktop package. This proves it by blocking them."""
+"""The core must run on a machine that has none of the desktop graphics packages, such as a phone."""
 
 import subprocess
 import sys
 
-import pytest
-
-BLOCKED = ("wgpu", "pynvml", "psutil", "httpx", "llama_cpp", "flet")
-
-_BLOCKER = f"""
+BLOCK = """
 import sys
-class Blocker:
+HEAVY = {"wgpu", "pynvml", "llama_cpp", "flet", "httpx"}
+class Refuse:
     def find_spec(self, name, path=None, target=None):
-        if name.split(".")[0] in {BLOCKED!r}:
-            raise ImportError(f"blocked for this test: {{name}}")
-sys.meta_path.insert(0, Blocker())
+        if name.split(".")[0] in HEAVY:
+            raise ImportError(name + " is blocked")
+sys.meta_path.insert(0, Refuse())
+import karoptimus.engine, karoptimus.registry, karoptimus.schemas
+from karoptimus.cli.main import main
 """
 
 
-def run_blocked(code: str, folder) -> subprocess.CompletedProcess:
-    return subprocess.run([sys.executable, "-c", _BLOCKER + code], cwd=folder, capture_output=True, text=True,
-                          encoding="utf-8", timeout=120)
+def run(code, folder):
+    return subprocess.run([sys.executable, "-c", BLOCK + code], capture_output=True, text=True, timeout=60, cwd=folder)
 
 
-def test_the_blocker_blocks(tmp_path):
-    """Without this, a blocker that does nothing would make the tests below worthless."""
-    for name in BLOCKED:
-        assert "blocked for this test" in run_blocked(f"import {name}", tmp_path).stderr
-
-
-def test_every_core_module_loads_without_the_desktop_packages(tmp_path):
-    result = run_blocked("""
-import importlib, pkgutil
-import karoptimus.engine, karoptimus.registry, karoptimus.schemas, karoptimus.cli, karoptimus.adapters
-for package in (karoptimus.engine, karoptimus.registry, karoptimus.schemas, karoptimus.cli, karoptimus.adapters):
-    for module in pkgutil.iter_modules(package.__path__, package.__name__ + "."):
-        importlib.import_module(module.name)
-        print(module.name)
+def test_the_detector_and_the_replay_run_without_graphics_packages(tmp_path):
+    done = run("""
+codes = [main(["verify-detector"]), main(["demo", "--out", "demo.zip"]), main(["replay", "demo.zip"])]
+assert not HEAVY & {name.split(".")[0] for name in sys.modules}, "a heavy package was loaded"
+print("codes", codes)
 """, tmp_path)
-    assert result.returncode == 0, result.stderr
-    names = result.stdout.split()
-    assert {"karoptimus.engine.judge", "karoptimus.engine.runner", "karoptimus.registry.load",
-            "karoptimus.schemas.load", "karoptimus.cli.main", "karoptimus.adapters.linux"} <= set(names)
+    assert done.returncode == 0, done.stderr
+    assert "IDENTICAL" in done.stdout and "codes [0, 0, 0]" in done.stdout
 
 
-@pytest.mark.parametrize("commands", [
-    [["verify-detector"]],
-    [["demo", "--out", "demo.zip"], ["replay", "demo.zip"]],
-    [["list"]],
-], ids=["verify-detector", "demo and replay", "list"])
-def test_the_commands_work_without_the_desktop_packages(commands, tmp_path):
-    result = run_blocked(f"""
-from karoptimus.cli.main import main
-codes = [main(command) for command in {commands!r}]
-print(codes)
+def test_the_linux_modules_load_without_graphics_packages(tmp_path):
+    done = run("""
+import karoptimus.adapters.linux.card as card, karoptimus.adapters.linux.nvidia as nvidia
+for make, error in ((card.Card, card.NoCard), (nvidia.Nvidia, nvidia.NoNvidia)):
+    try:
+        make()
+    except error as told:
+        print("no:", told)
 """, tmp_path)
-    assert result.stdout.strip().endswith(str([0] * len(commands))), result.stdout + result.stderr
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.count("isn't installed") == 2

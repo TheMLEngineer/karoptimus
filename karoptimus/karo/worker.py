@@ -1,0 +1,289 @@
+"""Karo's language model in a process of its own, so that ending the process gives every byte of the card back.
+
+The two sides talk in JSON-RPC 2.0, one line each way, over the worker's standard input and output. There is no port
+that anybody else could reach. Inside the worker the door is closed the whole time (see egress.py): no connection
+beyond this machine, no program, no written file. If the other side goes away, the worker ends itself.
+"""
+
+import json
+import os
+import queue
+import subprocess
+import sys
+import threading
+from collections.abc import Callable
+from pathlib import Path
+
+import karoptimus
+from karoptimus.karo import egress
+from karoptimus.schemas.load import write_json
+
+COMMAND = (sys.executable, "-m", "karoptimus.karo.worker")
+CONTEXT = 8192
+START_S, LOAD_S, STEP_S = 30, 180, 120      # the longest silence that is still believed
+
+
+class WorkerDied(RuntimeError):
+    """The process ended or fell silent. Its memory is free again, and the next question starts a new one."""
+
+
+class WorkerError(RuntimeError):
+    """The worker is fine and says no, for example because the model doesn't fit."""
+
+
+# ---- The side that asks ----
+
+class Worker:
+    """One running worker. It holds nothing on the card until `load`."""
+
+    def __init__(self, command: tuple[str, ...] = COMMAND, watch_me: bool = False):
+        root = str(Path(karoptimus.__file__).parent.parent)
+        path = os.pathsep.join([root, *filter(None, [os.environ.get("PYTHONPATH")])])
+        self._process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                         stderr=subprocess.DEVNULL, env={**os.environ, "PYTHONPATH": path},
+                                         text=True, encoding="utf-8", shell=False)
+        self.pid = self._process.pid
+        self._lines: queue.SimpleQueue = queue.SimpleQueue()
+        self._next, self._lock = 0, threading.Lock()
+        threading.Thread(target=self._read, daemon=True).start()
+        self.watcher: egress.Watcher | None = None
+        try:
+            self.ask("hello", wait_s=START_S)
+            if sys.platform.startswith("linux"):        # the proof reads the tables of the Linux kernel
+                self.watcher = egress.Watcher(lambda: egress.outside_of(self.pid, watch_me), subject=self)
+                self.watcher.__enter__()
+        except BaseException:
+            self.kill()
+            raise
+
+    def _read(self) -> None:
+        try:
+            for line in self._process.stdout:
+                self._lines.put(json.loads(line))
+        except (ValueError, OSError):
+            pass
+        self._lines.put(None)
+
+    @property
+    def alive(self) -> bool:
+        return self._process.poll() is None
+
+    def ask(self, method: str, say: Callable[[str], None] | None = None, wait_s: float = STEP_S, **params) -> object:
+        with self._lock:
+            self._next += 1
+            try:
+                self._process.stdin.write(
+                    write_json({"jsonrpc": "2.0", "id": self._next, "method": method, "params": params}) + "\n")
+                self._process.stdin.flush()
+                while True:
+                    line = self._lines.get(timeout=wait_s)
+                    if line is None:
+                        raise WorkerDied(f"Karo's worker ended during {method}")
+                    if line.get("method") == "piece":
+                        if say:
+                            say(line["params"]["text"])
+                    elif line.get("id") == self._next:
+                        break
+            except queue.Empty:
+                self.kill()
+                raise WorkerDied(f"Karo's worker was silent for {wait_s:.0f} s during {method}") from None
+            except (OSError, ValueError) as error:
+                raise WorkerDied(f"Karo's worker is gone: {error}") from None
+        if "error" in line:
+            raise WorkerError(line["error"]["message"])
+        return line["result"]
+
+    # What the watcher needs, done inside the worker.
+    def plant(self) -> bool:
+        return self.ask("plant")
+
+    def unplant(self) -> None:
+        self.ask("unplant")
+
+    def attempt_is_refused(self) -> bool:
+        return self.ask("attempt")
+
+    def refused(self) -> int:
+        return self._refused if not self.alive else self._remember(self.ask("refused"))
+
+    _refused = 0
+
+    def _remember(self, count: int) -> int:
+        self._refused = count
+        return count
+
+    def load(self, model: Path, context: int = CONTEXT) -> dict:
+        return self.ask("load", wait_s=LOAD_S, model=str(model), context=context)
+
+    def count(self, text: str) -> int:
+        return self.ask("count", text=text)
+
+    def answer(self, messages: list[dict], most: int, go_on: Callable[[], None],
+               say: Callable[[str], None]) -> tuple[tuple[int, ...], str]:
+        def piece(text: str) -> None:
+            go_on()
+            say(text)
+        found = self.ask("answer", piece, messages=messages, most=most)
+        return tuple(found["tokens"]), found["text"]
+
+    def _stop_watching(self) -> None:
+        if self.watcher and not self.watcher.ended:
+            try:
+                self.refused()
+            except (WorkerDied, WorkerError):
+                pass
+            self.watcher.__exit__()
+
+    def quit(self, wait_s: float = 5) -> None:
+        """The polite way: the model is closed first. If that takes too long, the process is ended."""
+        self._stop_watching()
+        try:
+            self.ask("quit", wait_s=wait_s)
+            self._process.wait(wait_s)
+        except (WorkerDied, WorkerError, subprocess.TimeoutExpired):
+            pass
+        self.kill()
+
+    def kill(self) -> None:
+        """At once, whatever it's doing. The driver takes back everything that a dead process held."""
+        if self._process.poll() is None:
+            self._process.kill()
+        self._process.wait()
+        if self.watcher and not self.watcher.ended:
+            self.watcher.__exit__()
+        for pipe in (self._process.stdin, self._process.stdout):
+            try:
+                pipe.close()
+            except OSError:
+                pass
+
+
+# ---- The worker itself ----
+
+class Model:
+    """The real one: llama.cpp with the watchdog of a run looking on."""
+
+    def __init__(self, path: Path, context: int):
+        from karoptimus.adapters.linux.tryit import Guard, LoadedModel
+        self._guard = Guard().__enter__()
+        try:
+            self._loaded = LoadedModel(path, self._guard, context)
+        except BaseException:
+            self._guard.__exit__()
+            raise
+
+    def count(self, text: str) -> int:
+        return len(self._loaded.engine.words(text))
+
+    def about(self) -> dict:
+        on_card, layers, chip = self._loaded.placement()
+        return {"layers_on_card": on_card, "layers": layers, "chip": chip}
+
+    def answer(self, messages: list[dict], most: int, say: Callable[[str], None]) -> tuple[tuple[int, ...], str]:
+        return self._loaded.engine.answer(messages, most, self._guard.go_on, say)
+
+    def close(self) -> None:
+        self._loaded.close()
+        self._guard.__exit__()
+
+
+class Server:
+    def __init__(self, write: Callable[[dict], None], make: Callable[[Path, int], Model]):
+        self._write, self._make = write, make
+        self._model: Model | None = None
+        self._planted = None
+
+    def _loaded(self) -> Model:
+        if self._model is None:
+            raise RuntimeError("no model is loaded")
+        return self._model
+
+    def hello(self) -> dict:
+        return {"pid": os.getpid(), "version": karoptimus.__version__}
+
+    def load(self, model: str, context: int) -> dict:
+        self.unload()
+        self._model = self._make(Path(model), context)
+        return self._model.about()
+
+    def count(self, text: str) -> int:
+        return self._loaded().count(text)
+
+    def answer(self, messages: list[dict], most: int) -> dict:
+        def piece(text: str) -> None:
+            self._write({"jsonrpc": "2.0", "method": "piece", "params": {"text": text}})
+        tokens, text = self._loaded().answer(messages, most, piece)
+        return {"tokens": list(tokens), "text": text}
+
+    def unload(self) -> bool:
+        if self._model:
+            model, self._model = self._model, None
+            model.close()
+        return True
+
+    def plant(self) -> bool:
+        self._planted = egress.planted_connection()
+        return self._planted.__enter__()
+
+    def unplant(self) -> bool:
+        self._planted.__exit__(None, None, None)
+        return True
+
+    def attempt(self) -> bool:
+        return egress.attempt_is_refused()
+
+    def refused(self) -> int:
+        return egress.refused()
+
+    def quit(self) -> bool:
+        return self.unload()
+
+    METHODS = ("hello", "load", "count", "answer", "unload", "plant", "unplant", "attempt", "refused", "quit")
+
+    def handle(self, line: str) -> bool:
+        """False after the last one."""
+        number = None
+        try:
+            asked = json.loads(line)
+            number, method = asked["id"], asked["method"]
+            if method not in self.METHODS:
+                self._write({"jsonrpc": "2.0", "id": number, "error": {"code": -32601, "message": "unknown method"}})
+                return True
+            self._write({"jsonrpc": "2.0", "id": number, "result": getattr(self, method)(**asked.get("params", {}))})
+            return method != "quit"
+        except Exception as error:      # the other side decides what an error means. The worker stays
+            self._write({"jsonrpc": "2.0", "id": number,
+                         "error": {"code": -32000, "message": f"{type(error).__name__}: {error}"[:500]}})
+            return True
+
+
+def main(make: Callable[[Path, int], Model] = Model) -> None:
+    # Whatever a library prints must not end up between the lines of the protocol.
+    answers = os.fdopen(os.dup(1), "w", encoding="utf-8", newline="\n")
+    os.dup2(2, 1)
+    asked: queue.SimpleQueue = queue.SimpleQueue()
+
+    def read() -> None:
+        for line in sys.stdin:
+            asked.put(line)
+        os._exit(0)     # nobody is there any more. Even a long answer ends here, and the card is free
+
+    def write(line: dict) -> None:
+        answers.write(write_json(line) + "\n")
+        answers.flush()
+
+    if make is Model:       # loaded before the door closes, because loading a library may write its cache
+        from karoptimus.adapters.linux import tryit  # noqa: F401
+        try:
+            import llama_cpp  # noqa: F401
+        except ImportError:
+            pass            # `load` says it in words
+    threading.Thread(target=read, daemon=True).start()
+    server = Server(write, make)
+    with egress.door_closed():
+        while server.handle(asked.get()):
+            pass
+
+
+if __name__ == "__main__":
+    main()

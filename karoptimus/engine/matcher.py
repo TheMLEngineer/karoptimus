@@ -1,0 +1,191 @@
+"""Which AI fits this machine? Answered from the machine's own report, without a download and without a guess about
+the hardware: the free memory, the memory speed and the fixed work per token were all measured.
+
+A model fits if its file, the memory of the whole chat and 1 GB for everybody else go into the fast memory that is
+really free. It's offered if its forecast is also faster than people read.
+"""
+
+import re
+from dataclasses import dataclass, field
+
+from karoptimus.engine import roofline
+from karoptimus.engine.gguf_meta import Shape
+
+SPARE_GB = 1.0
+READING_TOK_S = 11.0
+CONTEXT = 8192              # tokens that get room
+CHAT_TOKENS = 2048          # tokens that are really there while the forecast is made
+USUAL_T0_MS = 2.0           # without a measurement. Larger than on the one laptop measured, so never too good
+# Faults that a downloaded, checked model in memory doesn't meet. Everything else may give wrong answers.
+MAY_BE_OVERRULED = frozenset({"SSD-02", "NIC-01", "NIC-02", "NIC-05", "SYS-01"})
+KINDS = {"f16": "F16", "q8_0": "Q8_0", "q4_0": "Q4_0"}
+_PROGRAM = re.compile(r"([\w.+-][\w .+-]{0,40}?) (\d+(?:\.\d+)?) GB")
+
+
+class CannotMatch(RuntimeError):
+    """The report doesn't say enough for a forecast."""
+
+
+@dataclass(frozen=True)
+class Memory:
+    """The fast memory of a machine, as its report tells it."""
+    where: str                              # "graphics card" or "main memory"
+    free_gb: float
+    machine: roofline.Machine
+    flash_attn: bool
+    calibrated: bool
+    programs: tuple[tuple[str, float], ...]
+
+
+@dataclass
+class Match:
+    answer: str                             # yes, no or blocked
+    lines: list[str]
+    match: dict | None = None               # as in report.schema.json
+    reclaimable_gb: float = 0.0
+    programs: list[dict] = field(default_factory=list)
+
+
+def _values(report: dict, test_id: str) -> dict:
+    test = next((test for test in report["tests"] if test["id"] == test_id), None)
+    return {metric["name"]: metric["value"] for metric in test["metrics"]} if test else {}
+
+
+def _programs(report: dict, test_id: str, before: str) -> tuple[tuple[str, float], ...]:
+    """Names and sizes from the sentence that the test wrote. Only names of programs are in there, never paths."""
+    said = next((test.get("coverage", "") for test in report["tests"] if test["id"] == test_id), "")
+    _, found, listed = said.partition(before)
+    pairs = [(name.strip(), float(gb)) for name, gb in _PROGRAM.findall(listed)] if found else []
+    return tuple(sorted(pairs, key=lambda pair: (-pair[1], pair[0])))
+
+
+def _is_number(value: object) -> bool:
+    return isinstance(value, int | float) and not isinstance(value, bool) and value > 0
+
+
+def memory(report: dict) -> Memory:
+    """The card if it was measured, else the main memory."""
+    card, card_speed = _values(report, "VRAM-01"), _values(report, "VRAM-04")
+    if "free_gb" in card and _is_number(card_speed.get("measured_gb_s")):
+        where, free, gb_s = "graphics card", card["free_gb"], card_speed["measured_gb_s"]
+        programs = _programs(report, "VRAM-01", "also on the card: ")
+    else:
+        ram, speed = _values(report, "RAM-05"), _values(report, "RAM-04")
+        if "free_gb" not in ram or not _is_number(speed.get("measured_gb_s")):
+            raise CannotMatch("the report holds neither free memory nor memory speed. Run level l1 or l3 first")
+        where, free, gb_s = "main memory", ram["free_gb"], speed["measured_gb_s"]
+        programs = _programs(report, "RAM-05", "most memory: ")
+    ai = _values(report, "AI-01")
+    on_card, flash = where == "graphics card", bool(ai.get("flash_attn", True))
+    eta_w = roofline.GPU_ETA_W if on_card else roofline.CPU_ETA_W
+    calibrated = _is_number(ai.get("eta_w")) and _is_number(ai.get("eta_kv")) and "t0_ms" in ai
+    machine = roofline.Machine(gb_s, ai["t0_ms"], ai["eta_w"], ai["eta_kv"]) if calibrated else roofline.Machine(
+        gb_s, USUAL_T0_MS, eta_w, roofline.KV_SHARE * eta_w if flash else roofline.KV_WITHOUT_FLASH)
+    return Memory(where, float(free), machine, flash, calibrated, programs)
+
+
+def gate(report: dict, overrule: bool = False) -> str | None:
+    """Why this machine gets no AI, or None. Only faults that can't touch the answers may be overruled, and only if
+    the person asks for it. A stopped run or one without a verdict can't."""
+    if report["verdict"]["ai_setup"] != "blocked":
+        return None
+    failed = [test["id"] for test in report["tests"] if test["status"] == "FAIL"]
+    serious = [name for name in failed if name not in MAY_BE_OVERRULED]
+    if not failed:
+        return "the run was stopped or reached no verdict, so nobody knows if this machine calculates correctly"
+    if serious or report["run"]["exit_code"] == 3:
+        return f"{', '.join(serious or failed)} failed, and that can't be overruled"
+    return None if overrule else f"{', '.join(failed)} failed. This can be overruled with --overrule"
+
+
+def candidate(name: str, shape: Shape, have: Memory, kind: str = "F16", context: int = CONTEXT,
+              chat_tokens: int = CHAT_TOKENS) -> dict:
+    room = min(context, shape.context_length)
+    kv_gb = shape.kv_gb(room, kind)
+    plan = roofline.forecast(have.machine, shape.load(min(chat_tokens, room), have.flash_attn, kind))
+    return {"model": name, "weights_gb": round(shape.weights_gb, 3), "kv_gb": round(kv_gb, 3),
+            "limit_tok_s": round(plan.limit_tok_s, 1), "forecast_tok_s": round(plan.forecast_tok_s, 1),
+            "fits": shape.weights_gb + kv_gb + SPARE_GB <= have.free_gb}
+
+
+def usable(found: dict) -> bool:
+    return found["fits"] and found["forecast_tok_s"] > READING_TOK_S
+
+
+def choose(models: list[dict], found: dict[str, dict]) -> list[str]:
+    """The best one, then at most two more. A model from the list `best` goes first if any of them is usable."""
+    able = sorted((model for model in models if model["list"] != "research" and usable(found[model["id"]])),
+                  key=lambda model: -model["rank"])
+    if not able:
+        return []
+    first = next((model for model in able if model["list"] == "best"), able[0])
+    return [first["id"], *[model["id"] for model in able if model is not first][:2]]
+
+
+def match(report: dict, models: list[dict], own: tuple[str, Shape] | None = None, kind: str = "F16",
+          context: int = CONTEXT, chat_tokens: int = CHAT_TOKENS, include_research: bool = False,
+          overrule: bool = False) -> Match:
+    """`models` as from registry.models. `own` is a file of the person, by name and shape."""
+    from karoptimus.registry.models import shape
+    if context < 256 or chat_tokens < 1:
+        raise ValueError("a chat needs room for at least 256 tokens")
+    if blocked := gate(report, overrule):
+        return Match("blocked", [f"No AI is offered: {blocked}."])
+    have = memory(report)
+    shown = [model for model in models if include_research or model["list"] != "research"]
+    found = {model["id"]: candidate(model["id"], shape(model), have, kind, context, chat_tokens)
+             | {"sha256": model["sha256"]} for model in shown}
+    chosen = choose(shown, found)
+    for name, place in zip(chosen, ("best", "more", "more"), strict=False):
+        found[name]["list"] = place
+    for model in shown:
+        if model["list"] == "research":
+            found[model["id"]]["list"] = "research"
+    others = sorted((model for model in shown if model["id"] not in chosen), key=lambda model: -model["rank"])
+    rest = [found[model["id"]] for model in others]
+    candidates = [*[found[name] for name in chosen], *rest]
+    if own:
+        candidates.insert(0, candidate(own[0], own[1], have, kind, context, chat_tokens) | {"list": "own"})
+    basis = candidates[0]
+    eta = min(1.0, max(0.01, basis["forecast_tok_s"] / basis["limit_tok_s"])) if basis["limit_tok_s"] else 0.01
+    result = Match("yes" if chosen or (own and usable(candidates[0])) else "no", [], {
+        "fast_memory_free_gb": round(have.free_gb, 2), "bandwidth_gb_s": round(have.machine.gb_s, 1),
+        "eta": round(eta, 3), "candidates": candidates},
+        round(sum(gb for _, gb in have.programs), 1), [{"name": name, "gb": gb} for name, gb in have.programs])
+    result.lines = _words(result, have, own is not None)
+    return result
+
+
+def _words(result: Match, have: Memory, own: bool) -> list[str]:
+    candidates = result.match["candidates"]
+    lines = [f"{have.free_gb:.1f} GB free in the {have.where}, read at {have.machine.gb_s:.0f} GB/s"
+             + ("" if have.calibrated else ". No AI ran on this machine yet, so the forecast rests on usual values")]
+    if own:
+        mine = candidates[0]
+        needs = mine["weights_gb"] + mine["kv_gb"] + SPARE_GB
+        lines.append(f"Yours: {mine['model']} needs {needs:.1f} GB and "
+                     + (f"fits, about {mine['forecast_tok_s']:.0f} tokens/s" if mine["fits"] else "doesn't fit"))
+    chosen = [found for found in candidates if found.get("list") in ("best", "more")]
+    for found in chosen:
+        lines.append(f"{'Best' if found['list'] == 'best' else 'Also'}: {found['model']}, "
+                     f"{found['weights_gb'] + found['kv_gb']:.1f} GB with its chat, "
+                     f"about {found['forecast_tok_s']:.0f} tokens/s")
+    if not chosen:
+        lines.append(f"No, and why: {_why_not(candidates, have)}")
+        if have.programs:
+            named = ", ".join(f"{name} {gb:.1f} GB" for name, gb in have.programs[:3])
+            lines.append(f"These programs hold memory: {named}. Closing them gives back up to "
+                         f"{result.reclaimable_gb:.1f} GB.")
+    return lines
+
+
+def _why_not(candidates: list[dict], have: Memory) -> str:
+    listed = [found for found in candidates if found.get("list") not in ("own", "research")]
+    if any(found["fits"] for found in listed):
+        quickest = max(found["forecast_tok_s"] for found in listed if found["fits"])
+        return f"what fits would write only {quickest:.0f} tokens/s, and people read {READING_TOK_S:.0f}."
+    if not listed:
+        return "the list holds no model with an open licence."
+    smallest = min(found["weights_gb"] + found["kv_gb"] + SPARE_GB for found in listed)
+    return (f"the smallest model needs {smallest:.1f} GB with its chat and 1 GB to spare, and "
+            f"{max(have.free_gb, 0):.1f} GB are free.")

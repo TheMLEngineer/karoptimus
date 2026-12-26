@@ -61,12 +61,14 @@ def test_marks_only_use_what_the_text_offers(test):
 
 def test_which_tests_have_marks_for_less_evidence():
     assert {name: [test["id"] for test in TESTS.values() if name in test] for name in LIMITED_SETS} == {
-        "limited_marks": ["SSD-01"],
+        "limited_marks": ["SSD-01", "PCIE-03"],
         "baseline_marks": ["CPU-04", "RAM-04", "VRAM-04", "SSD-04", "SSD-05"],
         "first_day_marks": ["CPU-04", "SSD-04", "SSD-05"]}
     for test in TESTS.values():
         if set(LIMITED_SETS) & set(test):
-            assert "RUN:LIMITED" in test["platforms"].values() and "(RUN:LIMITED)" in test["threshold_text"]
+            # PCIE-03 depends on the driver and not on the system, so no cell of the matrix can promise it.
+            assert "RUN:LIMITED" in test["platforms"].values() or test["id"] == "PCIE-03"
+            assert "(RUN:LIMITED)" in test["threshold_text"]
 
 
 # For each fixed number: the words of the matrix that hold it.
@@ -215,8 +217,22 @@ def test_how_often_the_loop_asks(catalog):
 
 def test_the_limits_of_the_watchdog():
     assert installed()["watchdog"] == {
-        "temp_hold_s": 5, "battery_min_pct": 50, "memory_free_min_gb": 1, "memory_free_min_share": 0.05,
-        "drive_free_min_gb": 20, "drive_free_min_share": 0.15, "max_silence_s": 3}
+        "temp_hold_s": 5, "temp_shutdown_margin_c": 2, "battery_min_pct": 50,
+        "memory_free_min_gb": 1, "memory_free_min_share": 0.05,
+        "drive_light_least_gb": 2, "drive_light_share": 0.05, "drive_light_most_gb": 10,
+        "drive_heavy_least_gb": 8, "drive_heavy_share": 0.10, "drive_heavy_most_gb": 20,
+        "drive_files_min": 1000, "max_silence_s": 3}
+    heavy = {name for name, level in installed()["levels"].items() if level.get("drive_floor") == "heavy"}
+    assert heavy == {"L3_SOAK", "L4_BURN_IN"}
+
+
+def test_a_bundle_from_before_the_new_drive_limits_can_still_be_read():
+    text = installed_bytes().decode("utf-8")
+    begin, end = text.index("  temp_shutdown_margin_c"), text.index("  battery_min_pct")
+    text = text[:begin] + text[end:]
+    begin, end = text.index("  # Room that this user"), text.index("  max_silence_s")
+    old = text[:begin] + "  drive_free_min_gb: 20\n  drive_free_min_share: 0.15\n" + text[end:]
+    assert read_catalog(old.encode())["watchdog"]["drive_free_min_gb"] == 20
 
 
 def test_the_four_fault_classes_and_the_metric_names():

@@ -63,8 +63,9 @@ def read_json(text: str | bytes) -> object:
         raise SchemaError(f"not readable as JSON: {error}") from None
 
 
-def write_json(document: object, **options) -> str:
-    return json.dumps(document, allow_nan=False, ensure_ascii=False, **options)
+def write_json(document: object) -> str:
+    """One form everywhere: sorted keys, no spaces, no NaN. So the same content has the same bytes on every system."""
+    return json.dumps(document, sort_keys=True, separators=(",", ":"), allow_nan=False, ensure_ascii=False)
 
 
 @cache

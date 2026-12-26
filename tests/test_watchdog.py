@@ -50,16 +50,37 @@ def test_a_calm_machine_runs_on(dog, clock):
     (Reading(memory_free_gb=3.2, memory_total_gb=64), False),           # exactly 5%
     (Reading(memory_free_gb=3.19, memory_total_gb=64), True),
     (Reading(memory_free_gb=0.99), True),
-    (Reading(drive_free_gb=20, drive_total_gb=100), False),
-    (Reading(drive_free_gb=19.9, drive_total_gb=100), True),
-    (Reading(drive_free_gb=150, drive_total_gb=1000), False),           # exactly 15%
-    (Reading(drive_free_gb=149.9, drive_total_gb=1000), True),
+    (Reading(drive_free_gb=2, drive_total_gb=30), False),               # 5% are less than the least
+    (Reading(drive_free_gb=1.9, drive_total_gb=30), True),
+    (Reading(drive_free_gb=5, drive_total_gb=100), False),              # exactly 5%
+    (Reading(drive_free_gb=4.9, drive_total_gb=100), True),
+    (Reading(drive_free_gb=10, drive_total_gb=2000), False),            # 5% are more than the most
+    (Reading(drive_free_gb=9.9, drive_total_gb=2000), True),
+    (Reading(drive_free_gb=1.9), True),
+    (Reading(drive_free_gb=500, drive_total_gb=1000, drive_read_only=True), True),
+    (Reading(drive_free_gb=500, drive_total_gb=1000, drive_files_free=1000), False),
+    (Reading(drive_free_gb=500, drive_total_gb=1000, drive_files_free=999), True),
+    (Reading(drive_free_gb=500, drive_total_gb=1000, drive_files_free=None), False),
     (Reading(lid_closed=False), False),
     (Reading(lid_closed=True), True),
 ])
 def test_each_limit_just_below_and_just_above(dog, reading, stops):
     assert (dog.see(reading) is not None) == stops
     assert (dog.look() is not None) == stops
+
+
+@pytest.mark.parametrize("free, total, stops", [(8, 50, False), (7.9, 50, True), (15, 150, False), (14.9, 150, True),
+                                                (20, 2000, False), (19.9, 2000, True)])
+def test_long_runs_need_more_room_on_the_drive(clock, free, total, stops):
+    dog = Watchdog(installed()["watchdog"], clock, drive_tier="heavy")
+    assert (dog.see(Reading(drive_free_gb=free, drive_total_gb=total)) is not None) == stops
+
+
+def test_this_laptops_full_drive_no_longer_stops_a_run(clock):
+    """171 of 1,500 GB usable: under the old rule of 15% every run ended here."""
+    reading = Reading(drive_free_gb=171, drive_total_gb=1500)
+    for tier in ("light", "heavy"):
+        assert Watchdog(installed()["watchdog"], clock, tier).see(reading) is None
 
 
 def feed_heat(dog, clock, temp: float, seconds: float, device: str = "gpu0") -> str | None:
@@ -71,20 +92,24 @@ def feed_heat(dog, clock, temp: float, seconds: float, device: str = "gpu0") -> 
         clock.now = min(end, clock.now + 1)
 
 
-@pytest.mark.parametrize("usable, unused, stops", [
-    (138, 188, False),      # 13.8% usable and 18.8% empty: the system keeps 5% for itself
-    (100, 150, False), (100, 149.9, True),
-    (20, 400, False), (19.9, 400, True),        # programs run out of room although the drive is far from full
-])
-def test_room_for_programs_and_room_on_the_drive_are_two_things(dog, usable, unused, stops):
-    reading = Reading(drive_free_gb=usable, drive_unused_gb=unused, drive_total_gb=1000)
-    assert (dog.see(reading) is not None) is stops
-
-
 def test_heat_stops_after_5_seconds_at_the_limit(dog, clock):
     assert feed_heat(dog, clock, 87, 4.99) is None
     clock.now += 0.01
     assert "heat limit for 5 s" in dog.see(Reading(device="gpu0", temp_c=87, temp_limit_c=87))
+
+
+def test_short_peaks_at_the_limit_of_an_intel_chip_never_stop(dog, clock):
+    """Turbo runs into 97 to 100 °C again and again, but never 5 seconds without a break."""
+    for _ in range(50):
+        for temp in (100, 100, 100, 100, 97):
+            assert dog.see(Reading(device="cpu", temp_c=temp, temp_limit_c=100)) is None
+            clock.now += 1
+
+
+@pytest.mark.parametrize("temp, stops", [(97.9, False), (98, True), (103, True)])
+def test_close_to_the_shutdown_it_stops_at_once(dog, temp, stops):
+    reason = dog.see(Reading(device="gpu0", temp_c=temp, temp_limit_c=97, shutdown_c=100))
+    assert (reason is not None and "below its shutdown" in reason) == stops
 
 
 def test_heat_just_below_the_limit_never_stops(dog, clock):

@@ -12,7 +12,7 @@ adapter measures  ->  recorder writes  ->  judge decides  ->  bundle packs  ->  
               faults prove the detector    catalog holds the marks          watchdog can stop everything
 ```
 
-The runner calls these parts in this order. The Linux adapter measures for real. The stand-in for the demo has made-up values.
+Two adapters exist: a stand-in with made-up values for the demo, and Linux, which measures a real machine.
 
 ---
 
@@ -136,11 +136,11 @@ A value can fit both rules. A stuck emergency brake is also "a brake is on". The
 
 **The problem.** A hardware test makes heat, drains the battery and fills the memory. The program that does that must know when to stop.
 
-**How it works.** It takes readings and compares them with the limits from the catalog: temperature at the chip's own limit for 5 seconds, battery below 50% without mains, too little free memory or drive space, a closed lid. After a stop it writes one event, and every unfinished test becomes `NOT_CHECKED:WATCHDOG_ABORT`. The exit code is 3.
+**How it works.** It takes readings and compares them with the limits from the catalog: temperature at the chip's own limit for 5 seconds without a break, or at once within 2 °C of the point where the chip switches itself off, battery below 50% without mains, too little free memory, a closed lid. The drive needs more room for a long run than for a short one, and only the space that this user may still use counts. After a stop it writes one event, and every unfinished test becomes `NOT_CHECKED:WATCHDOG_ABORT`. The exit code is 3.
 
 **The decision that matters.** Silence is a reason to stop. If no reading arrives for 3 seconds, the run ends, and the same goes for the temperature of the processor or of the part under test, if it was there and disappears. A part that isn't under test may go quiet, because an idle laptop graphics chip switches itself off. The other choice, to go on until somebody reports danger, fails exactly when the sensor or its driver has crashed.
 
-**What it can't catch.** Anything faster than its readings, and a sensor that keeps sending the same wrong value. It has never stopped a machine that was really overheating, only planted readings.
+**What it can't catch.** Anything faster than its readings, and a sensor that keeps sending the same wrong value. On a real machine the telemetry of section 11 feeds it.
 
 **How do you test "5 seconds" without waiting?**
 The clock is a parameter. The test turns it by hand, so the whole file runs in well under a second.
@@ -176,7 +176,7 @@ The order of a set in Python can change from start to start, and formats can dep
 
 **The problem.** Every system reads its sensors in another way. That mess must not reach the judge.
 
-**How it works.** `base.py` says what an adapter offers: its sensors, and one probe for each test, which gives back two measurements, with the planted fault and without. An adapter measures and never judges. `linux.py` is the real one (chapter 10). `mock_replay.py` is for the demo. It has a table of made-up values for the demo and the tests, and it writes SYNTHETIC and `simulated: true` into every made-up line. The planted faults of the live check say `planted: true` instead. The files for Windows, macOS and Android are placeholders that raise "Milestone 2".
+**How it works.** `base.py` says what an adapter offers: run a test with its planted fault, run it for real, read the sensors once. An adapter measures and never judges. `mock_replay.py` has a table of made-up values for the demo and the tests, and it writes SYNTHETIC and `simulated: true` into every made-up line. The planted faults of the live check say `planted: true` instead. Linux is real and has its own section below. The files for Windows, macOS and Android are placeholders.
 
 **The decision that matters.** The word SYNTHETIC sits in the measurement lines, and the judge puts it into the line on top. With a warning only on the screen, the demo's zip could be passed on as a real result.
 
@@ -186,7 +186,7 @@ The order of a set in Python can change from start to start, and formats can dep
 Right. Its 67 tests have made-up values. Only the four detector faults are real checks.
 
 **How would you add a new system?**
-Write one class like `Linux`. Linux itself was the proof of the plan: judge and bundle didn't change for it, and the catalog only got new names for values that are shown.
+Write one class that offers its sensors and its tests. With Linux the judge and the bundle stayed as they were. The catalog got new names for raw values, and one test, CPU-04, got other marks for its first day.
 
 ---
 
@@ -194,56 +194,91 @@ Write one class like `Linux`. Linux itself was the proof of the plan: judge and 
 
 **The problem.** Scripts don't read sentences, they read exit codes.
 
-**How it works.** `verify-detector`, `demo`, `replay`, `list` and `run`, each also with `--json`. The exit codes: 0 no FAIL, 1 a FAIL or a replay that differs, 2 detector not verified, 3 stopped by the watchdog, 4 own error.
+**How it works.** Eleven commands, each also with `--json`: `run`, `verify-detector`, `match`, `setup`, `karo`, `pulse`, `report`, `replay`, `list`, `demo` and `sysprobe`. The exit codes: 0 no FAIL, 1 a FAIL, a replay that differs or an answer that is "no", 2 detector not verified, 3 stopped by the watchdog, 4 own error.
 
 **The decision that matters.** Python's own habits collide with these codes. An uncaught error exits with 1, which here means "the hardware failed", and a typing mistake exits with 2, which means "detector not verified". Both are caught and give 4. Otherwise a script could blame a machine for a typing mistake.
 
 **What it can't catch.** A script that ignores the exit code.
 
-**Why does `run` refuse root?**
-It only needs to read. A test program with all rights could do more damage than the faults it looks for.
+**Why does `run` refuse to work as root?**
+Because it doesn't need to. A program that heats a machine on purpose shouldn't also be able to change it.
 
 **What does exit code 0 promise?**
 That no test gave a FAIL. A NOTE also gives 0, unless you add `--strict`. It doesn't promise that the machine has no fault.
 
 ---
 
-## 10. A real run: `engine/runner.py`, `engine/telemetry.py`, `engine/history.py` and `adapters/linux.py`
+## 10. The live run: `engine/runner.py` and `engine/history.py`
 
-**The problem.** A real machine is messy. Sensors are missing, other programs run, and a test can break off in the middle.
+**The problem.** 71 tests need the same things around them: a proven detector, sensors, a watchdog, a record. If each one did that by itself, one would forget it.
 
-**How it works.** The runner plants the four faults first. If one is missed, no test runs. Then a second thread, the sidecar, asks the sensors ten times a second, writes each answer down and shows it to the watchdog. Meanwhile the runner does one test after the other: first with the planted fault, then for real. In the end it packs the bundle and replays it once before handing it out.
+**How it works.** The runner plants the four faults first. Then it starts the telemetry and the watchdog and calls one test after the other. Each test brings back two results: one with its planted fault, one real. The runner writes both down, and the judge decides. At the end it packs the bundle and replays it at once. If that replay differs, the run is an error and no result.
 
-**The decision that matters.** The planted fault takes the same way as the real measurement. A flipped bit is flipped in the card's own memory, a delay is a real wait, and a false reading goes through the same function as the true one. If the test misses its plant, its real result doesn't count.
+The history is a small SQLite file that stays on the machine. Rows are only added, and the file itself refuses to change or delete one. It holds the best speeds, the versions of all drivers, and a mark that says which test is running. If the machine freezes, the next run finds that mark, and MIX-04 names the test.
 
-**What it can't catch.** Anything that needs more than a short look. The whole level takes about 40 seconds. A fault that shows up after an hour of heat stays hidden, and that's what the longer levels are for.
+**The decision that matters.** The plant and the real value go through the same code. A plant with a path of its own would only prove that path.
 
-**Why does `fresh` exist?**
-Asking ten times a second doesn't mean ten new values. The drive answers every time, but its temperature may be minutes old. So a value counts as fresh only if it changed, and the time between changes is written next to it.
+**What it can't catch.** A mistake that hits plant and real value alike. That happened while this was built: the test for the link timed a copy that never crossed the link. It caught its plant and still reported 219 GB/s over a link for 15.75. Now it refuses speeds that the link can't carry.
 
-**What did the real hardware teach that the plan didn't know?**
-Four things. The first clock test used `np.add.accumulate`, and small cores gave 0.56 or 1.77 ns for the same work, because they sometimes predict a step through memory. Now the running value stays in a register. The link test saw generation 3 instead of 4, because a card with nothing else to do saves power, so now the card works while copying. A web page from a cache told a time that was 10 seconds old, so now two servers are asked. And the filter for private words had cut the processor's name.
+**What if a test crashes?**
+It becomes NOT_CHECKED with the error in the record, and the others go on. It's never an OK.
 
-**Why is the speed forecast only a third of the limit?**
-The limit says how fast the memory could deliver the weights. A small model spends most of its time on other things, such as starting each piece of work. The share that this machine reaches, η, is measured with the reference model and kept. On the first day it comes from the same run with another prompt, and the report says so.
+**Which runs count as "best day"?**
+Only clean ones: detector proven, not stopped, no FAIL. The reference is the median of the three best.
 
 ---
 
-## 10. Do the tests notice anything? The sabotage table
+## 11. Telemetry: `engine/telemetry.py`
 
-A test suite that can't fail proves nothing. `tools/sabotage.py` breaks a copy of the code in ten places, one at a time, and runs all tests after each one. This is its output from December 25, 2026:
+**The problem.** The watchdog can only stop what it sees, and it must see while the machine works at its limit.
+
+**How it works.** A thread asks all sensors ten times a second, or once a second in long runs, writes the answers down and shows them to the watchdog. Each line says how often the sensor really brings something new. NVIDIA's driver does so about twice a second, so most of its lines say `fresh: false`.
+
+**The decision that matters.** The tests must leave it room to breathe. The first memory tests asked the system for so much memory at once that the thread stood still for 3 seconds, and the watchdog ended the run. The limit stayed. The tests now work in small pieces.
+
+**What it can't catch.** Peaks shorter than its rhythm.
+
+**Why not a process of its own?**
+It would survive more, but it would also have to pass every reading on. If the gaps come back, that's the next step.
+
+**What happens when a sensor is missing?**
+The line says so, with a reason. A missing value is never a zero.
+
+---
+
+## 12. Linux: `adapters/linux/`
+
+**The problem.** The tests need exact work on the card, and a slow or wrong answer must come from the hardware and not from our own code.
+
+**How it works.** `card.py` runs small programs on the card through WebGPU, in pieces of about 100 ms, so that the screen stays usable. `engine.py` runs llama.cpp, one token at a time. `sensors.py` and `nvidia.py` read what the system shows to every user. The tests are in `probes/`, one function each. The graphics packages are loaded only when a test needs them, so the core runs without them, and a test proves that.
+
+**The decision that matters.** Known answers. The matrices hold whole numbers so small that even FP32 must hit them exactly. Then one wrong bit is one wrong bit, and nobody has to discuss rounding.
+
+**What it can't catch.** Memory that another program holds, because nobody else may write there. Faults in the parts of the card that draw pictures. And everything that needs root, such as the power of the processor.
+
+**The drive tests write. Doesn't that wear it out?**
+A long run writes about 6 GB. SSD-01 reads the drive's own health record before that, and if it reports damage, nothing is written. The night shift writes one file and then only reads it.
+
+**Why is there a helper for root, if nothing needs root?**
+For one comparison: the rated speed of the memory. `karoptimus-sysprobe` reads it, prints it and changes nothing. Without it, the memory is compared with its own best day.
+
+---
+
+## 13. Do the tests notice anything? The sabotage table
+
+A test suite that can't fail proves nothing. `tools/sabotage.py` breaks a copy of the code in ten places, one at a time, and runs all tests after each one. This is its output from December 26, 2026:
 
 | # | What was broken | Tests that went red | One of them |
 | --- | --- | --- | --- |
-| 1 | The judge reads `>=` as `>` | 281 | `test_bundle.py::test_a_forged_verdict_or_report_shows_the_first_difference` |
-| 2 | The judge skips the plant check | 89 | `test_judge.py::test_a_test_without_its_plant_or_without_its_real_line` |
-| 3 | A missing value counts as 0 | 230 | `test_bundle.py::test_less_evidence_survives_the_bundle` |
+| 1 | The judge reads `>=` as `>` | 336 | `test_bundle.py::test_a_forged_verdict_or_report_shows_the_first_difference` |
+| 2 | The judge skips the plant check | 91 | `test_judge.py::test_a_test_without_its_plant_or_without_its_real_line` |
+| 3 | A missing value counts as 0 | 271 | `test_bundle.py::test_less_evidence_survives_the_bundle` |
 | 4 | An unverified detector no longer blocks the run | 5 | `test_judge.py::test_one_missed_fault_makes_the_whole_run_not_checked[BITFLIP]` |
-| 5 | The recorder has no lock | 3 | `test_recorder.py::test_eight_threads_leave_no_gap` |
-| 6 | The recorder's filter lets user names through | 3 | `test_bundle.py::test_the_machine_description_is_cleaned` |
+| 5 | The recorder has no lock | 4 | `test_pulse.py::test_the_time_is_a_hard_limit` |
+| 6 | The recorder's filter lets user names through | 4 | `test_bundle.py::test_the_machine_description_is_cleaned` |
 | 7 | The replay doesn't compare the SHA-256 values | 1 | `test_bundle.py::test_a_changed_file_is_refused_by_its_hash` |
 | 8 | The watchdog ignores silence | 4 | `test_watchdog.py::test_silence_stops_the_run` |
-| 9 | The matrix check forgets its 20 random lists | 21 | `test_bundle.py::test_a_forged_verdict_or_report_shows_the_first_difference` |
+| 9 | The matrix check forgets its 20 random lists | 60 | `test_bundle.py::test_a_forged_verdict_or_report_shows_the_first_difference` |
 | 10 | A limit in the catalog moves from 0.80 to 0.79 | 2 | `test_marks.py::test_every_limit_on_its_edge_and_one_step_beyond[PWR-04-1]` |
 
 10 of 10 noticed
@@ -251,3 +286,80 @@ A test suite that can't fail proves nothing. `tools/sabotage.py` breaks a copy o
 The third column shows how many tests went red. Rows with a small number deserve a look: only one test guards the comparison of the SHA-256 values, because the other checks of the zip notice most damage first.
 
 **What this doesn't show.** Ten sabotages are ten samples, chosen by the same AI that wrote the code. A fault of a kind that nobody thought of could still slip through.
+
+---
+
+## 14. Which AI fits: `engine/matcher.py`, `engine/roofline.py`, `engine/gguf_meta.py`
+
+**The problem.** "Does this model run on my laptop?" is usually answered with a table of other people's laptops.
+
+**How it works.** To write one word, a model has to be read from memory once. So memory speed divided by model size is a limit that no trick gets past. The matcher takes the speed that was measured on this machine, adds a fixed time for each word that was measured too, and so forecasts words per second. A model fits if its file, the memory of a long chat and 1 GB for everybody else go into the memory that is really free. The list holds ten public models with their size and SHA-256. Your own file works too: only its header is read, never the weights.
+
+**The decision that matters.** Two numbers instead of one. With a single factor, a small model made large ones look slower than they are, because the fixed time weighs more when there is little to read.
+
+**What it can't catch.** Whether the answers are any good. It knows how fast a model is, and not how clever.
+
+**What if the machine has a FAIL?**
+Then no AI is offered. Only five faults may be overruled by hand, because a fresh and checked download doesn't meet them.
+
+---
+
+## 15. Fetch it and try it: `engine/downloader.py` and `engine/setup.py`
+
+**The problem.** A file of 9 GB arrives in pieces over a line that breaks. And a forecast is only a forecast.
+
+**How it works.** The download goes into a file beside the target. If it breaks, it goes on, but only if the server can prove that the file is still the same one. At the end the whole file is hashed. One wrong byte, and it's deleted. Then four gates: every layer on the card, three equal and right answers, at least 80% of the forecast, and faster than people read. If a model is too large or too slow, the next smaller one gets its turn, twice at most.
+
+**The decision that matters.** A wrong answer never leads to a smaller model. It means that the machine calculates wrongly, and a smaller model would only hide that. So it ends at once.
+
+**What it can't catch.** One sum isn't an exam. It shows that the model runs, not that it's good.
+
+**A mistake that the first live trial showed?**
+The question had an example with a 0 in it, and the small model copied the 0. All three answers were equal and wrong. The fault was in the question.
+
+---
+
+## 16. Karo: `karo/`
+
+**The problem.** A report with 71 tests is honest and hard to read. And a helper that sends it to a server would give away what the machine is.
+
+**How it works.** A small language model runs on your own machine, in a process of its own (`karo/worker.py`). It gets one page of facts from a bundle that was checked first, at most 2,500 tokens, and the question. It has no tools: it can't start a program, write a file or open a connection. Below its answer the program itself prints the verdict and each NOTE with the first step, from fixed texts. That part is always right.
+
+**Which model?** Qwen3 4B from 6 GB of free card memory on, and Qwen3 1.7B below that or without a card. The tiny reference model stays what it was: a yardstick for the tests. It read reports too poorly.
+
+**Why a process of its own?**
+Because of the tests. A test of the card's memory is worth nothing while a language model lies in it, and a library that says it has freed everything can be wrong. When a process ends, the driver takes back every byte. So `engine/gpu_lease.py` starts the worker with the first question, ends it after five minutes without one, and ends it the hard way before every run. Then it asks the driver whether the memory is really free. The worker's number is in a small file, so a run in another window finds it too.
+
+**The decision that matters.** Nobody has to believe that nothing leaves the machine. Inside the worker, a hook in Python refuses connections. Outside of it, a watcher reads the kernel's own list of the worker's connections twenty times a second. Before the first word, the worker opens a planted connection. If the watcher misses it, there is no OK.
+
+**What it can't catch.** A connection from native code that lives shorter than 50 ms, between two looks. And small models make mistakes. So every number in the answer is looked up in the report, and what isn't there is named. Whether a right number stands in the wrong sentence, the program can't tell.
+
+**Why does the voice come from other programs?**
+The good ones have licences that don't fit into this package. They're called if you installed them, and without them Karo is silent.
+
+---
+
+## 17. Pulse: `engine/pulse.py`, `engine/history.py`, `engine/autostart.py`
+
+**The problem.** Machines get worse slowly, or overnight with a new driver. Nobody notices 20%.
+
+**How it works.** Four short tests after a start, at most 30 seconds, about 6 here. Speed, chip, layers, driver and one fixed answer are compared with the best day. From ten starts on there is also a z-score that a single bad day can't bend.
+
+**The decision that matters.** What was called a drift never becomes the new normal. Otherwise a slow machine would be fine again after a week. Only after a new driver another answer is expected: it's named once. `--accept` starts anew.
+
+**What it can't catch.** A machine that was already slow on its first day.
+
+**Does it start by itself?**
+Only if you ask with `karoptimus pulse install-autostart`. That writes two files and a link into your own folders, and `uninstall-autostart` takes away exactly those.
+
+---
+
+## 18. The page: `report/html.py`
+
+**The problem.** A report for people should open everywhere, also in ten years and without a network.
+
+**How it works.** One HTML file with everything in it, charts too. No script, no font, no address. A rule in its head tells the browser to refuse all of that anyway.
+
+**The decision that matters.** The replay draws the page again and compares every byte. So nobody can change a word in it and mend the hashes: the page has to follow from the measurements, like the verdict.
+
+**What it can't catch.** A page that somebody sends you without its bundle. Then there's nothing to compare it with.

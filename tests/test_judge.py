@@ -39,6 +39,16 @@ def test_all_71_clean_tests_give_ok():
     assert exit_code(result, [], []) == 0
 
 
+@pytest.mark.parametrize("notes, line", [
+    (["COOL_01"], "No FAIL, but 1 of 3 tests has a note, first COOL-01. Time spent checking: 90 s."),
+    (["COOL_01", "VRAM_01"], "No FAIL, but 2 of 3 tests have a note, first COOL-01. Time spent checking: 90 s.")])
+def test_one_has_and_two_have(notes, line):
+    bad = {"COOL_01": {"hot_speed_ratio": 0.5}, "VRAM_01": {"headroom_gb": -1}}
+    changes = {name: bad[name] if name in notes else {} for name in bad}
+    assert verdict_of(run_of("GPU-01", **changes))["verdict"]["line"] == line
+    assert verdict_of(run_of("GPU-01"))["verdict"]["line"].startswith("No fault found by 1 test in 30 s")
+
+
 def test_the_worst_status_wins_and_names_the_first_suspect():
     result = verdict_of(run_of("GPU-01", VRAM_01={"headroom_gb": -1}, COOL_01={"hot_speed_ratio": 0.5}))
     assert result["verdict"]["status"] == "NOTE"
@@ -106,7 +116,7 @@ def test_a_stop_by_the_watchdog():
     lines = [*run_of("GPU-01"), real_line("RAM-01", {}, reason_code="WATCHDOG_ABORT")]
     result = verdict_of(lines, [STOP])
     assert [test["status"] for test in result["tests"]] == ["OK", "NOT_CHECKED"]        # one OK doesn't unblock it
-    assert result["verdict"]["line"] == "The safety watchdog stopped this run. Only 1 tests were finished before that."
+    assert result["verdict"]["line"] == "The safety watchdog stopped this run. Only 1 test was finished before that."
     assert result["verdict"]["ai_setup"] == "blocked"
     assert exit_code(result, lines, [STOP]) == 3
     assert exit_code(result, run_of("GPU-01"), [{**STOP, "planted": True}]) == 0

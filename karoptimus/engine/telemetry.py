@@ -1,7 +1,7 @@
-"""The sidecar: a thread that asks the sensors while the tests run, writes each answer, and feeds the watchdog.
+"""The sidecar: it asks the sensors on a steady beat, writes down every look, and feeds the watchdog.
 
-It knows no system. An adapter hands it a list of sources. For each one it works out by itself whether an answer is
-new and how often it really changes, because most sensors refresh more slowly than we ask.
+It's honest about time. `fresh` says whether a value changed since the last look, and `period_ms` says how often
+the source has really brought something new, measured on this machine and not taken from a data sheet.
 """
 
 import statistics
@@ -13,120 +13,106 @@ from dataclasses import dataclass, field
 
 from karoptimus.engine.watchdog import Reading, Watchdog
 
-KEPT = 50_000       # samples in memory for the tests that look back
-
-
-@dataclass
-class Look:
-    """One answer of one source."""
-    values: dict
-    missing: dict = field(default_factory=dict)     # name of the value: reason code
-    reading: Reading | None = None                  # the same moment, in the form the watchdog reads
-
-
-@dataclass
-class Source:
-    name: str
-    device: str
-    read: Callable[[], Look | None]     # None: the device sleeps, and asking would wake it
-    every_s: float = 0                  # ask no more often than this, for sensors that cost something
-
-
-class Cadence:
-    """Tells a new answer from a repeated one.
-
-    A sensor doesn't say when it refreshed, so only a changed value proves it. A constant value counts as not fresh.
-    That errs on the side of "old", and the period can come out too long, never too short.
-    """
-
-    def __init__(self) -> None:
-        self._last: dict | None = None
-        self._changed_at: float | None = None
-        self._gaps: deque[float] = deque(maxlen=50)
-
-    def look(self, values: dict, now: float) -> tuple[bool, float | None]:
-        """Whether this answer is new, and the usual time between two changes in ms (None: not known yet)."""
-        fresh = values != self._last
-        if fresh:
-            if self._changed_at is not None:
-                self._gaps.append(now - self._changed_at)
-            self._last, self._changed_at = dict(values), now
-        return fresh, round(statistics.median(self._gaps) * 1000, 1) if self._gaps else None
+PERIOD_S = {"L1_SMOKE": 0.1, "L2_PART": 0.1, "PULSE": 0.1, "L3_SOAK": 1.0, "L4_BURN_IN": 1.0}
 
 
 @dataclass(frozen=True)
-class Sample:
-    at: float
+class Look:
+    """What a source said once. `readings` is the part that the watchdog needs."""
+    values: dict = field(default_factory=dict)
+    missing: dict = field(default_factory=dict)
+    readings: tuple[Reading, ...] = ()
+
+
+@dataclass(frozen=True)
+class Source:
+    name: str
     device: str
-    values: dict
+    ask: Callable[[], Look]
+    every_s: float = 0.0        # slow sources are asked less often than the beat
 
 
-class TelemetrySidecar:
-    """Use it with `with`. It starts asking at once and stops at the end."""
+class Freshness:
+    """Learns from the changes how often a source refreshes."""
 
-    def __init__(self, recorder, watchdog: Watchdog, sources: Iterable[Source], loop_hz: float,
+    def __init__(self) -> None:
+        self._last: object = None
+        self._changed: float | None = None
+        self._gaps: deque[float] = deque(maxlen=20)
+
+    def note(self, values: object, now: float) -> tuple[bool, float | None]:
+        """Is it new, and the usual time between two new values in ms. None as long as nobody can know."""
+        fresh = values != self._last
+        if fresh:
+            if self._changed is not None:
+                self._gaps.append(now - self._changed)
+            self._last, self._changed = values, now
+        return fresh, round(statistics.median(self._gaps) * 1000, 1) if self._gaps else None
+
+
+class Sidecar:
+    """One thread, one beat. An error inside ends the run and never goes unnoticed."""
+
+    def __init__(self, recorder, watchdog: Watchdog, sources: Iterable[Source], period_s: float,
                  clock: Callable[[], float] = time.monotonic):
-        self._recorder, self._watchdog, self._clock = recorder, watchdog, clock
-        self._sources = list(sources)
-        self._pause = 1 / loop_hz
-        self._cadence = {source.name + source.device: Cadence() for source in self._sources}
-        self._due = {source.name + source.device: 0.0 for source in self._sources}
-        self._broken: set[str] = set()
-        self._samples: deque[Sample] = deque(maxlen=KEPT)
-        self._done = threading.Event()
-        self._thread = threading.Thread(target=self._loop, name="telemetry", daemon=True)
-        self.test_id: str | None = None         # written into each sample
-        self.error: Exception | None = None     # why the thread itself broke off, if it did
+        self._recorder, self._watchdog, self._sources = recorder, watchdog, list(sources)
+        self.period_s, self._clock = period_s, clock
+        self._fresh = {source.name: Freshness() for source in self._sources}
+        self._due = dict.fromkeys(self._fresh, float("-inf"))
+        self._kept: dict[str, deque[tuple[float, dict]]] = {source.device: deque(maxlen=200_000)
+                                                            for source in self._sources}
+        self._stop, self._lock = threading.Event(), threading.Lock()
+        self._thread = threading.Thread(target=self._beat, name="sidecar", daemon=True)
+        self.test_id: str | None = None         # the test that is running, written into every line
+        self.error: BaseException | None = None
 
-    def ask_all(self) -> None:
-        """One round: every source that is due."""
+    def look_once(self) -> None:
         for source in self._sources:
-            key, now = source.name + source.device, self._clock()
-            if now < self._due[key]:
+            now = self._clock()
+            if now < self._due[source.name]:
                 continue
-            self._due[key] = now + source.every_s
-            try:
-                look = source.read()
-            except Exception as error:      # a dead sensor must not kill the watchdog's eyes for the other ones
-                if key not in self._broken:
-                    self._broken.add(key)
-                    self._recorder.event("OTHER", self.test_id,
-                                         detail=f"{source.name} for {source.device} gave {type(error).__name__}")
+            self._due[source.name] = now + source.every_s * 0.99    # a hair early, or the beat would skip one
+            look = source.ask()
+            for reading in look.readings:
+                self._watchdog.see(reading)
+            if not look.values and not look.missing:
                 continue
-            if look is None:
-                continue
-            self._broken.discard(key)
-            fresh, period_ms = self._cadence[key].look(look.values, now)
-            fields = {"missing": look.missing} if look.missing else {}
-            self._recorder.sample(self.test_id, source=source.name, device=source.device, period_ms=period_ms,
-                                  fresh=fresh, values=look.values, **fields)
-            self._samples.append(Sample(now, source.device, look.values))
-            if look.reading is not None:
-                self._watchdog.see(look.reading)
+            fresh, period_ms = self._fresh[source.name].note(look.values, now)
+            line = {"source": source.name, "device": source.device, "period_ms": period_ms, "fresh": fresh,
+                    "values": look.values}
+            self._recorder.sample(self.test_id, **line, **({"missing": look.missing} if look.missing else {}))
+            with self._lock:
+                self._kept[source.device].append((now, look.values))
         self._watchdog.look()
 
-    def _loop(self) -> None:
-        due = self._clock()
+    def _beat(self) -> None:
+        start, beats = self._clock(), 0
         try:
-            while not self._done.is_set():
-                self.ask_all()
-                due = max(due + self._pause, self._clock())     # a slow round is not made up for by a burst
-                self._done.wait(max(0.0, due - self._clock()))
-        except Exception as error:
-            self.error = error      # no more readings from here on, so the watchdog stops the run for silence
+            while True:
+                self.look_once()
+                beats = max(beats + 1, int((self._clock() - start) / self.period_s))    # a late beat isn't repeated
+                if self._stop.wait(max(0.0, start + beats * self.period_s - self._clock())):
+                    return
+        except BaseException as error:
+            self.error = error
 
-    def since(self, at: float, device: str) -> list[dict]:
-        """The values that a device sent from that moment on."""
-        return [sample.values for sample in list(self._samples) if sample.device == device and sample.at >= at]
+    def check(self) -> None:
+        """Raises what went wrong in the thread. A blind run must not go on."""
+        if self.error:
+            raise RuntimeError(f"the telemetry broke off: {type(self.error).__name__}: {self.error}") from self.error
 
     def now(self) -> float:
         return self._clock()
 
-    def __enter__(self) -> "TelemetrySidecar":
-        self.ask_all()      # the first look happens before any load, and its errors reach the caller
+    def since(self, moment: float, device: str) -> list[dict]:
+        """All values of a device from this moment on."""
+        with self._lock:
+            return [values for at, values in self._kept.get(device, ()) if at >= moment]
+
+    def __enter__(self) -> "Sidecar":
         self._thread.start()
         return self
 
-    def __exit__(self, *_) -> None:
-        self._done.set()
+    def __exit__(self, *_: object) -> None:
+        self._stop.set()
         self._thread.join(10)

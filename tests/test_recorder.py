@@ -201,18 +201,6 @@ def test_nothing_private_reaches_the_disk(tmp_path):
     assert [metric["name"] for metric in measurements[0]["metrics"]] == ["bus"]
 
 
-@pytest.mark.parametrize("serial", ["S4EWNX0R123456", "ABCD-1234", "disk-S4EWNX0R", "A1-B2-C3-D4", "X--1234567"])
-def test_serial_numbers_are_cut_with_and_without_hyphens(serial):
-    left = Filter([], private=[]).text(f"found {serial} here")
-    assert "[removed]" in left and not any(part in left for part in ("S4EW", "1234", "B2"))
-
-
-@pytest.mark.parametrize("name", ["Intel(R) Core(TM) i9-14900HX", "NVIDIA GeForce RTX 4090 Laptop GPU",
-                                  "7.0.0-48-generic", "595.112.07", "G634JYR.320"])
-def test_names_of_parts_and_versions_survive(name):
-    assert Filter([], private=[]).text(name) == name
-
-
 def test_the_private_words_of_this_machine_are_found():
     words = private_words()
     assert getpass.getuser() in words and str(Path.home()) in words

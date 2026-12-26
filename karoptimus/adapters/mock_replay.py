@@ -1,6 +1,6 @@
 """Made-up values for the demo and the tests. Nothing here was measured, and every line says SYNTHETIC."""
 
-from karoptimus.adapters.base import Measurement
+from karoptimus.adapters.base import Adapter, Measurement
 
 LABEL = "SYNTHETIC"
 
@@ -16,7 +16,7 @@ CLEAN = {
     "COOL-03": {"hw_brake": False, "margin_c": 18, "any_brake": False},
     "COOL-04": {"heat_resistance_vs_best": 1.04},
     "COOL-05": {"thermal_brake": False, "margin_c": 18},
-    "COOL-06": {"weakest_fan_ratio": 1.8},
+    "COOL-06": {"stuck_fans": 0},
     "CPU-01": {"mismatches": 0},
     "CPU-02": {"mismatches": 0},
     "CPU-03": {"mismatches": 0},
@@ -154,8 +154,8 @@ class MockReplay:
                 "values": {"temp_c": 61.0, "power_w": 28.0}}
 
 
-def play(recorder, catalog: dict, adapter: MockReplay, test_ids: list[str]) -> None:
-    """Writes a made-up run: each test with its plant first. Real machines go through engine/runner.py."""
+def play(recorder, catalog: dict, adapter: Adapter, test_ids: list[str]) -> None:
+    """Writes a made-up run: each test with its plant first. The real runner comes with Milestone 2."""
     classes = {test["id"]: test["plant"]["fault_class"] for test in catalog["tests"]}
     for test_id in test_ids:
         recorder.begin(test_id)

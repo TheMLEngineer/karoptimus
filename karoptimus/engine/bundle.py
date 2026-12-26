@@ -6,22 +6,35 @@ A bundle is a stranger's file. It is read in memory, never unpacked to the disk,
 import hashlib
 import io
 import struct
+import uuid
 import zipfile
 import zlib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from karoptimus import __version__
+from karoptimus.engine import matcher, pulse
 from karoptimus.engine.judge import exit_code, judge
 from karoptimus.engine.recorder import MEASUREMENTS, TELEMETRY, Filter, ended_utc, run_bytes
+from karoptimus.registry.help import installed_help
 from karoptimus.registry.load import CatalogError, loop_hz_for, metric_names, read_catalog
+from karoptimus.registry.models import read_models
+from karoptimus.report import html
 from karoptimus.schemas.load import SchemaError, check, read_json, read_lines, write_json
 
 SCHEMA_VERSION = "1.0"
 CATALOG = "tests_catalog.yaml"
 MANIFEST, REPORT, VERDICT = "manifest.json", "report.json", "verdict.json"
 TELEMETRY_GZ = TELEMETRY + ".gz"
-ORDER = (MANIFEST, CATALOG, MEASUREMENTS, TELEMETRY, REPORT, VERDICT)    # report.html comes in a later version
+BEFORE = "before.json"        # what Pulse knew about the days before. Only its bundles have it
+MODELS = "models_catalog.yaml"  # the list that the match was made from
+PAGE = "report.html"
+ORDER = (MANIFEST, CATALOG, MODELS, BEFORE, MEASUREMENTS, TELEMETRY, REPORT, PAGE, VERDICT)
+OPTIONAL = {MODELS, BEFORE, PAGE}
+ALWAYS = tuple(name for name in ORDER if name not in OPTIONAL)
+# Bundles of these versions keep their own form: the files in another order, and the hash of the packed log in the
+# report. From 0.3.0 on the names are sorted, and the report holds the hash of the log's text.
+FIRST_FORM = ("0.1.0",)
 MAX_BYTES = 200_000_000
 GZIP_FROM = 1_000_000    # from this many bytes on, the telemetry is packed with gzip, and never below
 _GZIP_HEAD = b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\xff"    # no name, no time, no system: always these ten bytes
@@ -39,6 +52,8 @@ class Replay:
     report: dict                # as stored in the bundle
     sha256: str                 # of the verdict that the replay reached
     catalog: bytes
+    telemetry: list[dict] = field(default_factory=list)
+    page: bytes | None = None   # report.html, if the bundle has one
 
 
 def sha256(data: bytes) -> str:
@@ -47,14 +62,15 @@ def sha256(data: bytes) -> str:
 
 def canonical(document: object) -> bytes:
     """UTF-8, sorted keys, no spaces, floats as Python's repr. The same verdict always gives the same bytes."""
-    return write_json(document, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return write_json(document).encode("utf-8")
 
 
 def gzip_bytes(data: bytes) -> bytes:
     """Gzip with a fixed head and level 6.
 
-    Another zlib version may pack the same text into other bytes. So a replay never packs again. It takes the
-    packed bytes as they are, and their SHA-256 is in the manifest.
+    Another zlib may pack the same text into other bytes. Python 3.14 on Windows does, with zlib-ng. So a replay
+    never packs again. It takes the packed bytes as they are. The manifest holds their SHA-256, and the report that
+    of the text.
     """
     packer = zlib.compressobj(6, zlib.DEFLATED, -zlib.MAX_WBITS)
     tail = struct.pack("<II", zlib.crc32(data), len(data) & 0xFFFFFFFF)
@@ -90,15 +106,17 @@ def _telemetry(files: dict[str, bytes]) -> bytes:
     return text
 
 
-def _order(names) -> tuple[str, ...]:
-    return tuple(TELEMETRY_GZ if name == TELEMETRY and TELEMETRY_GZ in names else name for name in ORDER)
+def _order(names, version: str) -> tuple[str, ...]:
+    wanted = [TELEMETRY_GZ if name == TELEMETRY and TELEMETRY_GZ in names else name for name in ORDER
+              if name not in OPTIONAL or name in names]
+    return tuple(wanted if version in FIRST_FORM else sorted(wanted))
 
 
-def _pack(files: dict[str, bytes]) -> bytes:
+def _pack(files: dict[str, bytes], version: str = __version__) -> bytes:
     """Fixed order, fixed dates, no compression: the same files always give the same zip."""
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_STORED) as archive:
-        for name in _order(files):
+        for name in _order(files, version):
             info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
             info.create_system, info.external_attr = 3, 0o644 << 16
             archive.writestr(info, files[name])
@@ -106,7 +124,7 @@ def _pack(files: dict[str, bytes]) -> bytes:
 
 
 def _manifest(files: dict[str, bytes], app_version: str) -> bytes:
-    hashes = {name: sha256(files[name]) for name in _order(files) if name != MANIFEST}
+    hashes = {name: sha256(files[name]) for name in _order(files, app_version) if name != MANIFEST}
     return canonical({"schema_version": SCHEMA_VERSION, "app_version": app_version, "files": hashes})
 
 
@@ -119,7 +137,8 @@ def _report(files: dict[str, bytes], catalog: dict, lines: list, telemetry: list
     tests = {test["id"]: test for test in catalog["tests"]}
     caught = {fault["class"]: fault["caught"] for fault in verdict["detector_proof"]}
     log = TELEMETRY_GZ if TELEMETRY_GZ in files else TELEMETRY
-    return {
+    text = files[log] if given["app_version"] in FIRST_FORM else _telemetry(files)
+    report = {
         "schema_version": SCHEMA_VERSION,
         "run": {"id": telemetry[0]["run_id"], "started_utc": telemetry[0]["t_utc"], "ended_utc": ended_utc(telemetry),
                 "level": given["level"], "front_end": given["front_end"], "app_version": given["app_version"],
@@ -134,10 +153,29 @@ def _report(files: dict[str, bytes], catalog: dict, lines: list, telemetry: list
             for fault in catalog["detector"]]},
         "tests": [_report_test(result, tests[result["id"]], reals.get(result["id"], {}), telemetry,
                                catalog["reason_codes"]) for result in verdict["tests"]],
-        "telemetry": {"file": log, "sha256": sha256(files[log]), "lines": len(telemetry),
+        "telemetry": {"file": log, "sha256": sha256(text), "lines": len(telemetry),
                       "loop_hz": given["loop_hz"]},
-        "files": [{"path": name, "sha256": sha256(files[name])} for name in (CATALOG, MEASUREMENTS, VERDICT)],
+        "files": [{"path": name, "sha256": sha256(files[name])} for name in _order(files, given["app_version"])
+                  if name not in (MANIFEST, REPORT, TELEMETRY, TELEMETRY_GZ)],
     }
+    if BEFORE in files:
+        report["pulse_diff"] = pulse.compare(pulse.check(read_json(files[BEFORE])), report["tests"])
+    if MODELS in files:
+        report["match"] = _match(report, files[MODELS])
+    return report
+
+
+def _match(report: dict, models: bytes) -> dict | None:
+    try:
+        return matcher.match(report, read_models(models)).match
+    except matcher.CannotMatch:
+        return None
+
+
+def _page(report: dict, telemetry: list, catalog: dict) -> bytes:
+    """Drawn from the report without the page itself, because no page can hold its own hash."""
+    others = [entry for entry in report["files"] if entry["path"] != PAGE]
+    return html.render({**report, "files": others}, telemetry, catalog, installed_help())
 
 
 def _report_test(result: dict, test: dict, real: dict, telemetry: list, reason_codes: dict) -> dict:
@@ -157,25 +195,44 @@ def _events(telemetry: list[dict]) -> list[dict]:
     return [line for line in telemetry if line["kind"] == "event"]
 
 
+def _without_private_words(machine: dict, catalog: dict) -> dict:
+    """The filter also takes away every UUID, because cards and drives carry them. The random one that this program
+    made for itself (version 4) is the only one that stays, and only as the machine's ID."""
+    cleaned = Filter(metric_names(catalog)).clean(machine)
+    try:
+        own = uuid.UUID(machine["id"]).version == 4
+    except ValueError:
+        own = False
+    return cleaned | {"id": machine["id"]} if own else cleaned
+
+
 def build(folder: Path, catalog_bytes: bytes, machine: dict, level: str, front_end: str = "cli",
-          loop_hz: float | None = None, strict: bool = False) -> bytes:
+          loop_hz: float | None = None, strict: bool = False, before: dict | None = None,
+          models: bytes | None = None, page: bool = False) -> bytes:
     """Judges a recorded run and packs everything a stranger needs to judge it again."""
     catalog = read_catalog(catalog_bytes)
     telemetry_bytes, measurement_bytes = run_bytes(folder)
     telemetry, lines = read_lines("telemetry", telemetry_bytes), read_lines("measurement", measurement_bytes)
     verdict = judge(catalog, lines, _events(telemetry))
     files = {CATALOG: catalog_bytes, MEASUREMENTS: measurement_bytes, VERDICT: canonical(verdict)}
+    if models is not None:
+        files[MODELS] = models
+    if before is not None:
+        files[BEFORE] = canonical(pulse.check(before))
     if len(telemetry_bytes) < GZIP_FROM:
         files[TELEMETRY] = telemetry_bytes
     else:
         files[TELEMETRY_GZ] = gzip_bytes(telemetry_bytes)
     _telemetry(files)    # a bundle that nobody could replay is refused here and not at the stranger's
-    given = {"machine": Filter(metric_names(catalog)).clean(machine), "level": level, "front_end": front_end,
+    given = {"machine": _without_private_words(machine, catalog), "level": level, "front_end": front_end,
              "app_version": __version__,
              "loop_hz": loop_hz_for(catalog, level) if loop_hz is None else loop_hz, "strict": strict}
     report = _report(files, catalog, lines, telemetry, verdict, given)
+    if page:
+        files[PAGE] = _page(report, telemetry, catalog)
+        report = _report(files, catalog, lines, telemetry, verdict, given)
     check("report", report)
-    files[REPORT] = (write_json(report, indent=1) + "\n").encode("utf-8")
+    files[REPORT] = canonical(report) + b"\n"
     files[MANIFEST] = _manifest(files, __version__)
     return _pack(files)
 
@@ -193,7 +250,7 @@ def _unpack(data: bytes) -> dict[str, bytes]:
                 raise BundleError(f"unknown file name in the bundle: {strange[0][:80]!r}")
             if len(set(names)) != len(names):
                 raise BundleError("the same file name twice in the bundle")
-            wanted = set(_order(names))
+            wanted = set(_order(names, __version__))
             if set(names) != wanted:
                 raise BundleError(f"missing or doubled in the bundle: {', '.join(sorted(wanted ^ set(names)))}")
             if any(entry.compress_type != zipfile.ZIP_STORED for entry in entries):
@@ -212,14 +269,14 @@ def _check_hashes(data: bytes, files: dict[str, bytes]) -> None:
     manifest = read_json(files[MANIFEST])
     if not isinstance(manifest, dict) or not isinstance(manifest.get("files"), dict):
         raise BundleError("the manifest has no list of files")
-    for name in _order(files)[1:]:
+    for name in files.keys() - {MANIFEST}:
         if manifest["files"].get(name) != sha256(files[name]):
             raise BundleError(f"SHA-256 of {name} doesn't match the manifest")
     if manifest.get("schema_version") != SCHEMA_VERSION:
         raise BundleError("unknown schema version")
     if files[MANIFEST] != _manifest(files, manifest.get("app_version")):
         raise BundleError("the manifest isn't in its canonical form")
-    if _pack(files) != data:
+    if _pack(files, manifest.get("app_version")) != data:
         raise BundleError("the zip holds bytes that don't belong to its files")
 
 
@@ -241,6 +298,11 @@ def replay(data: bytes) -> Replay:
         rebuilt = _report(files, catalog, lines, telemetry, verdict, given)
         if read_json(files[MANIFEST])["app_version"] != report["run"]["app_version"]:
             raise BundleError("manifest and report name different versions")
+        if PAGE in files and not html.is_safe(files[PAGE]):
+            raise BundleError("report.html would load or start something. Don't open it")
+        # Another version may draw another page. Then its hash has to do, and the check above.
+        redrawn = PAGE in files and report["run"]["app_version"] == __version__
+        page = _page(report, telemetry, catalog) if redrawn else None
     except BundleError:
         raise
     except (SchemaError, CatalogError, ValueError) as error:
@@ -250,7 +312,9 @@ def replay(data: bytes) -> Replay:
     if judged != files[VERDICT]:
         difference = first_difference(stored, verdict, VERDICT) or f"{VERDICT}: not in canonical form"
     difference = difference or first_difference(report, rebuilt, REPORT)
-    return Replay(difference, verdict, report, sha256(judged), files[CATALOG])
+    if page is not None and page != files[PAGE]:
+        difference = difference or f"{PAGE}: this report draws another page"
+    return Replay(difference, verdict, report, sha256(judged), files[CATALOG], telemetry, files.get(PAGE))
 
 
 def first_difference(stored: object, again: object, where: str) -> str | None:

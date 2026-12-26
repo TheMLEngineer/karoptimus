@@ -17,14 +17,16 @@ class Reading:
     """One look at the machine. None means: this source didn't say."""
     device: str = "machine"
     temp_c: float | None = None
-    temp_limit_c: float | None = None    # the chip's own limit
+    temp_limit_c: float | None = None    # the chip's own limit, where it begins to protect itself
+    shutdown_c: float | None = None      # where it switches off, if anybody says so
     charge_pct: float | None = None
     on_mains: bool | None = None
     memory_free_gb: float | None = None
     memory_total_gb: float | None = None
-    drive_free_gb: float | None = None       # what programs may still use
-    drive_unused_gb: float | None = None     # what is really empty, with the part that the system keeps for itself
+    drive_free_gb: float | None = None
     drive_total_gb: float | None = None
+    drive_read_only: bool | None = None
+    drive_files_free: int | None = None
     lid_closed: bool | None = None
     planted: bool = False
 
@@ -37,6 +39,12 @@ def _known(value: float | None) -> bool:
     return value is not None and math.isfinite(value)
 
 
+def drive_floor_gb(limits: dict, total_gb: float | None, tier: str = "light") -> float:
+    """A share of the drive, but never less than a run needs and never more than it could use."""
+    least, share, most = (limits[f"drive_{tier}_{name}"] for name in ("least_gb", "share", "most_gb"))
+    return max(least, min(share * total_gb, most)) if _known(total_gb) else least
+
+
 def _too_little(free: float | None, total: float | None, min_gb: float, min_share: float) -> bool:
     if not _known(free):
         return False
@@ -46,8 +54,8 @@ def _too_little(free: float | None, total: float | None, min_gb: float, min_shar
 class Watchdog:
     """Feed it with `see` and ask it with `look`. Both return the reason for a stop, or None."""
 
-    def __init__(self, limits: dict, clock: Callable[[], float] = time.monotonic):
-        self.limits, self._clock = limits, clock
+    def __init__(self, limits: dict, clock: Callable[[], float] = time.monotonic, drive_tier: str = "light"):
+        self.limits, self._clock, self._drive_tier = limits, clock, drive_tier
         self._lock = threading.Lock()
         self._last_seen = clock()
         self._hot_since: dict[str, float] = {}
@@ -106,6 +114,9 @@ class Watchdog:
             if now - self._temp_seen.get(reading.device, now) >= limits["max_silence_s"]:
                 self._hot_since.pop(reading.device, None)    # nobody knows how hot it was during the gap
             self._temp_seen[reading.device] = now
+            if _known(reading.shutdown_c) and reading.temp_c >= reading.shutdown_c - limits["temp_shutdown_margin_c"]:
+                return (f"{reading.device} at {reading.temp_c:g} °C, less than {limits['temp_shutdown_margin_c']:g} °C "
+                        "below its shutdown")
             if reading.temp_c >= reading.temp_limit_c:
                 hot_since = self._hot_since.setdefault(reading.device, now)
                 if now - hot_since >= limits["temp_hold_s"]:
@@ -117,12 +128,13 @@ class Watchdog:
         if _too_little(reading.memory_free_gb, reading.memory_total_gb,
                        limits["memory_free_min_gb"], limits["memory_free_min_share"]):
             return "too little memory free"
-        # The fixed limit protects programs that need room. The share protects the drive, which gets slow and wears
-        # faster when nearly full. For the drive, room that the system keeps for itself is empty, too.
-        unused = reading.drive_free_gb if reading.drive_unused_gb is None else reading.drive_unused_gb
-        if (_too_little(reading.drive_free_gb, None, limits["drive_free_min_gb"], 0)
-                or _too_little(unused, reading.drive_total_gb, 0, limits["drive_free_min_share"])):
-            return "too little room on the drive"
+        if reading.drive_read_only:
+            return "the drive has become read-only"
+        floor = drive_floor_gb(limits, reading.drive_total_gb, self._drive_tier)
+        if _known(reading.drive_free_gb) and reading.drive_free_gb < floor:
+            return f"less than {floor:g} GB of room on the drive"
+        if _known(reading.drive_files_free) and reading.drive_files_free < limits["drive_files_min"]:
+            return "no room for new files on the drive"
         return "the lid is closed" if reading.lid_closed else None
 
     def record_stop(self, recorder, unfinished: Iterable[str], running: str | None = None) -> None:
