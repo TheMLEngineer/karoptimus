@@ -73,8 +73,7 @@ def no_java(monkeypatch) -> None:
 def runs(tmp_path_factory) -> list[SimpleNamespace]:
     """Two runs. The second one has the first one to look back at."""
     folder, tests = tmp_path_factory.mktemp("phone"), Path(__file__).parent
-    more = {"KAROPTIMUS_STATE": str(folder / "state"), "XDG_CACHE_HOME": str(folder / "cache"),
-            "PYTHONPATH": os.pathsep.join([str(tests.parent), str(tests)])}
+    more = {"PYTHONPATH": os.pathsep.join([str(tests.parent), str(tests)])}
     done = subprocess.run([sys.executable, str(tests / "fake_phone.py"), str(folder)], env={**os.environ, **more},
                           capture_output=True, text=True, encoding="utf-8", timeout=600)
     assert done.returncode == 0, done.stderr[-3000:]
@@ -122,6 +121,8 @@ def test_every_test_on_a_phone(runs, test_id):
 
 def test_with_an_earlier_run_nothing_is_left_open(runs):
     told = {test["id"]: test["status"] for test in runs[1].report["tests"]}
+    open_ones = [test for test in runs[1].report["tests"] if test["status"] == "NOT_CHECKED"]
+    assert not open_ones, [(test["id"], test["reason_code"], test["metrics"]) for test in open_ones]
     assert set(told) == {"CPU-04", "RAM-04", "SSD-04", "SSD-05", "SYS-06", "MIX-04"}
     assert set(told.values()) <= {"OK", "NOTE"} and told["MIX-04"] == told["SYS-06"] == "OK"
     references = {line["test_id"]: line.get("reference") for line in runs[1].lines if line["phase"] == "real"}
@@ -392,10 +393,20 @@ def test_the_reference_model_waits_for_wifi_too(phone, monkeypatch):
 
 # ---- Network ----
 
+def a_socket(near: str, far: str | None = None, listens: int = 0, kind: int = socket.SOCK_STREAM) -> SimpleNamespace:
+    """What Linux says about a socket. Windows and macOS don't answer all of these questions."""
+    def getpeername():
+        if far is None:
+            raise OSError("not connected")
+        return far, 443
+    return SimpleNamespace(family=socket.AF_INET, type=kind, getsockname=lambda: (near, 5000), getpeername=getpeername,
+                           getsockopt=lambda level, name: listens)
+
+
 def test_sockets_of_this_app_only():
-    with socket.create_server(("127.0.0.1", 0)) as home, socket.create_server(("0.0.0.0", 0)) as wide, \
-            socket.create_connection(home.getsockname()) as line, socket.socket(type=socket.SOCK_DGRAM) as nothing:
-        told = [network.describe(one, str(number)) for number, one in enumerate((home, wide, line, nothing))]
+    ours = (a_socket("127.0.0.1", listens=1), a_socket("0.0.0.0", listens=1), a_socket("127.0.0.1", "127.0.0.1"),
+            a_socket("0.0.0.0", kind=socket.SOCK_DGRAM))
+    told = [network.describe(one, str(number)) for number, one in enumerate(ours)]
     assert [entry["state"] for entry in told[:3]] == ["0A", "0A", "01"]
     assert open_listeners(told, {"0", "1"}) == 1 and open_listeners(told, {"0"}) == 0
     assert going_out(told, {"0", "1", "2", "3"}) == set()

@@ -12,6 +12,7 @@ from karoptimus.engine.room import room
 from karoptimus.engine.telemetry import Look, Source
 from karoptimus.engine.watchdog import Reading
 
+PROC = Path("/proc")
 LIGHT, CRITICAL = 1, 4      # PowerManager.THERMAL_STATUS_...: 0 none, 1 light, 2 moderate, 3 severe, 4 critical
 SEVERE_HEADROOM = 1.0       # the forecast says: severe throttling
 HEAT_EVERY_S = api.HEAT_EVERY_S * 1.02      # the beat may come a hair early, and then it still is ten seconds
@@ -33,8 +34,8 @@ def read_faults(told: str) -> int:
 
 class Sensors:
     def __init__(self, home: Path | None = None, clock: Callable[[], float] = time.monotonic,
-                 proc: Path = Path("/proc")):
-        self.home, self._clock, self._proc = home or Path.home(), clock, proc
+                 proc: Path | None = None):
+        self.home, self._clock, self._proc = home or Path.home(), clock, proc or PROC
         self._swap: tuple[float, int, int] | None = None
         told = api.battery()
         self.battery = "BatteryManager" if told and told["present"] else None
