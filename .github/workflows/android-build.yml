@@ -1,0 +1,42 @@
+name: android-build
+
+# Builds the Android app as .apk (to install by hand) and .aab (for Google Play) and checks both. They are signed with
+# a throw-away debug key. A release is signed with a key that never comes near GitHub, see docs/ANDROID_RELEASE.md.
+on:
+  push:
+    branches: [milestone-5]
+    paths-ignore: ['README.md', 'STATE.md', 'ROADMAP.md', 'docs/**', 'app_flet/README.md', 'web/README.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - run: python -m pip install "flet[cli]==1.2.0"
+      # The first build fetches the Flutter version that belongs to this Flet.
+      - run: flet build apk --yes --verbose --python-version 3.13 --artifact karoptimus
+      - run: flet build aab --yes --verbose --python-version 3.13 --artifact karoptimus
+      - name: Pages of 16 KB, permissions, and versions
+        run: |
+          mkdir android
+          cp build/apk/*.apk build/aab/*.aab android/
+          python tools/check_android.py android/*.apk android/*.aab --aapt2 "$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | tail -1)"
+          cd android && sha256sum * | tee SHA256SUMS.txt
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: android
+          path: android
+          if-no-files-found: error

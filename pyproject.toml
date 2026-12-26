@@ -36,6 +36,47 @@ Install = "https://github.com/TheMLEngineer/karoptimus/blob/main/docs/INSTALL.md
 module-name = ["karoptimus", "app_flet"]       # two packages in one wheel. The first never imports the second
 module-root = ""
 
+# ---- The Android app: `flet build apk` and `flet build aab`, see docs/ANDROID_RELEASE.md ----
+
+[tool.flet]
+product = "KarOptimus"
+company = "Karthikeyan Muthu"
+copyright = "Copyright (C) 2026 Karthikeyan Muthu. Apache-2.0"
+bundle_id = "com.karoptimus.app"
+
+[tool.flet.app]
+path = "."          # main.py
+exclude = ["docs", "out", "packaging", "spec", "tests", "tools", "web", "README.md", "ROADMAP.md", "STATE.md"]
+
+[tool.flet.android]
+adaptive_icon_background = "#257de0"
+min_sdk_version = 26        # Android 8
+target_sdk_version = 36     # Android 16. From here on the system turns and resizes every app on large screens
+target_arch = ["arm64-v8a", "x86_64"]       # phones, and Chromebooks or emulators. There is no 32-bit language model
+# On Android llama.cpp and its Python side come ready-made from pypi.flet.dev, for the processor only.
+dependencies = ["flet==1.2.0", "flet-notifications==1.2.0", "pyjnius>=1.7", "llama-cpp-python>=0.3.37", "httpx>=0.27"]
+
+[tool.flet.android.manifest_application]
+allowBackup = "false"       # reports and history stay on the phone
+
+# What a plugin might bring in is switched off by name. tools/check_android.py looks into the finished app.
+[tool.flet.android.permission]
+"android.permission.INTERNET" = true                        # for a model that somebody chooses to download
+"android.permission.ACCESS_NETWORK_STATE" = true            # is this Wi-Fi, or does it cost money?
+"android.permission.FOREGROUND_SERVICE" = true              # a download goes on behind other apps
+"android.permission.FOREGROUND_SERVICE_DATA_SYNC" = true
+"android.permission.POST_NOTIFICATIONS" = false
+"android.permission.VIBRATE" = false
+"android.permission.RECEIVE_BOOT_COMPLETED" = false
+"android.permission.SCHEDULE_EXACT_ALARM" = false
+"android.permission.USE_FULL_SCREEN_INTENT" = false
+"android.permission.READ_EXTERNAL_STORAGE" = false
+"android.permission.WRITE_EXTERNAL_STORAGE" = false
+
+[tool.flet.android.service."com.dexterous.flutterlocalnotifications.ForegroundService"]
+exported = false
+foregroundServiceType = "dataSync"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]      # the files of this folder, also in the copies that tools/sabotage.py makes
