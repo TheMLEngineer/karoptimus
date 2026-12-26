@@ -15,6 +15,7 @@ import time
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -36,6 +37,11 @@ def aligned(size: int):
     return mmap.mmap(-1, size)
 
 
+# A virtual Linux machine, such as GitHub's, has no files about power. Windows and macOS always answer.
+PROFILE = here.NAME != "linux" or Path("/sys/firmware/acpi/platform_profile").exists()
+MAINS = here.NAME != "linux" or any(Path("/sys/class/power_supply").glob("*/online"))
+
+
 # ---- System ----
 
 def test_cores_memory_and_names():
@@ -47,7 +53,8 @@ def test_cores_memory_and_names():
             "ghz": system.told_ghz(next(iter(cores))), "saver": system.power_saver(), "versions": system.versions(),
             "modules": system.memory_modules()}
     print(json.dumps(told, default=str, indent=1))
-    assert told["name"] and told["processor"] and told["boot"] and told["saver"] in (True, False)
+    assert told["name"] and told["processor"] and told["boot"]
+    assert told["saver"] in ((True, False) if PROFILE else (None,))
     assert told["versions"]["kernel"] and system.boot_id() == told["boot"]
 
 
@@ -247,7 +254,10 @@ def test_a_real_run_without_a_card(tmp_path, monkeypatch):
         assert tests["CPU-05"]["reason_code"] == "NO_PINNING" and tests["PCIE-01"]["reason_code"] == "NO_LINK"
     if here.NAME == "windows":
         assert tests["COOL-06"]["reason_code"] == "NO_SENSOR"
-    silent = {test_id: tests[test_id].get("reason_code") for test_id in MUST_RUN
+    if not (PROFILE and MAINS):
+        assert tests["PWR-01"]["reason_code"] == "NO_SENSOR"        # and never an OK that nobody measured
+    silent = {test_id: tests[test_id].get("reason_code") for test_id in MUST_RUN - (
+        set() if PROFILE and MAINS else {"PWR-01"})
               if tests[test_id]["status"] == "NOT_CHECKED"}
     assert not silent, silent
 
