@@ -8,6 +8,7 @@ from pathlib import Path
 from karoptimus.adapters.base import NotChecked
 
 SMALL = 4096        # the smallest piece that a direct read may have
+OWN_ROOM = False    # nothing is written before the drive has told its health
 
 
 class DirectFile:

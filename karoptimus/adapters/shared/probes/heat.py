@@ -92,7 +92,8 @@ def heat_run(bench: Bench) -> HeatRun:
     try:
         begin = side.now()
         # One core stays free. It feeds the card, and a card that waits for orders would look slow.
-        with Crew(list(system.cores())[:-1], lambda _: sums.answer()) as crew:
+        cores = list(system.cores())
+        with Crew(cores[:-1] or cores, lambda _: sums.answer()) as crew:
             seen.speeds = speeds(crew, seen.load_s)
             seen.fans_hot = bench.sensors.fans()
             seen.hot = {device: side.since(begin, device) for device in devices}

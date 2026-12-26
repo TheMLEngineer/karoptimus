@@ -98,7 +98,7 @@ def door_closed(bench: Bench) -> Found:
     holders = set(bench.gpu.programs()) if bench.gpu else set()
     entries, ours, names = network.sockets(), set(), set()
     for pid, name in system.programs().items():
-        if pid in holders or any(name.lower().startswith(known) for known in KNOWN_AI):
+        if pid in holders or bench.ai_inside or any(name.lower().startswith(known) for known in KNOWN_AI):
             found = network.inodes_of(pid)
             ours |= found
             if open_listeners(entries, found):
@@ -120,9 +120,10 @@ def calls_outside() -> set[str]:
 
 @probe("NIC-05")
 def nothing_leaves(bench: Bench) -> Found:
-    """Looks at our own connections after every single token."""
+    """Looks at our own connections after every single token. Where the system counts the bytes of each program, they
+    also show a call that was shorter than the time between two looks."""
     engine, seen = bench.engine(), set()
-    before = calls_outside()
+    before, sent = calls_outside(), bench.sent_bytes()
 
     def look() -> None:
         bench.run.go_on()
@@ -131,7 +132,9 @@ def nothing_leaves(bench: Bench) -> Found:
 
     def measured(count: int, coverage: str) -> Measurement:
         return Measurement([metric("outside_connections", count, "count")], 1, coverage)
-    real = measured(len(seen), "a look after each of 128 tokens")
+    real, now = measured(len(seen), "a look after each of 128 tokens"), bench.sent_bytes()
+    if sent is not None and now is not None:
+        real = measured(max(len(seen), int(now > sent)), f"a look after each of 128 tokens, {now - sent} bytes sent")
     try:
         with socket.create_connection(("www.cloudflare.com", 443), timeout=5):
             engine.write("Tell me about the sea.", 8, look)

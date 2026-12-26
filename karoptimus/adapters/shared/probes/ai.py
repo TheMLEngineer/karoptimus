@@ -20,8 +20,8 @@ def the_right_chip(bench: Bench) -> Found:
     if not layers:
         raise NotChecked("NO_SENSOR", "the engine doesn't say where the layers are")
     headroom = bench.run.seen.get("VRAM-01", {}).get("headroom_gb")
-    if headroom is None and bench.gpu:       # VRAM-01 isn't part of this run. The model is loaded, so ask the rest
-        headroom = bench.gpu.memory_gb()[0]
+    if headroom is None and (bench.gpu or not bench.on_card):     # no VRAM-01 here. The model is loaded: ask the rest
+        headroom = bench.ai_memory_gb()[0]
     chosen = bench.card().name
     bench.run.facts |= {"model": bench.model_name(), "chip": chip, "layers_on_card": on_card}
     if bench.run.level == "PULSE":
@@ -56,7 +56,7 @@ def the_forecast(bench: Bench, tokens: int = 256) -> Found:
     load = header.shape.load(before + tokens / 2, flash)
     engine.write(OTHER, 32, go_on)      # the first words also pay for waking up
     first = statistics.median(engine.write(OTHER, tokens, go_on).tok_s for _ in range(3))
-    now, name = roofline.calibrate(first, gb_s, load, flash_attn=flash), f"t0_ms {bench.model_name()}"
+    now, name = roofline.calibrate(first, gb_s, load, bench.on_card, flash), f"t0_ms {bench.model_name()}"
     known = bench.run.history.reference(name, higher_is_better=False)
     bench.run.values[name] = now.t0_ms
     machine = replace(now, t0_ms=known) if known else now

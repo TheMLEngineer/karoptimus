@@ -47,7 +47,7 @@ def scratch_file(bench: Bench, gb: float):
     """An open file for direct access that is gone afterwards, whatever happens."""
     if not bench.run.writes_allowed:
         raise NotChecked("WEAR", "SSD-01 found damage, so nothing is written to this drive")
-    if "SSD-01" not in bench.run.seen:      # this run hasn't asked the drive yet
+    if "SSD-01" not in bench.run.seen and not storage.OWN_ROOM:      # this run hasn't asked the drive yet
         if damaged(storage.drive_record()):
             raise NotChecked("WEAR", "the drive reports damage, so nothing is written to it")
     check_room(bench, gb)
@@ -99,7 +99,7 @@ def models_intact(bench: Bench) -> Found:
 
 @probe("SSD-03")
 def write_and_read_back(bench: Bench) -> Found:
-    gb = max(0.25, 4 * bench.shorter)
+    gb = max(0.25, bench.file_gb * bench.shorter)
 
     def compare(size: int, spoil: bool) -> Measurement:
         start = time.perf_counter()

@@ -13,6 +13,7 @@ from karoptimus.adapters.windows import api
 
 __all__ = ["SMALL", "DirectFile", "FlippedCopy", "bus", "drive_heat", "drive_record"]
 SMALL = 4096        # the smallest piece that a direct read may have. No drive has larger sectors
+OWN_ROOM = False    # nothing is written before the drive has told its health
 READ, WRITE = 0x80000000, 0x40000000
 DIRECT = 0x20000000 | 0x80000000 | 0x40000000       # no cache, through to the drive, and several at the same time
 GONE_AT_CLOSE = 0x04000000

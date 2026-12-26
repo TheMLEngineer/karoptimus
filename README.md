@@ -153,7 +153,7 @@ An OK says that these tests found nothing in this time, and the report says how 
 
 ## What isn't built yet
 
-- The adapter for Android, see [ROADMAP.md](ROADMAP.md).
+- The Android app. Its adapter is written and tested against a made-up phone, see [STATE.md](STATE.md). No real phone has run it yet.
 - A real PC with Windows and a real Mac. What GitHub's virtual machines can't show is unproven there: heat, battery, fans, drive health and the graphics card.
 - Signed files. The SHA-256 of a release shows that a file arrived whole, not who made it.
 - Cards that aren't from NVIDIA are seen on Windows and macOS, but nobody has tried one. Linux doesn't use them.

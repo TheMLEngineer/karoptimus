@@ -29,11 +29,13 @@ def cached(where: Path | None = None) -> Path | None:
     return path if path.is_file() and path.stat().st_size == SIZE else None
 
 
-def fetch(where: Path | None = None, go_on: Callable[[], None] = lambda: None, web=None) -> Path:
+def fetch(where: Path | None = None, go_on: Callable[[], None] = lambda: None, web=None,
+          metered: Callable[[], bool | None] = lambda: False) -> Path:
     """Downloads the reference model, goes on where an earlier try stopped, and keeps it only if its sum is right."""
     if found := cached(where):
         return found
-    done = downloader.fetch(downloader.Order(URL, SIZE, SHA256), (where or folder()) / NAME, web=web, go_on=go_on)
+    done = downloader.fetch(downloader.Order(URL, SIZE, SHA256), (where or folder()) / NAME, web=web, go_on=go_on,
+                            metered=metered)
     if done.status == "ok":
         return done.path
     raise {"no_room": NoRoom, "corrupt": WrongModel}.get(done.status, ConnectionError)(done.detail)

@@ -47,6 +47,7 @@ class History:
             self._put_aside()
             self.machine_id = self._read()
         self.before = self._mark()      # how the run before this one ended
+        self.before_at = self._mark_path().stat().st_mtime if self.before else 0.0     # and when its last test began
 
     # ---- The file ----
 

@@ -6,7 +6,6 @@ from pathlib import Path
 
 from karoptimus.adapters import here
 from karoptimus.adapters.base import Stopped
-from karoptimus.adapters.shared.engine import Engine
 from karoptimus.engine import roofline
 from karoptimus.engine.gguf_meta import Shape, read_header
 from karoptimus.engine.matcher import CONTEXT, SPARE_GB
@@ -74,7 +73,7 @@ class LoadedModel:
             raise DoesNotFit(f"{needed:.1f} GB needed with the chat, and only {free:.1f} GB are free now")
         guard.go_on()
         try:
-            self.engine = Engine(path, room, kv_kind=kind)
+            self.engine = here.engine_kind()(path, room, kv_kind=kind)
         except (ValueError, RuntimeError) as error:
             raise DoesNotFit(f"the engine can't load it: {error}"[:200]) from error
 

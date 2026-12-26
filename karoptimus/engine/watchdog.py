@@ -28,6 +28,7 @@ class Reading:
     drive_read_only: bool | None = None
     drive_files_free: int | None = None
     lid_closed: bool | None = None
+    heat_alarm: bool | None = None       # a system without degrees says that the heat is critical
     planted: bool = False
 
 
@@ -110,6 +111,8 @@ class Watchdog:
 
     def _judge(self, reading: Reading, now: float) -> str | None:
         limits = self.limits
+        if reading.heat_alarm:
+            return f"{reading.device}: the system calls the heat critical"
         if _known(reading.temp_c) and _known(reading.temp_limit_c):
             if now - self._temp_seen.get(reading.device, now) >= limits["max_silence_s"]:
                 self._hot_since.pop(reading.device, None)    # nobody knows how hot it was during the gap

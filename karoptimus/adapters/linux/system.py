@@ -10,6 +10,7 @@ from karoptimus.adapters.linux.sensors import words
 CPUS, PROC = Path("/sys/devices/system/cpu"), Path("/proc")
 CARDS = (("DiscreteGPU", "Vulkan"),)        # kinds of card and ways to talk to them, the best first
 PINNING = True          # a program may choose its core
+PROCESSES = True        # a program may start others of its own
 
 
 def cores() -> dict[int, str]:

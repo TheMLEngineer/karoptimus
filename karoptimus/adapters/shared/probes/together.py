@@ -13,7 +13,6 @@ from karoptimus.adapters.shared.bench import Bench, probe
 from karoptimus.adapters.shared.crew import Crew, pause
 from karoptimus.adapters.shared.engine import Answer
 from karoptimus.adapters.shared.probes.ai import PROMPT
-from karoptimus.adapters.shared.probes.circuits import Bursts
 from karoptimus.adapters.shared.probes.drive import PIECE, aligned, scratch_file, write_random
 from karoptimus.adapters.shared.probes.heat import settle
 from karoptimus.adapters.shared.probes.host import Field, KnownSums, testable_gb
@@ -45,7 +44,7 @@ def all_parts(bench: Bench, seconds: float, flip_after: float | None = None) -> 
     sums, open_flip = KnownSums(), [flip_after] if flip_after is not None else []
     size = 32 * PIECE if seconds < 60 else 128 * PIECE
     with scratch_file(bench, size / 1e9) as file, Field(min(2.0, testable_gb(bench)[0])) as field, \
-            Bursts(bench) as bursts:
+            bench.bursts() as bursts:
         checks, back, turn = write_random(bench, file, size), aligned(PIECE), [0]
 
         def memory() -> None:
@@ -64,11 +63,12 @@ def all_parts(bench: Bench, seconds: float, flip_after: float | None = None) -> 
                 count("SSD", zlib.crc32(back) != known)
         helpers = [worker(memory), worker(drive)]
         try:
-            with Crew(list(system.cores())[:-4], lambda _: count("Processor", sums.answer() != sums.known)):
+            cores = list(system.cores())
+            with Crew(cores[:-4] or cores[:1], lambda _: count("Processor", sums.answer() != sums.known)):
                 for one in helpers:
                     one.start()
                 while time.perf_counter() - start < seconds or open_flip:
-                    count("Graphics compute", bursts.one(1)[0])
+                    count(bursts.part, bursts.one(1)[0])
                     if broken:
                         raise RuntimeError(f"a worker broke off: {broken[0]}") from broken[0]
         finally:
@@ -88,7 +88,7 @@ def named(wrong: dict[str, int]) -> list[dict]:
 def all_together(bench: Bench) -> Found:
     def measured(wrong: dict[str, int], seconds: float) -> Measurement:
         return Measurement([metric("mismatches", sum(wrong.values()), "count"), *named(wrong)], seconds,
-                           f"processor, card, main memory and drive together for {seconds / 60:.1f} min")
+                           f"{bench.everything} together for {seconds / 60:.1f} min")
     planted, _ = all_parts(bench, 2, flip_after=0.5)
     if [part for part, count in planted.items() if count] != ["Memory"]:       # the right part, or not caught
         planted = dict.fromkeys(PARTS, 0)
@@ -133,8 +133,8 @@ def back_down(bench: Bench) -> Found:
     Wrong answers count in the hot check. The speed counts after the rest: it shows a brake that stays on.
     """
     settle(bench, bench.lasting(30), bench.lasting(300))
-    sums = KnownSums()
-    with Bursts(bench) as bursts:
+    sums, short_s = KnownSums(), bench.lasting(3)
+    with bench.bursts() as bursts:
         def check(seconds: float, flip: bool = False) -> tuple[int, dict[str, float]]:
             wrong = dict.fromkeys(system.cores(), 0)
 
@@ -145,23 +145,25 @@ def back_down(bench: Bench) -> Found:
             start = time.perf_counter()
             bad, products = bursts.one(seconds, flip)
             return bad + sum(wrong.values()), {"processor": crew.total / seconds,
-                                               "card": products / (time.perf_counter() - start)}
+                                               bursts.short: products / (time.perf_counter() - start)}
         check(1)
-        cold_wrong, cold = check(3)
+        cold_wrong, cold = check(short_s)
         end = time.perf_counter() + bench.lasting(120)
-        with Crew(list(system.cores())[:-1], lambda _: sums.answer()):
+        cores = list(system.cores())
+        with Crew(cores[:-1] or cores, lambda _: sums.answer()):
             while time.perf_counter() < end:
                 bursts.one(1)
-        hot_wrong, _ = check(3)
+        hot_wrong, _ = check(short_s)
         planted_wrong, _ = check(1, flip=True)
         pause(30 * min(1.0, bench.shorter * 5), bench.run.go_on)
-        _, later = check(3)
+        _, later = check(short_s)
     part = min(later, key=lambda name: later[name] / cold[name])
 
     def measured(wrong: int) -> Measurement:
         return Measurement([metric("mismatches", wrong, "count"),
                             metric("hot_speed_ratio", later[part] / cold[part], "ratio", 3),
                             metric("hot_speed", later[part], "rounds/s", 2),
-                            metric("cold_speed", cold[part], "rounds/s", 2), metric("part", part, "text")], 6,
-                           f"processor and card checked cold, after {bench.lasting(120):g} s of load, and after rest")
+                            metric("cold_speed", cold[part], "rounds/s", 2), metric("part", part, "text")], 2 * short_s,
+                           f"processor and {bursts.short} checked cold, after {bench.lasting(120):g} s of load, "
+                           "and after rest")
     return Found(measured(planted_wrong), measured(cold_wrong + hot_wrong))

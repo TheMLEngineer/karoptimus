@@ -13,6 +13,7 @@ from karoptimus.adapters.macos import api
 from karoptimus.adapters.shared.spoiled import SpoiledFile
 
 SMALL = 16384           # one page of Apple Silicon. Smaller pieces would go through the cache again
+OWN_ROOM = False    # nothing is written before the drive has told its health
 NO_CACHE, FULL_SYNC = 48, 51        # F_NOCACHE and F_FULLFSYNC of XNU. Python knows only the second one by name
 FORGET = 2              # MS_INVALIDATE
 BUSES = {"Apple Fabric": "nvme", "PCI-Express": "nvme", "PCI": "nvme", "SATA": "sata"}

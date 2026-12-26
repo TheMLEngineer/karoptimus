@@ -9,6 +9,8 @@ Three things can go wrong, and each has its rule:
   and the answer is KO-NIC-01.
 - The drive is full. Nothing starts without room for the file, half of it again, and 2 GB.
 
+And nothing starts on a line that costs money by the megabyte, unless the person has said yes to that.
+
 A file gets its real name only after its sum was right.
 """
 
@@ -30,6 +32,7 @@ PIECE = 1024 * 1024
 TRIES = 5
 WAIT_S = 1.0                # doubled after every try
 CORRUPT = "KO-NIC-01"
+COSTS = "this line costs money by the megabyte"
 FULL = (errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC))       # Windows knows no quota
 AT_HOME = ("127.0.0.1", "::1", "localhost")
 _RANGE = re.compile(r"bytes (\d+)-(\d+)/(\d+|\*)")
@@ -57,7 +60,7 @@ class Order:
 
 @dataclass(frozen=True)
 class Fetched:
-    status: str                     # ok, corrupt, no_room, refused, stopped or interrupted
+    status: str                     # ok, corrupt, no_room, metered, refused, stopped or interrupted
     path: Path | None = None
     help_code: str | None = None
     detail: str = ""
@@ -209,7 +212,8 @@ def _one_try(web, order: Order, place: _Place, go_on: Callable[[], None], say: C
 
 def fetch(order: Order, target: Path, *, web=None, go_on: Callable[[], None] = lambda: None,
           too_hot: Callable[[], str | None] = lambda: None, say: Callable[[int, int], None] = lambda at, size: None,
-          tries: int = TRIES, wait: Callable[[float], None] = time.sleep) -> Fetched:
+          tries: int = TRIES, wait: Callable[[float], None] = time.sleep,
+          metered: Callable[[], bool | None] = lambda: False) -> Fetched:
     """Never raises for something that the line, the server or the drive did. An error of `go_on`, such as a stop by
     the watchdog, goes through, and the part stays for the next time."""
     import httpx
@@ -220,6 +224,8 @@ def fetch(order: Order, target: Path, *, web=None, go_on: Callable[[], None] = l
         _check_address(order.url)
         if reason := too_hot():
             return Fetched("stopped", detail=reason)
+        if metered():
+            return Fetched("metered", detail=COSTS)
         if problem := enough_for(target.parent, order.size, already=have):
             return Fetched("no_room", detail=problem)
     except _Refused as error:
@@ -231,6 +237,8 @@ def fetch(order: Order, target: Path, *, web=None, go_on: Callable[[], None] = l
     try:
         looked = False
         for attempt in range(tries):
+            if attempt and metered():       # the phone has left the Wi-Fi in the meantime
+                return result("metered", f"{COSTS}. With Wi-Fi the next try goes on from here")
             before = place.part.stat().st_size if place.part.exists() else 0
             try:
                 if not looked:

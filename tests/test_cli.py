@@ -1,6 +1,5 @@
 """The commands, their words and their exit codes. And the placeholders, which must not pretend."""
 
-import importlib
 import json
 import subprocess
 import sys
@@ -89,7 +88,7 @@ def test_run_says_plainly_where_it_works(capsys, monkeypatch):
     monkeypatch.setattr(sys, "platform", "freebsd14")
     monkeypatch.setattr("os.geteuid", lambda: 1000, raising=False)
     assert main(["run"]) == 4
-    assert "Linux, Windows and macOS only" in capsys.readouterr().err
+    assert "Linux, Windows, macOS and Android only" in capsys.readouterr().err
 
 
 def test_every_command_speaks_json(tmp_path, capsys):
@@ -111,13 +110,3 @@ def test_the_installed_command_works():
     answer = subprocess.run([sys.executable, "-m", "karoptimus.cli.main", "list"], cwd=ROOT, capture_output=True,
                             text=True)
     assert answer.returncode == 0 and "71 tests in 13 parts" in answer.stdout
-
-
-@pytest.mark.parametrize("module, function, arguments", [
-    ("adapters.android", "connect", []),
-])
-def test_a_placeholder_never_pretends(module, function, arguments):
-    loaded = importlib.import_module(f"karoptimus.{module}")
-    assert "Milestone 2" in loaded.__doc__
-    with pytest.raises(NotImplementedError, match="Milestone 2"):
-        getattr(loaded, function)(*arguments)

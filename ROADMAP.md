@@ -8,7 +8,7 @@ Locked by Karthikeyan Muthu on December 25, 2026. Every session follows this ord
 | M2 A real Linux machine | 12 to 18 | done, see [STATE.md](STATE.md) |
 | M3 An AI proven to fit | 19 to 23 | done on Linux, see [STATE.md](STATE.md) |
 | M4 One window, three desktop systems | 24 to 28 | done on Linux and on GitHub's machines, see [STATE.md](STATE.md) |
-| M5 Android | 29 to 33 | steps 29 to 31 come next |
+| M5 Android | 29 to 33 | in work, see [STATE.md](STATE.md) |
 | M6 Website and release 1.0 | 34 to 37 | not started |
 
 ## M1: the core that decides (steps 0 to 11, and step 12 closes its gaps)

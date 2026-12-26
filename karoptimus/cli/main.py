@@ -151,7 +151,7 @@ def list_tests(arguments: argparse.Namespace) -> int:
 def this_machine():
     from karoptimus.adapters import here
     if sys.platform not in here.SYSTEMS:
-        raise NotImplementedError("real tests run on Linux, Windows and macOS only so far")
+        raise NotImplementedError("real tests run on Linux, Windows, macOS and Android only so far")
     return here.machine()
 
 

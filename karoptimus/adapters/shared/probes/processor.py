@@ -16,7 +16,7 @@ CHAIN = "ns_per_accumulate"     # name in the history. Runs before December 26, 
 
 
 @probe("CPU-02")
-def exact_product(bench: Bench, seconds: float = 8, n: int = 768) -> Found:
+def exact_product(bench: Bench, n: int = 768) -> Found:
     """FP32 matrix products of whole numbers on all cores, compared value by value with integer arithmetic."""
     a, b = exact_matrices(n, EXACT, np.random.default_rng())
     known = a @ b
@@ -27,7 +27,7 @@ def exact_product(bench: Bench, seconds: float = 8, n: int = 768) -> Found:
         start = time.perf_counter()
         while products == 0 or time.perf_counter() - start < for_s:
             bench.run.go_on()
-            product = fast_a @ fast_b
+            product = bench.multiply(fast_a, fast_b)
             if plant:       # the lowest bit of one element that isn't zero
                 row, column = np.argwhere(product)[0]
                 product.view(np.uint32)[row, column] ^= 1
@@ -36,13 +36,13 @@ def exact_product(bench: Bench, seconds: float = 8, n: int = 768) -> Found:
         took = time.perf_counter() - start
         return Measurement([metric("mismatches", wrong, "count")], round(took, 1),
                            f"{products} products of {n} by {n} in {took:.0f} s on all cores")
-    return Found(compare(0, True), compare(seconds, False))
+    return Found(compare(0, True), compare(bench.lasting(8), False))
 
 
 @probe("CPU-04")
-def true_clock(bench: Bench, seconds: float = 4) -> Found:
+def true_clock(bench: Bench) -> Found:
     """All cores against one cold core, or against the best runs. The weaker kind of core decides."""
-    params, kinds = bench.run.params("CPU-04"), system.cores()
+    params, kinds, seconds = bench.run.params("CPU-04"), system.cores(), bench.lasting(4)
     lengths = params["n_short"], params["n_long"]
     if 2 * 8 * lengths[1] > params["l1_max_kib"] * 1024:
         raise ValueError("the chain doesn't fit into the first cache")

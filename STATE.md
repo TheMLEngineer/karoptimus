@@ -389,6 +389,26 @@ On this laptop with the RTX 4090, at `ae80b6d`:
 
 The tag `v0.3.1-m3` names `4f60a8a`, the green end of Milestone 3. `v0.3.0-m3` stays where it was. The version is 0.4.0 now.
 
+- [x] [GitHub again](https://github.com/TheMLEngineer/karoptimus/actions/runs/51951594010) with version 0.4.0: every job green on Linux, Windows and macOS, among them `same_everywhere` with the gzip bundle and `one_answer`. GitHub had no free Mac at first and cancelled three jobs, so they were started a second time.
+- [x] Merged into `main` as `6e5ea17`, with the tag `v0.4.0-m4`.
+
+## Milestone 5: Android
+
+`milestone-5` starts at `main` with the tag `v0.4.0-m4`.
+
+### Step 29: the adapter
+
+- [x] `adapters/here.py` tells Android apart by `sys.platform == "android"`, or on Linux by the variables `ANDROID_ROOT` or `ANDROID_DATA`. The other three systems pick the same files as before.
+- [x] `adapters/android`: `api.py` is the only file that talks to Java, through Pyjnius (MIT), and one thread asks for everybody. `system.py`, `sensors.py`, `storage.py`, `network.py`, `logs.py`, `bench.py`, and tests of its own for the storage, the AI on the processor and past crashes. Without Java, the files that an app may read answer, or nobody does.
+- [x] The exact split: 39 tests run, 23 in full and 16 with named limits, and 32 give the ordered reason codes: 12 `NO_ADAPTER`, 6 `SANDBOX`, 5 `UNIFIED_MEMORY`, 5 `NO_LINK`, and one each of `NO_FAN`, `WEAR`, `LOW_MEMORY` and `UNATTENDED`. `tests/test_android_adapter.py` holds all 71 lines as a table and compares them with a full run on a made-up phone, `tests/fake_phone.py`.
+- [x] In that run every one of the 39 catches its planted fault. Five have no verdict in the first run, because they compare with an earlier one: RAM-04, SYS-05, SYS-06, MIX-04 and AI-03. A second run closes them. The bundle fits `report.schema.json` and replays as `IDENTICAL`.
+- [x] The forecast of the heat is asked at most every 10 s, as Android's guide wants, however fast the log runs. Critical heat stops the run.
+- [x] An app may write to its own storage although no app can read the drive's health there. A FAIL of SSD-01 still forbids every write, on Android too, and on a computer an unknown health still does.
+- [x] No download over a line that costs money by the megabyte, or without 1.5 times the free space. The line is asked again before each retry.
+- [x] NIC-05 also counts the bytes that the app itself has sent. That shows a call that was shorter than the time between two looks.
+- **Choices.** The quick check takes the stand-ins that the catalog names for systems without graphics. A phone's language model is Qwen3 1.7B, or Qwen2.5 0.5B with less than 3.5 GB free.
+- **Not proven: a real phone.** All of this ran against made-up answers of Android. The numbers of the made-up phone say nothing about any real one.
+
 ## What comes next
 
-Milestone 4 goes into `main` with the tag `v0.4.0-m4` as soon as GitHub is green, and Milestone 5 starts on the branch `milestone-5` with the Android adapter.
+Step 30: the window on phones and tablets. Then step 31: the first real `.apk` and `.aab`, built by GitHub.

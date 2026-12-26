@@ -9,6 +9,7 @@ from karoptimus.adapters.macos import api
 
 CARDS = (("IntegratedGPU", "Metal"), ("DiscreteGPU", "Metal"))     # Apple's graphics is part of the processor
 PINNING = False         # the system puts every program where it likes and ignores all wishes
+PROCESSES = True        # a program may start others of its own
 
 
 def cores() -> dict[int, str]:

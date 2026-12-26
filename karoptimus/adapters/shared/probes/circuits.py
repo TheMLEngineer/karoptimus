@@ -128,6 +128,7 @@ def curves(bench: Bench) -> Found:
 
 class Bursts:
     """Exact products in short bursts, compared value by value. Used wherever load jumps up and down."""
+    part, short = "Graphics compute", "card"        # its names in the report
 
     def __init__(self, bench: Bench, n: int = 1024):
         self.bench, self.card = bench, bench.card()
@@ -217,9 +218,9 @@ def plug_pulled(bench: Bench) -> Found:
         raise NotChecked("NO_BATTERY")
     if not bench.sensors.on_mains():
         raise NotChecked("ON_BATTERY", "the test starts on mains")
-    wait_s, watch_s = bench.lasting(60), 20
+    wait_s, watch_s = bench.lasting(60), bench.lasting(20)
     bench.run.say(f"Please pull the plug within {wait_s:.0f} s, and put it back when the test ends")
-    with Bursts(bench) as bursts:
+    with bench.bursts() as bursts:
         planted, _ = bursts.one(0.2, flip=True)
         wrong, before, after, start, pulled = 0, [], [], time.perf_counter(), None
         while pulled is None or time.perf_counter() - pulled < watch_s:

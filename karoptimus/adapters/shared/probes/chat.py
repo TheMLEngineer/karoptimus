@@ -34,13 +34,21 @@ def kl(right: np.ndarray, other: np.ndarray) -> float:
 @probe("AI-03")
 def the_right_answer(bench: Bench) -> Found:
     """The processor says 48 words. The card must give the same chances at each step, KL(card || processor)."""
-    header, go_on = bench.header(), bench.run.go_on
+    go_on = bench.run.go_on
     slow = Engine(bench.model(), layers=0)
     try:
         words = slow.write(PROMPT, 48, go_on).tokens
         known = slow.follow(PROMPT, words, go_on)
     finally:
         slow.close()
+    packed = "q4" in bench.model_name().lower()
+    sort = "a compressed model, because no uncompressed one is here" if packed else "the model"
+    return against(bench, words, known, f"{len(words) + 1} steps, card against processor, {sort}")
+
+
+def against(bench: Bench, words: tuple[int, ...], known: np.ndarray, coverage: str) -> Found:
+    """The engine follows the same words, first as it is and then with one flipped bit in the model."""
+    header, go_on = bench.header(), bench.run.go_on
     clean = kl(bench.engine().follow(PROMPT, words, go_on), known)
     name = "output_norm.weight"
     if name not in header.tensors:
@@ -52,9 +60,6 @@ def the_right_answer(bench: Bench) -> Found:
             planted = kl(broken.follow(PROMPT, words, go_on), known)
         finally:
             broken.close()
-    packed = "q4" in bench.model_name().lower()
-    sort = "a compressed model, because no uncompressed one is here" if packed else "the model"
-    coverage = f"{len(words) + 1} steps, card against processor, {sort}"
     return Found(Measurement([metric("kl_planted", planted, "nats", 6), metric("kl_clean", clean, "nats", 6),
                               metric("kl_separation", planted / max(clean, 1e-6), "ratio", 1)], 1, coverage),
                  Measurement([metric("kl_divergence", clean, "nats", 6)], 2, coverage))
@@ -72,9 +77,7 @@ def held_gb(card) -> float | None:
 def fresh_starts(bench: Bench, tokens: int = 128) -> Found:
     """The shared engine stays loaded. Each round loads the model once more beside it, asks, and unloads."""
     bench.engine()
-    if not bench.gpu:
-        bench.card()        # says NO_GPU if there's none at all
-        raise NotChecked("NO_SENSOR", "the card doesn't tell how much memory is free")
+    bench.ai_memory_gb()        # says it if nobody can tell
     go_on, rounds = bench.run.go_on, max(4, round(bench.lasting(20)))
 
     def one(late_s: float = 0) -> Answer:
@@ -85,10 +88,10 @@ def fresh_starts(bench: Bench, tokens: int = 128) -> Found:
             engine.close()
     one()       # the first round also fills the caches of the system
     pause(1, go_on)
-    before = held_gb(bench.gpu)
+    before = bench.ai_held_gb()
     answers = [one() for _ in range(rounds)]
     pause(1, go_on)
-    after = held_gb(bench.gpu)
+    after = bench.ai_held_gb()
     back = None if before is None or after is None else after - before < 0.1
     late = one(9 * statistics.median(answer.first_s for answer in answers))
 
@@ -110,13 +113,10 @@ def fresh_starts(bench: Bench, tokens: int = 128) -> Found:
 def long_chat(bench: Bench) -> Found:
     """The forecast knows only the short chat. The long one then tells how fast the chat memory is really read, and
     the history keeps that for later forecasts."""
-    if not bench.gpu:
-        bench.card()        # says NO_GPU if there's none at all
-        raise NotChecked("NO_SENSOR", "the card doesn't tell how much memory is free")
+    free = bench.ai_memory_gb()[0]
     header, go_on = bench.header(), bench.run.go_on
-    context = min(16384, header.fact(".context_length"))
+    context = min(bench.chat_tokens, header.fact(".context_length"))
     kv_gb = header.cache_bytes(context) / 1e9
-    free = bench.gpu.memory_gb()[0]
     if kv_gb + header.file_bytes / 1e9 + 0.5 > free:
         raise NotChecked("LOW_MEMORY", f"a chat of {context} tokens doesn't fit into {free:.1f} GB")
     gb_s = bench.run.values.get("vram_gb_s") or bench.card().copy_gb_s()
@@ -124,10 +124,10 @@ def long_chat(bench: Bench) -> Found:
     short.write(OTHER, 32, go_on)
     first = statistics.median(short.write(OTHER, 128, go_on).tok_s for _ in range(3))
     few = header.shape.load(len(short.words(OTHER)) + 64, short.flash_attn)
-    machine = roofline.calibrate(first, gb_s, few, flash_attn=short.flash_attn)
-    engine = Engine(bench.model(), context=context)
+    machine = roofline.calibrate(first, gb_s, few, bench.on_card, short.flash_attn)
+    engine = bench.engine_kind(bench.model(), context=context)
     try:
-        left = bench.gpu.memory_gb()[0]
+        left = bench.ai_memory_gb()[0]
         on_card, layers, _ = engine.placement()
         piece = engine.words(OTHER + " ")
         text = (piece * (context // len(piece) + 1))[:context - 300]

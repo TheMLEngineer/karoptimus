@@ -41,7 +41,7 @@ def lease_path() -> Path:
 
 def born(pid: int) -> str | None:
     """When this process began, or None if none lives. A number alone could belong to somebody else by now."""
-    if sys.platform.startswith("linux"):
+    if sys.platform.startswith(("linux", "android")):
         try:
             state, *more = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8", errors="replace").rpartition(")")[
                 2].split()
@@ -105,6 +105,8 @@ def evict(say: Callable[[str], None] = lambda text: None, held: Callable[[int], 
     except (OSError, ValueError, KeyError, TypeError):
         return False
     found = pid > 0 and born(pid) == began
+    if found and pid == os.getpid():        # on Android Karo works inside the program. Nobody ends himself
+        raise CardNotFree("Karo is still loaded in this program. Unload the model first")
     if found:
         say("Ending Karo first, so that the card is free")
         with contextlib.suppress(OSError):         # it has just ended by itself

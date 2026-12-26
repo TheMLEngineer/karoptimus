@@ -229,13 +229,15 @@ class Field:
             self._pages.madvise(mmap.MADV_DONTNEED, at, 64 * MIB)
 
 
-def testable_gb(bench: Bench, most: float = 12.0) -> tuple[float, float]:
-    """What a test may take, and all memory. Two GB and a tenth of all stay free, far from the watchdog's limit."""
+def testable_gb(bench: Bench) -> tuple[float, float]:
+    """What a test may take, and all memory. Two GB and a tenth of all stay free, far from the watchdog's limit, and
+    less on a phone."""
     memory = bench.sensors.memory_gb()
     if memory is None:
         raise NotChecked("NO_SENSOR", "the system doesn't tell how much memory is free")
-    size = min(memory[0] * 0.6, memory[0] - 2 - 0.1 * memory[1], most)
-    if size < 0.5:
+    left = bench.ram_left_gb + bench.ram_left_share * memory[1]
+    size = min(memory[0] * 0.6, memory[0] - left, bench.ram_most_gb)
+    if size < bench.ram_least_gb:
         raise NotChecked("LOW_MEMORY", f"only {memory[0]:.1f} GB are free")
     return size, memory[1]
 
@@ -309,8 +311,8 @@ def rush_hour(bench: Bench) -> Found:
     return Found(rush(1, True), rush(bench.lasting(20), False))
 
 
-@probe("RAM-04")
-def stream_copy(bench: Bench) -> Found:
+def copier(bench: Bench):
+    """Two arrays far larger than the last cache, and a function that times copies of one into the other."""
     params, cpus = bench.run.params("RAM-04"), list(system.cores())
     elements = max(params["min_llc_multiple"] * bench.cache_bytes(), 256 * MIB) // 8
     share = elements // len(cpus) + 1
@@ -331,6 +333,12 @@ def stream_copy(bench: Bench) -> Found:
                 list(pool.map(one, range(0, len(source), share)))
                 times.append(time.perf_counter() - start)
         return params["bytes_per_elem"] * len(source) / min(times[1:]) / 1e9     # the first round wakes up the threads
+    return best_of, len(source) * 8 / 1e9
+
+
+@probe("RAM-04")
+def stream_copy(bench: Bench) -> Found:
+    best_of, array_gb = copier(bench)
     fast, slow = best_of(15, 1), best_of(5, 2)
     best = bench.run.history.reference("ram_gb_s")
     bench.run.values["ram_gb_s"] = fast
@@ -339,7 +347,7 @@ def stream_copy(bench: Bench) -> Found:
         def against_rated(gb_s: float) -> Measurement:
             return Measurement([metric("bandwidth_ratio", gb_s / rated, "ratio", 3),
                                 metric("measured_gb_s", gb_s, "GB/s", 1), metric("rated_gb_s", rated, "GB/s", 1)], 2,
-                               f"STREAM Copy of {len(source) * 8 / 1e9:.2f} GB with one thread per core")
+                               f"STREAM Copy of {array_gb:.2f} GB with one thread per core")
         return Found(against_rated(slow), against_rated(fast))
     if best is None:
         raise NotChecked("NO_BASELINE", f"{bench.rated_ram}, and there is no earlier run",
@@ -348,7 +356,7 @@ def stream_copy(bench: Bench) -> Found:
     def measured(gb_s: float) -> Measurement:
         return Measurement([metric("bandwidth_vs_baseline", gb_s / best, "ratio", 3),
                             metric("measured_gb_s", gb_s, "GB/s", 1), metric("baseline_ref_gb_s", best, "GB/s", 1)], 2,
-                           f"STREAM Copy of {len(source) * 8 / 1e9:.2f} GB with one thread per core",
+                           f"STREAM Copy of {array_gb:.2f} GB with one thread per core",
                            mode="RUN:LIMITED", limited=bench.rated_ram,
                            reference="baseline")
     return Found(measured(slow), measured(fast))

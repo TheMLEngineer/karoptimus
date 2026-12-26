@@ -18,6 +18,7 @@ from karoptimus.adapters.base import Found, NotChecked
 from karoptimus.adapters.shared import models
 from karoptimus.adapters.shared.card import Card, NoCard
 from karoptimus.adapters.shared.engine import Engine, NoEngine
+from karoptimus.engine.downloader import COSTS
 
 PROBES: dict[str, Callable[["Bench"], Found]] = {}
 OWN_WAYS: dict[tuple[str, str], Callable[["Bench"], Found]] = {}        # (system, test): what replaces the shared way
@@ -47,6 +48,13 @@ class Bench:
     errors_from = "the system log"      # where SYS-03 looks, for the report
     rated_ram = "the rated speed of the memory can't be read"       # said when a run has only itself to compare with
     less: dict[str, str] = {}       # test: what this system never tells, in words. Each line then says RUN:LIMITED
+    # What a small device does with less. A phone fills in its own numbers.
+    ram_most_gb, ram_least_gb, ram_left_gb, ram_left_share = 12.0, 0.5, 2.0, 0.1
+    file_gb, chat_tokens = 4.0, 16384
+    engine_kind = Engine
+    on_card = True                  # the model runs on a graphics chip
+    ai_inside = False               # the AI has no program of its own and runs inside this one
+    everything = "processor, card, main memory and drive"
 
     def __init__(self) -> None:
         for module in MODULES:
@@ -95,6 +103,32 @@ class Bench:
                 raise NotChecked("NO_GPU", str(error)) from error
         return self._card
 
+    def ai_memory_gb(self) -> tuple[float, float]:
+        """Free and all memory of the chip that runs the model."""
+        if not self.gpu:
+            self.card()        # says NO_GPU if there's none at all
+            raise NotChecked("NO_SENSOR", "the card doesn't tell how much memory is free")
+        return self.gpu.memory_gb()
+
+    def ai_held_gb(self) -> float | None:
+        return importlib.import_module("karoptimus.adapters.shared.probes.chat").held_gb(self.gpu)
+
+    def metered(self) -> bool | None:
+        """Does the line cost money by the megabyte? None: this system doesn't say."""
+        return None
+
+    def sent_bytes(self) -> int | None:
+        """What this program has sent so far, if the system counts it for each program."""
+        return None
+
+    def multiply(self, a, b):
+        """A product on all cores. NumPy's own library spreads it."""
+        return a @ b
+
+    def bursts(self):
+        """Exact products in short bursts on the graphics chip."""
+        return importlib.import_module("karoptimus.adapters.shared.probes.circuits").Bursts(self)
+
     def lasting(self, seconds: float) -> float:
         return max(1.0, round(seconds * self.shorter, 1))
 
@@ -114,7 +148,9 @@ class Bench:
             return self.run.model
         found = models.cached()
         if found is None and self.run.download:
-            found = models.fetch(go_on=self.run.go_on)
+            if self.metered():
+                raise NotChecked("USER_SKIPPED", f"{COSTS}. Connect to Wi-Fi to fetch the model")
+            found = models.fetch(go_on=self.run.go_on, metered=self.metered)
         if found is None:
             raise NotChecked("USER_SKIPPED", "no model here. Name one with --model or use --download-ref-model")
         return found
@@ -130,7 +166,7 @@ class Bench:
     def engine(self) -> Engine:
         if self._engine is None:
             try:
-                self._engine = Engine(self.model())
+                self._engine = self.engine_kind(self.model())
             except NoEngine as error:
                 raise NotChecked("USER_SKIPPED", str(error)) from error
         return self._engine

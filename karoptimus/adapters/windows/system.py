@@ -11,6 +11,7 @@ from karoptimus.adapters.windows import api
 
 CARDS = (("DiscreteGPU", "Vulkan"), ("DiscreteGPU", "D3D12"))      # kinds of card and ways to talk to them, best first
 PINNING = True          # a program may choose its core
+PROCESSES = True        # a program may start others of its own
 GROUP = 64              # Windows counts processors in groups of so many
 CORES, CACHES = 0, 2    # what GetLogicalProcessorInformationEx can tell
 SAVER = "a1841308-3541-4fab-bc81-f71556f20b4a"              # the power plan of this name
