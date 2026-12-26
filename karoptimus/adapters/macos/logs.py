@@ -15,6 +15,9 @@ HARD = re.compile(r"uncorrect(?:ed|able)|machine check|I/O error|GPU (?:hang|res
                   r"NVMe.*(?:timeout|fatal)", re.IGNORECASE)
 SOFT = re.compile(r"corrected error|correctable error|ECC.*corrected", re.IGNORECASE)
 CARD = re.compile(r"GPU (?:hang|restart|reset)", re.IGNORECASE)
+KERNEL_PANIC = "210"            # Apple's number for this kind of report
+MOST_CHARACTERS = 16_000_000    # a full report holds the stacks of all programs, usually below 2 MB
+NOT_READABLE = "this user can't read the crash reports of macOS"
 # One made-up line for each test that reads the log. It goes through the same counting as the real ones.
 PLANTED_NEW, PLANTED_OLD = "IOGPU: GPU restart after a hang", "disk0: I/O error"
 
@@ -63,9 +66,9 @@ def new_lines(since_epoch: float) -> list[str]:
     return read_lines(answer.stdout.decode("utf-8", "replace"))
 
 
-def _reports(since_epoch: float, *patterns: str) -> int:
-    """How many reports of this kind are new since then."""
-    found, closed = 0, 0
+def _new_reports(since_epoch: float) -> tuple[list[Path], int]:
+    """All reports since then, and how many folders this user can't look into."""
+    found, closed = [], 0
     for folder in REPORTS:
         try:
             names = list(folder.iterdir())
@@ -74,11 +77,63 @@ def _reports(since_epoch: float, *patterns: str) -> int:
         except OSError:
             closed += 1
             continue
-        found += sum(any(file.match(pattern) for pattern in patterns) and file.stat().st_mtime >= since_epoch
-                     for file in names)
+        for file in names:
+            try:
+                if file.stat().st_mtime >= since_epoch:
+                    found.append(file)
+            except OSError:     # moved away in this moment
+                continue
+    return found, closed
+
+
+def _reports(since_epoch: float, *patterns: str) -> int:
+    """How many reports of this kind are new since then."""
+    files, closed = _new_reports(since_epoch)
     if closed:
-        raise NotChecked("PRIVILEGE", "this user can't read the crash reports of macOS")
-    return found
+        raise NotChecked("PRIVILEGE", NOT_READABLE)
+    return sum(any(file.match(pattern) for pattern in patterns) for file in files)
+
+
+def read_panic(told: str) -> str | None:
+    """The number of the incident if an .ips report is about a crash of the kernel, else None.
+
+    Such a report has two parts: one line of JSON with the kind of report, then JSON with the details. Only a crash
+    of the kernel has a `panicString` of its own there. The crash of a program may quote that word in its texts."""
+    first, _, rest = told.partition("\n")
+    parts = []
+    for text in (first, rest, told):
+        try:
+            part = json.loads(text)
+        except (ValueError, RecursionError):
+            continue
+        if isinstance(part, dict):
+            parts.append(part)
+    said = any(isinstance(part.get("panicString"), str) and part["panicString"].strip() for part in parts)
+    kernel = parts and str(parts[0].get("bug_type")) == KERNEL_PANIC      # also if the crash cut the second part off
+    if not said and not kernel:
+        return None
+    return next((str(part[name]) for part in parts for name in ("incident_id", "incident") if part.get(name)), "")
+
+
+def kernel_panics(since_epoch: float) -> int:
+    """Crashes of the kernel since then. Older systems write .panic files, newer ones .ips files, and one crash may
+    leave a short and a full report with the same number."""
+    files, closed = _new_reports(since_epoch)
+    seen = set()
+    for file in files:
+        named = file.match("*.panic") or file.match("panic-*")
+        incident = None
+        if file.suffix == ".ips":
+            try:
+                with open(file, encoding="utf-8", errors="replace") as report:
+                    incident = read_panic(report.read(MOST_CHARACTERS))
+            except OSError:
+                closed += not named
+        if named or incident is not None:
+            seen.add(incident or file.name)
+    if closed and not seen:
+        raise NotChecked("PRIVILEGE", NOT_READABLE)
+    return len(seen)
 
 
 def old_lines(days: int) -> list[str]:
@@ -114,5 +169,5 @@ def count_starts(told: str, days: int, now: datetime) -> int:
 
 def hard_resets(days: int) -> tuple[int, int]:
     """Crashes of the kernel, each of which ends in a restart, and all starts."""
-    return (_reports(time.time() - days * 86400, "*.panic", "panic-*"),
+    return (kernel_panics(time.time() - days * 86400),
             count_starts(api.text("/usr/bin/last", "reboot"), days, datetime.now()))

@@ -2,9 +2,11 @@
 are written by hand. The same code meets a real Mac in test_this_machine.py."""
 
 import json
+import os
 import plistlib
 import struct
 import subprocess
+import time
 from datetime import datetime
 from types import SimpleNamespace
 
@@ -253,6 +255,64 @@ def test_reports_about_crashes(monkeypatch, tmp_path):
     with pytest.raises(NotChecked) as told:
         logs.old_lines(30)
     assert told.value.reason_code == "PRIVILEGE"
+
+
+# Shaped like the reports of an Apple Silicon Mac: one line that names the kind, then the details.
+PANIC_HEAD = {"bug_type": "210", "timestamp": "2026-12-20 03:14:15.00 +0100", "os_version": "macOS 26.2 (25C56)",
+              "roots_installed": 0, "incident_id": "11111111-2222-3333-4444-555555555555"}
+PANIC = {"build": "macOS 26.2 (25C56)", "product": "Mac16,1", "socId": "8132", "kernel": "Darwin Kernel Version 25.2.0",
+         "incident": "11111111-2222-3333-4444-555555555555", "crashReporterKey": "none", "date": "2026-12-20 03:14:15",
+         "panicString": "panic(cpu 4 caller 0xfffffe0021a3c1f8): \"DCP PANIC - AXI bus error\" @AppleDCP.cpp:812\n"
+                        "Debugger message: panic\nMemory ID: 0x6\nOS release type: User\n",
+         "panicFlags": "0x802", "otherString": "\n** Stackshot Succeeded ** Bytes Traced 512 **\n"}
+APP_HEAD = {"app_name": "Notes", "bug_type": "309", "timestamp": "2026-12-20 09:00:00.00 +0100",
+            "incident_id": "99999999-2222-3333-4444-555555555555"}
+APP = {"procName": "Notes", "exception": {"type": "EXC_CRASH", "signal": "SIGABRT"},
+       "asi": {"libsystem_c.dylib": ['the text \'"panicString": "x"\' stands in a note']}}
+
+
+def ips(head: dict, body: dict | None) -> str:
+    return json.dumps(head) + "\n" + (json.dumps(body, indent=2) if body is not None else "")
+
+
+def test_a_crash_of_the_kernel_in_a_new_report(monkeypatch, tmp_path):
+    folder = tmp_path / "reports"
+    folder.mkdir()
+    monkeypatch.setattr(logs, "REPORTS", (folder,))
+    monkeypatch.setattr(api, "text", lambda *_, **__: "")
+
+    def write(name: str, text: str, days_ago: float = 1) -> None:
+        (folder / name).write_text(text, encoding="utf-8")
+        os.utime(folder / name, (time.time() - days_ago * 86400,) * 2)
+    write("Notes-2026-12-20-090000.ips", ips(APP_HEAD, APP))
+    write("analytics.ips", "no JSON at all \x00")
+    write("list.ips", "[1, 2]\n[" + "[" * 5000)
+    assert logs.hard_resets(30) == (0, 0)
+    write("Kernel-2026-12-20-031415.ips", ips(PANIC_HEAD, PANIC))                   # a name that says little
+    assert logs.hard_resets(30) == (1, 0)
+    write("panic-full-2026-12-20-031415.0002.ips", ips(PANIC_HEAD, PANIC))          # the same crash once more
+    assert logs.hard_resets(30) == (1, 0)
+    write("panic-full-2026-12-21.ips", ips(PANIC_HEAD | {"incident_id": "2"}, PANIC)[:400])    # cut off in the middle
+    assert logs.hard_resets(30) == (2, 0)
+    write("old.ips", ips(PANIC_HEAD | {"incident_id": "3"}, PANIC), days_ago=31)
+    assert logs.hard_resets(30) == (2, 0)
+    write("one-part.ips", json.dumps({"incident": "4", "panicString": "panic(cpu 0 caller 0x1): x"}))
+    write("empty.ips", ips(APP_HEAD | {"incident_id": "5"}, {"panicString": ""}))
+    assert logs.hard_resets(30) == (3, 0)
+
+
+def test_a_report_that_nobody_may_open_is_no_clean_report(monkeypatch, tmp_path):
+    def closed(*_, **__):
+        raise PermissionError
+    (tmp_path / "Kernel-2026-12-20.ips").write_text(ips(PANIC_HEAD, PANIC), encoding="utf-8")
+    monkeypatch.setattr(logs, "REPORTS", (tmp_path,))
+    monkeypatch.setattr(api, "text", lambda *_, **__: "")
+    monkeypatch.setattr(logs, "open", closed, raising=False)
+    with pytest.raises(NotChecked) as told:
+        logs.hard_resets(30)
+    assert told.value.reason_code == "PRIVILEGE"
+    (tmp_path / "panic-full-2026-12-20.ips").write_text("x")        # its name says enough
+    assert logs.hard_resets(30) == (1, 0)
 
 
 def test_starts_without_a_year():
