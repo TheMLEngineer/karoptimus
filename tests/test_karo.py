@@ -16,8 +16,6 @@ from karoptimus.karo.egress import NOWHERE, NotAllowed, Watcher, ZeroEgressViola
 from karoptimus.registry.help import installed_help, read_help
 from karoptimus.registry.load import CatalogError, installed
 
-LINUX = sys.platform.startswith("linux")
-
 
 @pytest.fixture(scope="module")
 def opened(demo_bundle):
@@ -210,11 +208,7 @@ def test_a_refused_attempt_is_a_fail_too(a_way_out):
 
 
 def test_the_kernels_own_table_shows_a_planted_socket():
-    """The real thing on Linux. Elsewhere, and without any network, there's nothing to see and that is said."""
-    if not LINUX:
-        with pytest.raises(NotImplementedError), egress.watched():
-            pass
-        return
+    """The real thing. Without any network there's nothing to see, and that is said."""
     before = egress.outside_now()
     with egress.planted_connection() as planted:
         assert len(egress.outside_now() - before) == (1 if planted else 0)
@@ -233,8 +227,6 @@ def test_the_first_look_comes_before_the_first_word():
 def test_a_connection_in_the_middle_of_a_conversation_is_seen():
     """The test before this one once opened its connection while the watcher looked on, and then expected an OK. The
     watcher was right to say FAIL, whenever it was quick enough."""
-    if not LINUX:
-        return
     with egress.watched() as watcher, egress.planted_connection() as planted:
         end = time.monotonic() + 10
         while planted and not watcher.seen and time.monotonic() < end:
@@ -244,10 +236,9 @@ def test_a_connection_in_the_middle_of_a_conversation_is_seen():
 
 
 def test_children_are_watched_too():
-    if LINUX:
-        with subprocess.Popen([sys.executable, "-c", "input()"], stdin=subprocess.PIPE) as child:
-            assert str(child.pid) in egress.children()
-            child.communicate(b"\n")
+    with subprocess.Popen([sys.executable, "-c", "input()"], stdin=subprocess.PIPE) as child:
+        assert child.pid in egress.children()
+        child.communicate(b"\n")
 
 
 # ---- Speech ----

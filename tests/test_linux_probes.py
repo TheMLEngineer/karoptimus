@@ -6,15 +6,18 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from karoptimus.adapters.linux import models
-from karoptimus.adapters.linux.bench import MODULES, PROBES, Linux
+from karoptimus.adapters.linux import logs
+from karoptimus.adapters.linux.bench import Linux
+from karoptimus.adapters.linux.sensors import link_limits
+from karoptimus.adapters.shared import models
+from karoptimus.adapters.shared.bench import MODULES, PROBES
 from karoptimus.engine import downloader, roofline
 from karoptimus.engine.judge import is_caught, judge_line
 from karoptimus.registry.load import ids_for_level, installed, metric_names
 
 for module in MODULES:
-    __import__(f"karoptimus.adapters.linux.probes.{module}")
-from karoptimus.adapters.linux.probes import graphics, heat, readings  # noqa: E402
+    __import__(f"karoptimus.adapters.shared.probes.{module}")
+from karoptimus.adapters.shared.probes import graphics, heat, readings  # noqa: E402
 
 TESTS = {test["id"]: test for test in installed()["tests"]}
 
@@ -55,14 +58,14 @@ def test_a_hardware_brake_far_from_the_limit_is_a_fail_and_heat_is_a_note():
     ("nvidia 0000:01:00.0: enabling device", (0, 0)),
 ])
 def test_kernel_lines_are_sorted_by_how_bad_they_are(line, expected):
-    assert readings.count_errors([line]) == expected
+    assert logs.count_errors([line]) == expected
 
 
 def test_the_numbers_of_the_drivers_errors_are_kept():
-    assert {48, 58, 62, 64, 74, 79, 80, 94, 95, 109, 119, 120, 140, 154} == readings.HARD_XIDS
+    assert {48, 58, 62, 64, 74, 79, 80, 94, 95, 109, 119, 120, 140, 154} == logs.HARD_XIDS
     log = [f"NVRM: Xid (PCI:0000:01:00): {number}, pid=7, name=x" for number in (79, 13, 79)]
-    assert readings.xids([*log, "usb 1-1: new device"]) == [79, 13, 79]
-    assert readings.name_xids(log)[0]["value"] == "13, 79" and readings.name_xids([]) == []
+    assert logs.xids([*log, "usb 1-1: new device"]) == [79, 13, 79]
+    assert logs.name_xids(log)[0]["value"] == "13, 79" and logs.name_xids([]) == []
     assert "xid_numbers" in metric_names(installed())
 
 
@@ -78,12 +81,12 @@ def test_a_log_that_nobody_may_read_is_not_a_clean_log(monkeypatch, answer, may_
     def run(words, **_):
         code, out, err = answer if "-n" not in words else (0, "a line\n" if may_read else "", "")
         return SimpleNamespace(returncode=code, stdout=out, stderr=err)
-    monkeypatch.setattr(readings.subprocess, "run", run)
+    monkeypatch.setattr(logs.subprocess, "run", run)
     if isinstance(wanted, list):
-        assert readings.journal("-g", "x") == wanted
+        assert logs.journal("-g", "x") == wanted
         return
-    with pytest.raises(readings.NotChecked) as told:
-        readings.journal("-g", "x")
+    with pytest.raises(logs.NotChecked) as told:
+        logs.journal("-g", "x")
     assert told.value.reason_code == wanted
 
 
@@ -111,7 +114,7 @@ def test_the_weaker_end_sets_the_limit_of_the_link(tmp_path):
         end.mkdir(exist_ok=True)
         (end / "max_link_width").write_text(str(lanes))
         (end / "max_link_speed").write_text(speed)
-    assert graphics.link_limits(tmp_path / "card") == (8, 4)
+    assert link_limits(tmp_path / "card") == (8, 4)
 
 
 def test_the_forecast_by_hand():
@@ -184,7 +187,7 @@ def test_a_forecast_from_nothing_is_refused():
     ("flash_attn = 1", True), ("flash_attn = 0", False), ("", False),
     ("flash_attn = enabled\nllama_init: flash_attn is not compatible with Grok - forcing off", False)])
 def test_flash_attention_is_what_the_engine_says(log, on):
-    from karoptimus.adapters.linux.engine import Engine
+    from karoptimus.adapters.shared.engine import Engine
     engine = object.__new__(Engine)
     engine.log = log
     assert engine.flash_attn == on

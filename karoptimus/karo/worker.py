@@ -49,9 +49,8 @@ class Worker:
         self.watcher: egress.Watcher | None = None
         try:
             self.ask("hello", wait_s=START_S)
-            if sys.platform.startswith("linux"):        # the proof reads the tables of the Linux kernel
-                self.watcher = egress.Watcher(lambda: egress.outside_of(self.pid, watch_me), subject=self)
-                self.watcher.__enter__()
+            self.watcher = egress.Watcher(lambda: egress.outside_of(self.pid, watch_me), subject=self)
+            self.watcher.__enter__()
         except BaseException:
             self.kill()
             raise
@@ -164,7 +163,7 @@ class Model:
     """The real one: llama.cpp with the watchdog of a run looking on."""
 
     def __init__(self, path: Path, context: int):
-        from karoptimus.adapters.linux.tryit import Guard, LoadedModel
+        from karoptimus.adapters.shared.tryit import Guard, LoadedModel
         self._guard = Guard().__enter__()
         try:
             self._loaded = LoadedModel(path, self._guard, context)
@@ -273,7 +272,7 @@ def main(make: Callable[[Path, int], Model] = Model) -> None:
         answers.flush()
 
     if make is Model:       # loaded before the door closes, because loading a library may write its cache
-        from karoptimus.adapters.linux import tryit  # noqa: F401
+        from karoptimus.adapters.shared import tryit  # noqa: F401
         try:
             import llama_cpp  # noqa: F401
         except ImportError:

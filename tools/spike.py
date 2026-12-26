@@ -13,10 +13,11 @@ from pathlib import Path
 
 import numpy as np
 
-from karoptimus.adapters.linux import clock
-from karoptimus.adapters.linux.card import Card, Product, exact_matrices, freivalds
+from karoptimus.adapters.linux import system
 from karoptimus.adapters.linux.files import text, why_missing
-from karoptimus.adapters.linux.nvidia import Nvidia
+from karoptimus.adapters.shared import clock
+from karoptimus.adapters.shared.card import Card, Product, exact_matrices, freivalds
+from karoptimus.adapters.shared.nvidia import Nvidia
 
 EXACT = 16_777_216
 
@@ -60,7 +61,7 @@ def graphics() -> dict:
 
 
 def processor() -> dict:
-    kinds, lengths = clock.cores(), (256, 1024)
+    kinds, lengths = system.cores(), (256, 1024)
     alone = {kind: clock.pace([next(cpu for cpu in kinds if kinds[cpu] == kind)], lengths, 1)
              for kind in set(kinds.values())}
     together = clock.pace(list(kinds), lengths, 3)

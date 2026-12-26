@@ -13,8 +13,8 @@ import statistics
 import sys
 from pathlib import Path
 
-from karoptimus.adapters.linux import models
-from karoptimus.adapters.linux.tryit import SPEED_TOKENS, Guard, LoadedModel
+from karoptimus.adapters.shared import models
+from karoptimus.adapters.shared.tryit import SPEED_TOKENS, Guard, LoadedModel
 from karoptimus.engine import gpu_lease, matcher, roofline
 from karoptimus.engine.bundle import replay
 from karoptimus.engine.gguf_meta import read_header

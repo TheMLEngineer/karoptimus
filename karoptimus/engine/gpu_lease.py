@@ -49,9 +49,9 @@ def born(pid: int) -> str | None:
             return None
         return None if state in "ZX" else more[18]
     if sys.platform == "darwin":
-        told = subprocess.run(["/bin/ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True,
-                              shell=False, timeout=5, check=False).stdout.strip()
-        return told or None
+        told = subprocess.run(["/bin/ps", "-o", "stat=", "-o", "lstart=", "-p", str(pid)], capture_output=True,
+                              text=True, shell=False, timeout=5, check=False).stdout.split(maxsplit=1)
+        return None if len(told) < 2 or told[0].startswith("Z") else told[1].strip()    # Z: it has ended
     if sys.platform == "win32":
         return _born_on_windows(pid)
     return None
@@ -61,13 +61,14 @@ def _born_on_windows(pid: int) -> str | None:
     import ctypes
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel.OpenProcess.restype = ctypes.c_void_p
-    process = ctypes.c_void_p(kernel.OpenProcess(0x1000, False, pid))      # PROCESS_QUERY_LIMITED_INFORMATION
+    process = ctypes.c_void_p(kernel.OpenProcess(0x101000, False, pid))    # SYNCHRONIZE and a few plain facts
     if not process:
         return None
     try:
-        code, times = ctypes.c_ulong(), [ctypes.c_ulonglong() for _ in range(4)]
-        kernel.GetExitCodeProcess(process, ctypes.byref(code))
-        if code.value != 259 or not kernel.GetProcessTimes(process, *map(ctypes.byref, times)):     # STILL_ACTIVE
+        # Its exit code stands there a moment before it has really ended. Only the wait tells the end itself.
+        times = [ctypes.c_ulonglong() for _ in range(4)]
+        if kernel.WaitForSingleObject(process, 0) == 0 or not kernel.GetProcessTimes(process,
+                                                                                    *map(ctypes.byref, times)):
             return None
         return str(times[0].value)
     finally:
@@ -76,10 +77,9 @@ def _born_on_windows(pid: int) -> str | None:
 
 def held_gb(pid: int) -> float | None:
     """What the driver says this process holds on the card. None: nobody here can tell."""
-    from karoptimus.adapters.linux.nvidia import NoNvidia, Nvidia
-    try:
-        card = Nvidia()
-    except NoNvidia:
+    from karoptimus.adapters import here
+    card = here.card()
+    if card is None:
         return None
     try:
         return card.programs().get(pid, 0.0)

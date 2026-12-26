@@ -149,10 +149,10 @@ def list_tests(arguments: argparse.Namespace) -> int:
 
 
 def this_machine():
-    if sys.platform != "linux":
-        raise NotImplementedError("real tests run on Linux only so far. Windows, macOS and Android come later")
-    from karoptimus.adapters.linux.bench import Linux
-    return Linux()
+    from karoptimus.adapters import here
+    if sys.platform not in here.SYSTEMS:
+        raise NotImplementedError("real tests run on Linux, Windows and macOS only so far")
+    return here.machine()
 
 
 def run(arguments: argparse.Namespace) -> int:
@@ -300,7 +300,7 @@ def fetch(arguments: argparse.Namespace) -> int:
     """One model from the list, into the cache. It goes on where it stopped, and its SHA-256 is checked."""
     _not_as_root()
     model = _listed(arguments.model)
-    from karoptimus.adapters.linux import models as files
+    from karoptimus.adapters.shared import models as files
     path = setup.is_there(files.folder(), model)
     if path is None:
         path = _download(model, files.folder(), _download_teller(arguments, model["id"]))
@@ -338,10 +338,8 @@ def set_up(arguments: argparse.Namespace) -> int:
     if found.answer == "blocked":
         _say(arguments, "\n".join(found.lines), {"outcome": "blocked", "lines": found.lines})
         return 1
-    if sys.platform != "linux":
-        raise NotImplementedError("trying a model works on Linux only so far")
-    from karoptimus.adapters.linux import models as files
-    from karoptimus.adapters.linux.tryit import Guard, loader
+    from karoptimus.adapters.shared import models as files
+    from karoptimus.adapters.shared.tryit import Guard, loader
     gpu_lease.evict(_teller(arguments))
     with Guard() as guard:
         if arguments.own:
@@ -394,12 +392,12 @@ def karo(arguments: argparse.Namespace) -> int:
 
 def _karos_model(download: bool) -> Path:
     """The file of the model that suits this machine. Fetched only if the person asked for downloads."""
-    from karoptimus.adapters.linux import models as files
-    from karoptimus.adapters.linux.tryit import Guard
+    from karoptimus.adapters.shared import models as files
+    from karoptimus.adapters.shared.tryit import Guard
     known = {model["id"]: model for model in installed_models()}
     gpu_lease.evict(_to_stderr)
     with Guard() as guard:
-        free_gb = guard.free_gb() if guard.nvidia else None
+        free_gb = guard.free_gb() if guard.gpu else None
         name, path = session.choose(free_gb, lambda name: setup.is_there(files.folder(), known[name]))
         return path or _getter(known[name], files.folder(), guard, download, lambda path, *_: lambda: path, 0, "",
                                _progress(name))()

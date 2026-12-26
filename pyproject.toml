@@ -33,8 +33,11 @@ module-root = ""
 testpaths = ["tests"]
 pythonpath = ["."]      # app_flet stands next to the package and isn't installed with it
 # Everything the tests write stays inside the repository folder.
-addopts = "--strict-markers --strict-config --basetemp=.pytest_tmp -p no:cacheprovider -m 'not hardware'"
-markers = ["hardware: needs a real Linux machine with a graphics card. Run with: pytest -m hardware"]
+addopts = "--strict-markers --strict-config --basetemp=.pytest_tmp -p no:cacheprovider -m 'not hardware and not live'"
+markers = [
+    "hardware: needs a real Linux machine with a graphics card. Run with: pytest -m hardware",
+    "live: asks the system it runs on, without a graphics card. Run with: pytest -m live",
+]
 xfail_strict = true
 filterwarnings = ["error"]
 

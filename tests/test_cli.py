@@ -85,11 +85,11 @@ def test_list(capsys):
     assert "71 tests in 13 parts" in out and "COOL-06" in out and "N/A:NO_FAN" in out
 
 
-def test_run_says_plainly_that_it_needs_linux(capsys, monkeypatch):
-    monkeypatch.setattr(sys, "platform", "win32")
+def test_run_says_plainly_where_it_works(capsys, monkeypatch):
+    monkeypatch.setattr(sys, "platform", "freebsd14")
     monkeypatch.setattr("os.geteuid", lambda: 1000, raising=False)
     assert main(["run"]) == 4
-    assert "Linux only" in capsys.readouterr().err
+    assert "Linux, Windows and macOS only" in capsys.readouterr().err
 
 
 def test_every_command_speaks_json(tmp_path, capsys):
@@ -114,7 +114,7 @@ def test_the_installed_command_works():
 
 
 @pytest.mark.parametrize("module, function, arguments", [
-    ("adapters.windows", "connect", []), ("adapters.macos", "connect", []), ("adapters.android", "connect", []),
+    ("adapters.android", "connect", []),
 ])
 def test_a_placeholder_never_pretends(module, function, arguments):
     loaded = importlib.import_module(f"karoptimus.{module}")

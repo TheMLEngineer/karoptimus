@@ -231,7 +231,7 @@ class Control:
 
     def _models(self) -> Path:
         if self._models_folder is None:
-            from karoptimus.adapters.linux import models
+            from karoptimus.adapters.shared import models
             self._models_folder = models.folder()
         return self._models_folder
 
@@ -316,10 +316,9 @@ class Control:
 
 
 def _free_card_gb() -> float | None:
-    from karoptimus.adapters.linux.nvidia import NoNvidia, Nvidia
-    try:
-        card = Nvidia()
-    except NoNvidia:
+    from karoptimus.adapters import here
+    card = here.card()
+    if card is None:
         return None
     try:
         found = card.memory_gb()

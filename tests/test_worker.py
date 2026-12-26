@@ -20,7 +20,6 @@ from karoptimus.karo.egress import ZeroEgressViolationError
 from karoptimus.karo.worker import Worker, WorkerDied, WorkerError
 from karoptimus.registry.models import installed_models
 
-LINUX = sys.platform.startswith("linux")
 PRETEND = """
 import socket, sys, time
 from karoptimus.karo import worker
@@ -113,9 +112,6 @@ def test_the_worker_ends_when_nobody_is_left():
 def test_the_worker_is_watched_from_outside_and_ok(worker):
     worker.load("x")
     worker.answer([{"content": "hello"}], 1, lambda: None, lambda piece: None)
-    if not LINUX:
-        assert worker.watcher is None       # nobody can look there yet, and the session says NOT_CHECKED
-        return
     proof = worker.watcher.proof()
     assert (proof.status, proof.external_connections, proof.plants_caught) == ("OK", 0, True)
 
@@ -124,8 +120,7 @@ def test_a_way_out_is_refused_inside_the_worker(worker):
     worker.load("x")
     text = worker.answer([{"content": "leave"}], 1, lambda: None, lambda piece: None)[1]
     assert text == "You said: ZeroEgressViolationError" and worker.refused() == 1
-    if LINUX:
-        assert worker.watcher.proof().status == "FAIL"
+    assert worker.watcher.proof().status == "FAIL"
 
 
 def test_the_worker_starts_no_program(worker):
@@ -135,8 +130,6 @@ def test_the_worker_starts_no_program(worker):
 
 
 def test_a_connection_past_the_hook_is_seen_by_the_kernel(worker):
-    if not LINUX:
-        return
     worker.load("x")
     text = worker.answer([{"content": "leak"}], 1, lambda: None, lambda piece: None)[1]
     if text == "You said: leak":        # a machine without any network can't even open the socket
@@ -261,7 +254,7 @@ def test_a_conversation_survives_its_worker(demo_bundle):
     assert talk.ask("And now?").text.endswith("And now?") and talk.arbiter.pid != first
     assert [turn["content"] for turn in talk._karo._turns][::2] == ["How are you?", "And now?"]
     talk.close()
-    assert talk.packet_tokens > 100 and talk.proof().status == ("OK" if LINUX else "NOT_CHECKED")
+    assert talk.packet_tokens > 100 and talk.proof().status == "OK"
 
 
 def test_one_leak_is_never_forgotten(demo_bundle):
@@ -274,4 +267,4 @@ def test_one_leak_is_never_forgotten(demo_bundle):
     talk.arbiter.unload()
     talk.ask("And now?")
     talk.close()
-    assert talk.proof().status == ("FAIL" if LINUX else "NOT_CHECKED")
+    assert talk.proof().status == "FAIL"

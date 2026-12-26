@@ -94,7 +94,7 @@ def test_the_list_holds_the_sizes_that_were_ordered():
 
 
 def test_the_reference_model_is_the_same_in_both_places():
-    from karoptimus.adapters.linux import models
+    from karoptimus.adapters.shared import models
     mine = next(model for model in installed_models() if model["parameters_b"] == 0.5)
     assert (mine["url"], mine["sha256"], mine["size_bytes"]) == (models.URL, models.SHA256, models.SIZE)
 

@@ -17,10 +17,10 @@ import sys
 import time
 from pathlib import Path
 
-from karoptimus.adapters.linux import models
+from karoptimus.adapters.linux import system
 from karoptimus.adapters.linux.bench import Linux
-from karoptimus.adapters.linux.clock import cores
-from karoptimus.adapters.linux.engine import Engine
+from karoptimus.adapters.shared import models
+from karoptimus.adapters.shared.engine import Engine
 from karoptimus.engine import runner
 from karoptimus.engine.history import History
 
@@ -29,8 +29,8 @@ LEAVE_GB = 1.2      # free on the card while we hold the rest. Less than the mod
 
 HOLD = """
 import sys, time
-from karoptimus.adapters.linux.card import SLAB, Card
-from karoptimus.adapters.linux.nvidia import Nvidia
+from karoptimus.adapters.shared.card import SLAB, Card
+from karoptimus.adapters.shared.nvidia import Nvidia
 card, nvidia, held = Card(), Nvidia(), []
 scratch = card.buffer(SLAB)
 while nvidia.memory_gb()[0] - SLAB / 1e9 > float(sys.argv[1]):
@@ -41,7 +41,7 @@ time.sleep(600)
 """
 LOAD = """
 import time
-from karoptimus.adapters.linux.card import SLAB, Card
+from karoptimus.adapters.shared.card import SLAB, Card
 card = Card()
 a, b = card.buffer(SLAB), card.buffer(SLAB)
 card.copy(a, b, 1)
@@ -144,7 +144,7 @@ def main() -> int:
     with another_program(LOAD):
         chaos.look("card-busy", "another program copies on the card without a break", {"VRAM-04": "NOTE"},
                    ["VRAM-04", "AI-01"])
-    core = list(cores())[5]     # of the ones that the tests use, one thread for each core
+    core = list(system.cores())[5]     # of the ones that the tests use, one thread for each core
     with another_program(SPIN, str(core)):
         # A busy core isn't a weak one. The first version expected a NOTE here, and that was wrong: CPU-05 measures how
         # fast a core works, not how much of its time others take. So this case checks that nobody is accused.

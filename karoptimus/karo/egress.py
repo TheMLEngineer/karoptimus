@@ -158,36 +158,35 @@ class ThisProgram:
         return refused()
 
 
-def _outside(pids: set[str]) -> set[str]:
-    from karoptimus.adapters.linux.probes import network
+def _outside(pids: set[int]) -> set[str]:
+    from karoptimus.adapters.here import network
+    from karoptimus.adapters.shared.doors import going_out
     ours = set()
     for pid in pids:
         ours |= network.inodes_of(pid)
-    return network.going_out(network.sockets(), ours) if ours else set()
+    return going_out(network.sockets(), ours) if ours else set()
 
 
 def outside_now() -> set[str]:
     """Connections of this program and its children that go beyond this machine, from the kernel's tables."""
-    return _outside({"self"} | children())
+    return _outside({os.getpid()} | children())
 
 
 def outside_of(pid: int, me_too: bool = False) -> set[str]:
     """The same for Karo's worker and what it started. Speech programs are started here, so they count as well."""
-    found = {str(pid)} | children(pid)
-    return _outside(found | {"self"} | children() if me_too or _State.speaking else found)
+    found = {pid} | children(pid)
+    return _outside(found | {os.getpid()} | children() if me_too or _State.speaking else found)
 
 
-def children(pid: int | None = None) -> set[str]:
+def children(pid: int | None = None) -> set[int]:
     """All programs that this one started, and theirs."""
-    found, ask = set(), [str(pid or os.getpid())]
+    from karoptimus.adapters.here import system
+    found, ask = set(), [pid or os.getpid()]
     while ask:
-        pid = ask.pop()
-        with contextlib.suppress(OSError):
-            for task in os.listdir(f"/proc/{pid}/task"):
-                with open(f"/proc/{pid}/task/{task}/children", encoding="ascii") as file:
-                    new = set(file.read().split()) - found
-                found |= new
-                ask += new
+        with contextlib.suppress(OSError):      # it has ended in the meantime
+            new = system.children(ask.pop()) - found
+            found |= new
+            ask += new
     return found
 
 
@@ -276,9 +275,7 @@ class Watcher:
 @contextlib.contextmanager
 def watched() -> Iterator[Watcher]:
     """The door closed and the watcher awake, for one conversation."""
-    if not sys.platform.startswith("linux"):
-        raise NotImplementedError("the proof reads the tables of the Linux kernel. Other systems come later")
-    from karoptimus.adapters.linux.probes import network  # noqa: F401  loaded before the door closes
+    from karoptimus.adapters import here  # noqa: F401  loaded before the door closes
     with door_closed(), Watcher() as watcher:
         time.sleep(0)
         yield watcher

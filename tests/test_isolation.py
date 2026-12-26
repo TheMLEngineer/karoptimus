@@ -35,7 +35,7 @@ print("codes", codes)
 
 def test_the_linux_modules_load_without_graphics_packages(tmp_path):
     done = run("""
-import karoptimus.adapters.linux.card as card, karoptimus.adapters.linux.nvidia as nvidia
+import karoptimus.adapters.shared.card as card, karoptimus.adapters.shared.nvidia as nvidia
 for make, error in ((card.Card, card.NoCard), (nvidia.Nvidia, nvidia.NoNvidia)):
     try:
         make()
