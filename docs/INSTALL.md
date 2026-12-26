@@ -86,7 +86,7 @@ On Windows, in PowerShell, compare this with the line in the file:
 (Get-FileHash karoptimus-0.4.0-py3-none-any.whl -Algorithm SHA256).Hash.ToLower()
 ```
 
-Then install the file from your disk: write its full path instead of the address, such as `"karoptimus[linux] @ file:///home/me/karoptimus-0.4.0-py3-none-any.whl"`.
+Then install the file from your disk: write its full path instead of the address, such as `"karoptimus[linux] @ file:///full/path/to/karoptimus-0.4.0-py3-none-any.whl"`.
 
 The sum proves that the file arrived whole and is the one of the release. It doesn't prove who made it. The files aren't signed yet.
 
