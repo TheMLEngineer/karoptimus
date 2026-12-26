@@ -206,6 +206,9 @@ The forecast was 21% too careful, because it assumes that 80% of the memory spee
 
 - [x] Live with Qwen3 4B: `karoptimus karo --report out/m3_rtx4090.zip --prompt "Summarize my hardware and explain any NOTE" --verify-egress`: names COOL-03 and its first step, every number stands in the report, NIC-05 OK with 0 connections in 149 looks, 0 MB afterwards, exit 0.
 
+- [x] **The watcher looks once before the first word.** On a busy machine a short answer was over before the first look, and NIC-05 said "not checked". Found because one of its tests was red now and then. Provoked with a second suite at the same time: before the fix 2 of 25 runs were red, afterwards 0 of 75.
+- [x] A fresh quick run with the finished version, `karoptimus run --level l1 --download-ref-model --html --force --bundle out/m3_rtx4090.zip`: 12 OK, 2 NOTE (COOL-03, the processor braked because of heat, and SYS-06, KarOptimus itself has changed since the last clean run), 37 s, exit 0. Its replay is `IDENTICAL`. `pytest -m hardware -q`: 6 passed in 456 s. [docs/sample_rtx4090_report.html](docs/sample_rtx4090_report.html) shows this run, with the names of private programs replaced.
+
 ### Last proofs of Milestone 3
 
 - [x] `python tools/extract_spec.py --check`: 6 times `same`. `verify-detector`: `4 of 4 = VERIFIED`.

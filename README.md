@@ -1,33 +1,52 @@
 # KarOptimus
 
-A computer can count wrong without telling anybody. KarOptimus looks for that before you run an AI on it. **It tests real machines with Linux and an NVIDIA card. Windows, macOS and Android come later.**
+**A computer can count wrong without telling anybody. A tool that looks for that can be broken too, and then it says "all fine" forever.** KarOptimus proves its own detector first, in every run: it plants four faults, and if it misses one, it gives no verdict. Only then does it test the machine, say which AI model fits, and forecast how fast that model will write. Everything goes into one file, and anybody can judge that file again and must reach the same verdict, byte by byte.
 
-Designed by Karthikeyan Muthu with AI help. The code was written by Claude, an AI.
+It runs on your own machine, needs no root and uploads nothing. Today it tests real machines with Linux and an NVIDIA card. License: Apache-2.0.
 
-## What works today
+[Sample report from a real run](docs/sample_rtx4090_report.html) · [Case study: is the speed forecast true?](docs/case-studies.md) · [Every module explained](docs/EXPLAIN.md) · [The spec](spec/MASTER_SPEC_MATRIX.md) · [What is proven, with commands](STATE.md)
 
-- **It tests a real Linux machine:** processor, main memory, graphics card, drive, link, battery, cooling, network, and a small language model on the card. Each of the 71 tests first plants a fault of its own, and without catching it there is no verdict.
-- **It watches the machine while it works.** Heat, battery, memory and drive space are read up to ten times a second, and a limit or a silent sensor ends the run.
-- **It proves its own detector first.** Four faults are planted: a flipped bit in a real matrix product, a real delay, a changed byte in a real file, and a false sensor reading (simulated, nothing is heated). All four must be caught, and the same checks must stay quiet on clean data.
-- **It judges measurements for 71 tests** with marks that are written down in [one file](karoptimus/registry/tests_catalog.yaml). A missing value is never an OK. If a machine can only give less evidence, the line must say so and gets marks of its own.
-- **It can stop a run** when a limit is crossed, and also when no sensor answers.
-- **It says which AI fits**, from the memory and the speed that were measured on this machine, fetches the model with a checked SHA-256 if you want that, and tries it with four gates.
-- **Karo answers questions about a report.** It's a small model on your own machine, and it proves that no connection was open while it answered. It can be wrong. What stands below its answer comes straight from the report.
-- **Pulse** compares the machine with its best day, in less than 30 seconds.
-- **It writes a page for people,** one HTML file that loads nothing.
-- **It writes everything down**, so that anybody can replay a run and must reach the same verdict, byte by byte.
+## What was measured
 
-## What isn't built yet
+On one laptop: Intel Core i9-14900HX, NVIDIA GeForce RTX 4090 Laptop GPU with 16 GB, Ubuntu 26.04. December 25 and 26, 2026.
 
-- The adapters for Windows, macOS and Android, and for cards that aren't from NVIDIA.
-- GPU-05, which needs a program that the engine's Python package doesn't contain. It says NOT_CHECKED.
-- The app with a window, the website check and signed bundles.
+| What | Result |
+| --- | --- |
+| Own detector | 4 of 4 planted faults caught: `VERIFIED` |
+| Graphics memory, speed (VRAM-04) | 505.8 GB/s, 88% of the rated 576 GB/s |
+| Graphics memory, faults (VRAM-02) | 10.5 GB written, held and compared, 0 wrong bits |
+| Graphics compute (GPU-01) | 45 of 45 matrix products right, checked with Freivalds' method |
+| Link to the card (PCIE-03) | 79% there and 82% back, of 15.75 GB/s |
+| Speed of Qwen3 14B, forecast before the download | 43.0 tokens/s |
+| Speed of Qwen3 14B, measured | 52.2 tokens/s, so the forecast was 21% too careful ([why](docs/case-studies.md)) |
+| Check at every start (Pulse) | 5.4 s |
+| Karo, the assistant (NIC-05) | 0 connections beyond the machine, and the planted one was seen |
+| Quick run of the 14 most important tests | 13 OK, 1 NOTE: the processor slowed itself down because of heat |
 
-Every mark is still a proposal. It has run on one laptop, and no broken machine has been tested with it.
+The sample report is a second quick run, made on December 26 with the finished version: 505.1 GB/s, 42 of 42 products right, and one more NOTE, because KarOptimus itself had changed since the run before.
+
+**How far this goes.** All of it comes from one machine. The spec wants ten before a mark counts as confirmed, so this is 1 of 10, and every mark is still a proposal. No broken machine has been tested, only planted faults.
+
+## How it works
+
+1. **Plant, then measure.** Each of the 71 tests first plants a fault of its own and must catch it. Without that, the test gives no verdict.
+2. **Measure and judge apart.** The probes only write down raw values. A small judge without any side effect, less than 60 lines at its core, compares them with marks from [one file](karoptimus/registry/tests_catalog.yaml).
+3. **A missing value is never an OK.** Where a machine can't tell, the report says `NOT_CHECKED` with the reason.
+4. **A watchdog looks on** at heat, battery, memory and drive, up to ten times a second. It also stops the run when a sensor falls silent.
+5. **Replay.** The bundle holds the log, the marks and the report. `karoptimus replay` judges again from the log. One changed bit is refused.
+6. **Forecast.** The speed of a model follows from the memory speed that was measured, the size of the model and the length of the chat.
+7. **Karo** explains the report with a small model in a process of its own. That process ends before every test, so it can't hold memory that is being tested. What stands below its answer comes straight from the report.
+
+<details>
+<summary>The whole flow as a chart</summary>
+
+![Flow chart of KarOptimus, from the choice of the test to the report](spec/KarOptimus-flow-chart.png)
+
+</details>
 
 ## Try it
 
-You need Python 3.12 or newer.
+You need Python 3.12 or newer. This part runs on Linux, Windows and macOS. On Windows the folder is `.venv\Scripts` instead of `.venv/bin`.
 
 ```bash
 python3 -m venv .venv
@@ -36,8 +55,6 @@ python3 -m venv .venv
 ```bash
 .venv/bin/pip install -e ".[dev]"
 ```
-
-On Windows the folder is `.venv\Scripts` instead of `.venv/bin`.
 
 ```bash
 .venv/bin/karoptimus verify-detector
@@ -80,7 +97,7 @@ This needs Linux. The first line adds the packages for the card and the language
 | `l3` | 67, with long holds and a heat run | about 1 hour |
 | `l4` | the night shift | 8 hours |
 
-`--download-ref-model` allows one download of 0.5 GB, a small open model with a pinned checksum. Without it, and without `--model`, the tests that need a model are skipped and say so. Nothing is uploaded, and nothing needs root. Save your work before `l3` and `l4`: they make the machine hot and loud.
+`--download-ref-model` allows one download of 0.5 GB, a small open model with a pinned checksum. Without it, and without `--model`, the tests that need a model are skipped and say so. Save your work before `l3` and `l4`: they make the machine hot and loud.
 
 ```bash
 .venv/bin/karoptimus report mine.zip --out mine.html
@@ -91,16 +108,16 @@ This needs Linux. The first line adds the packages for the card and the language
 ```
 
 ```bash
-.venv/bin/karoptimus karo --report mine.zip --prompt "What does the NOTE mean?"
+.venv/bin/karoptimus karo --report mine.zip --download --prompt "What does the NOTE mean?"
 ```
 
 ```bash
 .venv/bin/karoptimus pulse
 ```
 
-`setup --report mine.zip` tries the model that fits. It downloads only with `--download`, and the size is shown before.
+`setup --report mine.zip` tries the model that fits, with four gates. It downloads only with `--download`. For Karo, `--download` fetches Qwen3 4B (2.5 GB), or Qwen3 1.7B (1.3 GB) if less than 6 GB of the card are free.
 
-Your bundle contains no user name, no computer name and no serial number. It does name the programs that hold memory on the card, so have a look before you share it.
+Your bundle contains no user name, no computer name and no serial number. It does name the programs that hold memory on the card, so have a look before you share it. In the sample report above these names are replaced.
 
 The rated speed of the memory modules can only be read by root. If you want that comparison, a small helper prints it. It only reads, and KarOptimus never starts it by itself:
 
@@ -112,12 +129,12 @@ sudo .venv/bin/karoptimus-sysprobe > ~/.local/state/karoptimus/sysprobe.json
 
 An OK says that these tests found nothing in this time, and the report says how much was checked and how long. It's no promise about the rest. A replay proves that the verdict follows from the measurements in the bundle. It doesn't prove that the measurements are true.
 
-## Read more
+## What isn't built yet
 
-- [docs/EXPLAIN.md](docs/EXPLAIN.md) explains every module from the ground up.
-- [spec/MASTER_SPEC_MATRIX.md](spec/MASTER_SPEC_MATRIX.md) is the approved spec.
-- [ROADMAP.md](ROADMAP.md) lists the six milestones.
-- [STATE.md](STATE.md) lists the steps, the decisions and the board's answers.
+- The window, and the adapters for Windows, macOS and Android. They're next, see [ROADMAP.md](ROADMAP.md).
+- Cards that aren't from NVIDIA.
+- GPU-05, which needs a program that the engine's Python package doesn't contain. It says `NOT_CHECKED`.
+- The website check and signed bundles.
 
 ## Tests
 
@@ -125,8 +142,8 @@ An OK says that these tests found nothing in this time, and the report says how 
 .venv/bin/pytest -q
 ```
 
-On a machine with an NVIDIA card, `pytest -m hardware` runs the live tests too, in about 7 minutes.
+About 1,750 tests run without a graphics card, on Linux, Windows and macOS with Python 3.12 and 3.14, for every change. On a machine with an NVIDIA card, `pytest -m hardware` runs the live tests too, in about 7 minutes. `tools/sabotage.py` breaks a copy of the code in ten places and checks that the tests notice.
 
-`tools/sabotage.py` breaks a copy of the code in ten places and checks that the tests notice. It takes a few minutes.
+## Who did what
 
-License: [Apache-2.0](LICENSE)
+Karthikeyan Muthu designed KarOptimus with AI help: the goal, the 71 tests, the planted faults and the marks. A review board approved the spec, and Karthikeyan gave the go-ahead for each milestone. Claude, an AI, wrote the code, the tests and these pages. Where the spec was silent, Claude chose, and [STATE.md](STATE.md) lists each choice.
