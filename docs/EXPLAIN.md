@@ -176,7 +176,7 @@ The order of a set in Python can change from start to start, and formats can dep
 
 **The problem.** Every system reads its sensors in another way. That mess must not reach the judge.
 
-**How it works.** `base.py` says what an adapter offers: run a test with its planted fault, run it for real, read the sensors once. An adapter measures and never judges. `mock_replay.py` has a table of made-up values for the demo and the tests, and it writes SYNTHETIC and `simulated: true` into every made-up line. The planted faults of the live check say `planted: true` instead. Linux is real and has its own section below. The files for Windows, macOS and Android are placeholders.
+**How it works.** `base.py` says what an adapter offers: run a test with its planted fault, run it for real, read the sensors once. An adapter measures and never judges. `mock_replay.py` has a table of made-up values for the demo and the tests, and it writes SYNTHETIC and `simulated: true` into every made-up line. The planted faults of the live check say `planted: true` instead. Linux, Windows and macOS are real and have sections of their own below. Android is a placeholder.
 
 **The decision that matters.** The word SYNTHETIC sits in the measurement lines, and the judge puts it into the line on top. With a warning only on the screen, the demo's zip could be passed on as a real result.
 
@@ -186,7 +186,29 @@ The order of a set in Python can change from start to start, and formats can dep
 Right. Its 67 tests have made-up values. Only the four detector faults are real checks.
 
 **How would you add a new system?**
-Write one class that offers its sensors and its tests. With Linux the judge and the bundle stayed as they were. The catalog got new names for raw values, and one test, CPU-04, got other marks for its first day.
+Write six small files: cores and programs, sensors, the drive, connections, the log, and a class that says what this system can't tell. The tests themselves are in `adapters/shared` and stay as they are. Windows and macOS were added that way, and the judge didn't change.
+
+### Windows and macOS: `adapters/shared`, `adapters/windows`, `adapters/macos`
+
+**The problem.** The same test must mean the same on every system, but each system answers other questions, and some answers are only for administrators.
+
+**How it works.** `adapters/shared` holds the tests, and it asks for things by one name: `system.cores()`, `storage.DirectFile`, `network.sockets()`, `logs.new_lines()`. `adapters/here.py` picks the files of the system it runs on. Everything goes through the system's own libraries with `ctypes`, or through its own tools.
+
+| Question | Linux | Windows | macOS |
+| --- | --- | --- | --- |
+| Read past the cache | `O_DIRECT` | `FILE_FLAG_NO_BUFFERING` | `F_NOCACHE`, after the old pages were thrown out |
+| Really on the drive | `fdatasync` | `FILE_FLAG_WRITE_THROUGH` | `F_FULLFSYNC` |
+| Health of the drive | record from UDisks2 | NVMe page 2, else only "healthy or not" | only "verified or not" |
+| Tie work to a core | yes | yes | no, macOS ignores the wish |
+| Processor temperature | yes | no | no, only a word such as "serious" |
+| Hardware errors | kernel log | WHEA events | system log and crash reports |
+
+**The decision that matters.** On Windows many tools load a driver called WinRing0 to read the processor's temperature. It gives every program the keys to the hardware, and Defender blocks it for good reason. KarOptimus doesn't use it. So COOL-02 and COOL-03 see less on Windows and say so with `RUN:LIMITED`.
+
+**What it can't catch.** The watchdog can't see the processor's temperature on Windows and macOS. It still stops for a hot NVIDIA card, a low battery, full memory and a full drive, and the processor's own protection stays in place.
+
+**Why does "access denied" never count as "no errors"?**
+Because a log that nobody may read looks just like a clean one. It ends as `NOT_CHECKED:PRIVILEGE`.
 
 ---
 

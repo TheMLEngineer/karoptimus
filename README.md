@@ -81,7 +81,7 @@ The demo uses made-up values and marks all of them as SYNTHETIC. `karoptimus lis
 
 ## Test a real machine
 
-This needs Linux. The first line adds the packages for the card and the language model.
+The first line adds the packages for the card and the language model. On Windows or macOS, write `windows` or `macos` instead of `linux`. On Windows the programs are in `.venv\Scripts\`, not in `.venv/bin/`.
 
 ```bash
 .venv/bin/pip install -e ".[linux,ai]"
@@ -144,8 +144,9 @@ An OK says that these tests found nothing in this time, and the report says how 
 
 ## What isn't built yet
 
-- The adapters for Windows, macOS and Android. They're next, see [ROADMAP.md](ROADMAP.md).
-- Cards that aren't from NVIDIA.
+- The adapter for Android, see [ROADMAP.md](ROADMAP.md).
+- Windows and macOS are new. They run on GitHub's machines, which have no graphics card for us. No real PC with Windows and no real Mac has been tested yet.
+- Cards that aren't from NVIDIA are seen on Windows and macOS, but nobody has tried one. Linux doesn't use them.
 - GPU-05, which needs a program that the engine's Python package doesn't contain. It says `NOT_CHECKED`.
 - The website check and signed bundles.
 
@@ -155,7 +156,7 @@ An OK says that these tests found nothing in this time, and the report says how 
 .venv/bin/pytest -q
 ```
 
-About 1,750 tests run without a graphics card, on Linux, Windows and macOS with Python 3.12 and 3.14, for every change. On a machine with an NVIDIA card, `pytest -m hardware` runs the live tests too, in about 7 minutes. `tools/sabotage.py` breaks a copy of the code in ten places and checks that the tests notice.
+About 1,880 tests run without a graphics card, on Linux, Windows and macOS with Python 3.12 and 3.14, for every change. On a machine with an NVIDIA card, `pytest -m hardware` runs the live tests too, in about 7 minutes. `tools/sabotage.py` breaks a copy of the code in ten places and checks that the tests notice.
 
 ## Who did what
 

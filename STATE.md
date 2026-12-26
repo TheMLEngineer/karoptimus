@@ -303,11 +303,12 @@ On December 26, 2026, before Milestone 4:
 
 ## Questions for the board
 
-None are open.
+1. **COOL-02 and COOL-03 on macOS, and on Windows without an NVIDIA card.** Both systems say only that a chip slows down, not at how many degrees. The marks need the degrees, so a calm machine ends as `NOT_CHECKED:NO_SENSOR` and only a slowed one as NOTE. An OK would need marks of its own for `RUN:LIMITED`, as SSD-01 and PCIE-03 have them. Marks are the board's, so none were added.
+2. **CPU-05 with two cores.** The median of two holds the slow core itself, so a core that is 30% slower gives a ratio of 1.13, below the mark of 1.15. The planted fault shows it, and the test ends as `NOT_CHECKED:PLANT_MISSED`. A comparison with the other cores only would help.
 
 ## Milestone 4: one window, three desktop systems
 
-`milestone-3` is merged into `main` (`9ca1084`, tag `v0.3.0-m3`), and `milestone-4` starts there. `main` still held the first attempt at Milestone 2, so the merge took the content of `milestone-3` as it was: `git diff 9ca1084 e5675c5` is empty. The tag was first pushed on the old `main` by mistake and moved to the merge a minute later.
+`milestone-3` is merged into `main` (`9ca1084`, tag `v0.3.0-m3`), and `milestone-4` starts there. That commit was red on GitHub's Windows and macOS in one of 1756 tests: a killed Karo was still taken for a living one for a moment. `4f60a8a` fixes it, and `main` is [green in all six jobs](https://github.com/TheMLEngineer/karoptimus/actions/runs/51929019873). The tag still names `9ca1084`: a published tag isn't moved without Karthikeyan's word. `main` still held the first attempt at Milestone 2, so the merge took the content of `milestone-3` as it was: `git diff 9ca1084 e5675c5` is empty. The tag was first pushed on the old `main` by mistake and moved to the merge a minute later.
 
 ### Step 24: the window
 
@@ -319,6 +320,25 @@ None are open.
 - **Not proven:** the window on Windows and macOS. No download of a model was started from the window, only the command behind it is tested.
 - **My choices:** a Pulse doesn't replace a report that is open. Flet fetches its window program from GitHub with the first start; it isn't ours and its SHA-256 isn't checked by us.
 
+### Step 25: Windows
+
+- [x] One body for all systems. `adapters/shared` holds the tests, `adapters/here.py` picks the files of this system, and `adapters/linux` keeps only what is Linux. On this laptop after the split: `pytest -m hardware -q` prints `6 passed`, and a quick check with 14 tests gives no FAIL and replays as `IDENTICAL`.
+- [x] `adapters/windows`: `system.py`, `sensors.py`, `storage.py`, `network.py`, `events.py`, `gpu.py`, through the libraries of Windows with `ctypes`. No WinRing0 and no other driver. `tests/test_windows_adapter.py` feeds it hand-made tables, events and records on every system.
+- [x] `tests/test_this_machine.py`, marker `live`: the same questions to the machine it runs on, and a real run of 34 tests with short times.
+- [x] On this laptop, `pytest -m live -q`: `15 passed`. On GitHub's Windows Server 2025, [Python 3.12](https://github.com/TheMLEngineer/karoptimus/actions/runs/51931921055): `15 passed`; every core pinned and timed (2.445 GHz), direct reads at 0.42 GB/s, a planted connection seen here and in a child, 3 starts found in the event log.
+- [x] There, `karoptimus run --level l1`: 14 tests, 7 with a verdict, all OK, and `replay` prints `IDENTICAL`. The other 7 name their reason: no model, no card, no best day yet.
+- That machine showed a fault that no test here had: the planted slow drive of SSD-04 read at half speed, and on a drive without a rated speed that's still fast enough. It now reads at about 0.10 GB/s, as the catalog says.
+- `python tools/sabotage.py` couldn't start since step 24, because its copy lacked `app_flet/`. Fixed; it prints `10 of 10 noticed` again.
+- **Choices.** The rated speed of the memory comes from the firmware table that WMI reads too. The buffers for direct reads come from `mmap`, which starts at a page like `VirtualAlloc`. Only a graphics card with memory of its own is accepted. A UDP socket that isn't tied to this machine counts as outside.
+- **Not built: the AMD reader through ADLX.** No AMD card is here to prove it. Such a card is seen through Windows' own counters, and temperature and power say `NO_SENSOR`.
+- **Not proven:** a real PC with Windows: an NVIDIA card there, the NVMe record without admin rights, a battery, a fan. GitHub's machine is a virtual one with 2 cores, a SAS drive and an account with admin rights.
+
+### Step 26: macOS
+
+- [x] `adapters/macos`: `system.py`, `sensors.py`, `metal.py`, `storage.py`, `network.py`, `logs.py` and two cooling tests of its own. `tests/test_macos_adapter.py` feeds it hand-made answers on every system. Metal's answer `nil` is caught before anybody asks it anything.
+- [ ] On a real macOS machine: not yet. On December 26, 2026, GitHub had none free.
+- **Built from a brief that breaks off** in the middle of this step, at `ioreg -r -c AppleSmart`. The battery follows the matrix. What the brief says after that point isn't known here.
+
 ## What comes next
 
-Steps 25 and 26 on this branch: Windows and macOS. Then packages (27) and the proof that a bundle replays the same everywhere (28).
+Steps 27 and 28, once their brief is complete: packages, and the proof that a bundle replays the same everywhere.
