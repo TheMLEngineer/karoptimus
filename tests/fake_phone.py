@@ -184,7 +184,7 @@ def run_all(folder: Path) -> None:
     real_platform, sys.platform = sys.platform, "android"
     from karoptimus.adapters import here
     sys.platform = real_platform
-    from karoptimus.adapters.android import api, bench, network, sensors, storage
+    from karoptimus.adapters.android import api, bench, network, sensors, storage, system
     from karoptimus.adapters.shared import models
     from karoptimus.adapters.shared.probes import ai, chat, heat, readings
     from karoptimus.adapters.shared.probes import network as roads
@@ -200,6 +200,7 @@ def run_all(folder: Path) -> None:
     (sensors.PROC / "self").mkdir(parents=True)
     (sensors.PROC / "self/status").write_text("VmSwap:\t       0 kB\n")
     (sensors.PROC / "self/stat").write_text("1 (karoptimus) S " + "0 " * 40)
+    system.cache_bytes = lambda: 8 * 1024 ** 2      # a server's cache can be larger than this phone's free memory
     heat.STEP_S = 0.5
     if not real_platform.startswith("linux"):       # their files are opened in another way. The tests stay the same
         own = {"win32": "windows", "darwin": "macos"}[real_platform]
