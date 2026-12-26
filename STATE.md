@@ -390,7 +390,8 @@ On this laptop with the RTX 4090, at `ae80b6d`:
 The tag `v0.3.1-m3` names `4f60a8a`, the green end of Milestone 3. `v0.3.0-m3` stays where it was. The version is 0.4.0 now.
 
 - [x] [GitHub again](https://github.com/TheMLEngineer/karoptimus/actions/runs/51951594010) with version 0.4.0: every job green on Linux, Windows and macOS, among them `same_everywhere` with the gzip bundle and `one_answer`. GitHub had no free Mac at first and cancelled three jobs, so they were started a second time.
-- [x] Merged into `main` as `6e5ea17`, with the tag `v0.4.0-m4`.
+- [x] Merged into `main` as `6e5ea17`, with the tag `v0.4.0-m4`. [`main` is green in every job](https://github.com/TheMLEngineer/karoptimus/actions/runs/51955841098), after GitHub had twice cancelled jobs for lack of a free Mac.
+- [x] The [release](https://github.com/TheMLEngineer/karoptimus/releases/tag/v0.4.0-m4) holds the wheel, the source package and `SHA256SUMS.txt`, and both sums are right. The `uvx` line of `docs/INSTALL.md` runs the quick check with the published wheel on this laptop: 9 OK, 2 notes, 3 not checked because no model was named, no FAIL. The replay agrees.
 
 ## Milestone 5: Android
 
@@ -418,7 +419,7 @@ The tag `v0.3.1-m3` names `4f60a8a`, the green end of Milestone 3. `v0.3.0-m3` s
 - [x] An Android app has no second program, so a check runs in a thread there, and Cancel still ends it without a verdict. The screen stays on while something runs. If the person leaves the app, a check stops, because Android slows it down and the speeds would be wrong. A download goes on as a foreground service.
 - [x] Karo answers inside the app. Connections are closed to it exactly while it works on a question.
 - [x] `tests/test_phone_window.py` and `tests/test_gui_state.py` test this without a screen.
-- [x] With steps 29 and 30 on this laptop: `pytest -q` prints `2075 passed, 21 deselected`, `pytest -m hardware -q` prints `6 passed` in 6 min 10 s, and `pytest -m live -q` prints `15 passed` in 5 min 6 s.
+- [x] With steps 29 and 30 on this laptop: `pytest -q` prints `2075 passed, 21 deselected`, `pytest -m hardware -q` prints `6 passed` in 6 min 10 s, and `pytest -m live -q` prints `15 passed` in 5 min 6 s. `python tools/sabotage.py` prints `10 of 10 noticed`.
 - **Found on the way:** a window that was started behind `&` in a shell could not cancel a check, because such programs begin with Ctrl-C switched off. Fixed for the computers too.
 - **Not proven:** the foreground service, the wake lock and the question about the line on a real phone.
 
