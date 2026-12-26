@@ -45,7 +45,7 @@ Core engine in Python, JSON schemas (Draft 2020-12), the catalog of 71 tests, re
 
 - **29.** Android adapter: 39 tests that fit the sandbox, 32 with a reason code. Built, see [STATE.md](STATE.md).
 - **30.** The window on a phone: API 36, resizable at `sw600dp`, and a check for Wi-Fi and 1.5 times the free space. Built, see [STATE.md](STATE.md).
-- **31.** Signed `.apk` and `.aab`: API 36, aligned to 16 KB.
+- **31.** `.apk` and `.aab`: API 36, aligned to 16 KB. Built by GitHub with a debug key and tried on an emulator, see [STATE.md](STATE.md). The guide for signing with your own key is [docs/ANDROID_RELEASE.md](docs/ANDROID_RELEASE.md).
 - **32.** The signed `.apk` as a direct download, and closed testing in the Play Console with 16 to 20 testers.
 - **33.** 14 days of closed testing, then approval for production on Google Play.
 

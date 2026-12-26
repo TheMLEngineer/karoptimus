@@ -141,6 +141,8 @@ The same in a window:
 
 Your bundle contains no user name, no computer name and no serial number. It does name the programs that hold memory on the card, so have a look before you share it. In the sample report above these names are replaced.
 
+KarOptimus sends no report and no measurement anywhere. Every check asks `www.cloudflare.com` and `www.google.com` for the time, to see whether this machine's clock is right (SYS-06). The network tests load a public file from PyPI, and models come from Hugging Face when you ask for one.
+
 The rated speed of the memory modules can only be read by root. If you want that comparison, a small helper prints it. It only reads, and KarOptimus never starts it by itself:
 
 ```bash
@@ -153,7 +155,7 @@ An OK says that these tests found nothing in this time, and the report says how 
 
 ## What isn't built yet
 
-- The Android app. Its adapter is written and tested against a made-up phone, see [STATE.md](STATE.md). No real phone has run it yet.
+- A finished Android app. GitHub builds an `.apk` and an `.aab` on the branch `milestone-5`, signed with a debug key, and it has run on an emulator with Android 17, see [STATE.md](STATE.md). No real phone has run it yet, and it isn't on Google Play. [docs/ANDROID_RELEASE.md](docs/ANDROID_RELEASE.md) says what is missing.
 - A real PC with Windows and a real Mac. What GitHub's virtual machines can't show is unproven there: heat, battery, fans, drive health and the graphics card.
 - Signed files. The SHA-256 of a release shows that a file arrived whole, not who made it.
 - Cards that aren't from NVIDIA are seen on Windows and macOS, but nobody has tried one. Linux doesn't use them.
@@ -166,7 +168,7 @@ An OK says that these tests found nothing in this time, and the report says how 
 .venv/bin/pytest -q
 ```
 
-About 1,880 tests run without a graphics card, on Linux, Windows and macOS with Python 3.12 and 3.14, for every change. On a machine with an NVIDIA card, `pytest -m hardware` runs the live tests too, in about 7 minutes. `tools/sabotage.py` breaks a copy of the code in ten places and checks that the tests notice.
+About 2,090 tests run without a graphics card, on Linux, Windows and macOS with Python 3.12 and 3.14, for every change. On a machine with an NVIDIA card, `pytest -m hardware` runs the live tests too, in about 7 minutes. `tools/sabotage.py` breaks a copy of the code in ten places and checks that the tests notice.
 
 ## Who did what
 
