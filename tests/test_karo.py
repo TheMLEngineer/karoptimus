@@ -4,6 +4,7 @@ import os
 import socket
 import subprocess
 import sys
+import time
 import urllib.request
 from pathlib import Path
 
@@ -220,6 +221,13 @@ def test_the_kernels_own_table_shows_a_planted_socket():
     with egress.watched() as watcher:
         pass
     assert watcher.plants_caught and watcher.proof().status == "OK"
+
+
+def test_the_first_look_comes_before_the_first_word():
+    """On a busy machine a short answer was over before the watcher had looked at all, and nothing was proven."""
+    with door_closed(), Watcher(Table(), every_s=60) as watcher:
+        assert watcher.looks == 1
+    assert watcher.proof().status == "OK"
 
 
 def test_a_connection_in_the_middle_of_a_conversation_is_seen():

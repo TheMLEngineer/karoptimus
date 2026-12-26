@@ -231,18 +231,20 @@ class Watcher:
         return self.plants_caught
 
     def _watch(self) -> None:
+        while not self.error and not self._stop.wait(self._every_s):
+            self._count_a_look()
+
+    def _count_a_look(self) -> None:
         try:
-            while True:
-                self.seen |= self._look()
-                self.looks += 1
-                if self._stop.wait(self._every_s):
-                    return
+            self.seen |= self._look()
+            self.looks += 1
         except Exception as error:
             self.error = error
 
     def __enter__(self) -> "Watcher":
         self.try_out()
         self._refused_before = self._subject.refused()
+        self._count_a_look()        # before the first word, also when this machine is so busy that threads come late
         self._thread.start()
         return self
 
