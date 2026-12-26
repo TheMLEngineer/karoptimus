@@ -339,6 +339,19 @@ On December 26, 2026, before Milestone 4:
 - [ ] On a real macOS machine: not yet. On December 26, 2026, GitHub had none free.
 - **Built from a brief that breaks off** in the middle of this step, at `ioreg -r -c AppleSmart`. The battery follows the matrix. What the brief says after that point isn't known here.
 
+### Step 27: packages. Waiting
+
+Not started. `ROADMAP.md` says only "Desktop packages, with a SHA-256 manifest for each release", and the brief breaks off before this step. Open, and Karthikeyan's to decide: which packages for Linux and Windows (the spec names `uvx` or `pipx` for macOS only), whether the language engine and the window go in, and who signs them. PyInstaller, the usual tool, puts its own start program into each package. That is GPL with an exception, and the rule here says that no GPL code is bundled.
+
+### Step 28: the same verdict everywhere
+
+**Built from `ROADMAP.md`, not from the brief.** From there comes "a bundle from one system replays identically on the others". The brief mentions only "the tiny scrubbed CI fixture". These choices are mine and easy to change: the kind of fixture, the tool, and the job.
+
+- [x] `tests/fixtures/rtx4090_pulse.zip`, 137 KB: a real Pulse from this laptop, 4 tests, exactly as the program wrote it. Nothing had to be removed. A test looks for home folders, addresses and serial numbers in it.
+- [x] `tests/test_same_everywhere.py` holds the SHA-256 of its verdict, `46d842f8777fb1dc0733ad9701dc7d8e63c5e4804fdaf1e54831fc25c651bd67`. So every system and every Python version that runs the tests must reach these same bytes. A changed, cut or missing bundle is no proof.
+- [x] `tools/replay_all.py` replays a folder of bundles. The new job `same_everywhere` gives it the fresh bundles of Linux, Windows and macOS, on each of the three.
+- [ ] That job green on GitHub: not yet, it needs a macOS machine.
+
 ## What comes next
 
-Steps 27 and 28, once their brief is complete: packages, and the proof that a bundle replays the same everywhere.
+Karthikeyan's answer about step 27 and the rest of the brief. Milestone 4 is not merged, and there is no tag for it.

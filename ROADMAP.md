@@ -37,9 +37,9 @@ Core engine in Python, JSON schemas (Draft 2020-12), the catalog of 71 tests, re
 
 - **24.** One window with Flet 1.0.
 - **25.** Windows adapter, 71 tests. Built, see [STATE.md](STATE.md).
-- **26.** macOS adapter, 65 tests, checked on GitHub's machines.
+- **26.** macOS adapter, 65 tests, checked on GitHub's machines. Built, the check is still open.
 - **27.** Desktop packages, with a SHA-256 manifest for each release.
-- **28.** Proof that a bundle from one system replays identically on the others.
+- **28.** Proof that a bundle from one system replays identically on the others. Built, the check is still open.
 
 ## M5: Android (steps 29 to 33)
 
