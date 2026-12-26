@@ -159,7 +159,9 @@ def top_line(sentences: dict, status: str, verified: bool, stopped: bool,
     seconds = math.fsum(reals[result["id"]].get("seconds", 0) for result in judged)
     line = sentences[name]
     # Plain replacement on purpose: str.format would let a stranger's catalog run lookups or fill the memory.
-    for word, value in {"{count}": len(evidence), "{judged}": len(judged), "{seconds}": f"{seconds:.0f}",
+    for word, value in {"{count}": len(evidence), "{have}": "has" if len(evidence) == 1 else "have",
+                        "{judged}": len(judged), "{tests}": "test" if len(judged) == 1 else "tests",
+                        "{were}": "was" if len(judged) == 1 else "were", "{seconds}": f"{seconds:.0f}",
                         "{id}": evidence[0] if evidence else ""}.items():
         line = line.replace(word, str(value))
     if any(real.get("simulated") or "SYNTHETIC" in real.get("adapter", "") for real in reals.values()):

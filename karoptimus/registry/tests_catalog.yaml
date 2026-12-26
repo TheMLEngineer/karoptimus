@@ -84,15 +84,16 @@ reason_codes:
   NO_BASELINE: {part_exists: true, meaning: "no best day to compare with yet"}
   USER_SKIPPED: {part_exists: true, meaning: "skipped by the user"}
 
-# The one line on top, at most 120 characters. {judged}: tests with a verdict. {count}: tests with the worst status.
+# The one line on top, at most 120 characters. {judged}: tests with a verdict. {count}: tests with the worst status, {have}: has or have.
+# {tests} and {were} follow {judged}: 1 test was, 2 tests were.
 lines:
   synthetic_prefix: "SYNTHETIC: "
   detector_missed: "The detector missed a planted fault, so this run proves nothing. Fix that first."
-  FAIL: "FAIL in {count} of {judged} tests, first in {id}. The report shows the values and the help code."
-  stopped: "The safety watchdog stopped this run. Only {judged} tests were finished before that."
+  FAIL: "FAIL in {count} of {judged} {tests}, first in {id}. The report shows the values and the help code."
+  stopped: "The safety watchdog stopped this run. Only {judged} {tests} {were} finished before that."
   nothing: "No test reached a verdict. The reason codes say why."
-  NOTE: "No FAIL, but {count} of {judged} tests have a note, first {id}. Time spent checking: {seconds} s."
-  OK: "No fault found by {judged} tests in {seconds} s of checking. Rarer faults can still hide."
+  NOTE: "No FAIL, but {count} of {judged} {tests} {have} a note, first {id}. Time spent checking: {seconds} s."
+  OK: "No fault found by {judged} {tests} in {seconds} s of checking. Rarer faults can still hide."
 
 # Section 2 of the spec. loop_hz: how often the loop asks the sensors. Long runs ask once a second, or the log
 # of a night would grow past every limit.
