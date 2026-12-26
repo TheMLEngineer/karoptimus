@@ -1,4 +1,4 @@
-# State of Milestones 1 to 4
+# State of Milestones 1 to 5
 
 Milestone 1 is closed with step 12. Milestone 2, steps 13 to 18, was built a second time from scratch, on the branch `milestone-2`. The first attempt is kept on the branch `milestone-2-first-attempt`. The order of all steps is in `ROADMAP.md`. Every tick carries one line of proof, taken from a command on December 25 or 26, 2026.
 
@@ -408,7 +408,8 @@ The tag `v0.3.1-m3` names `4f60a8a`, the green end of Milestone 3. `v0.3.0-m3` s
 - [x] No download over a line that costs money by the megabyte, or without 1.5 times the free space. The line is asked again before each retry.
 - [x] NIC-05 also counts the bytes that the app itself has sent. That shows a call that was shorter than the time between two looks.
 - **Choices.** The quick check takes the stand-ins that the catalog names for systems without graphics. A phone's language model is Qwen3 1.7B, or Qwen2.5 0.5B with less than 3.5 GB free.
-- **Not proven: a real phone.** All of this ran against made-up answers of Android. The numbers of the made-up phone say nothing about any real one.
+- [x] On an emulator with a real Android 17, see step 31, the adapter's own functions answer: battery, heat, memory, storage, network and past ends of the app.
+- **Not proven: a real phone.** The numbers of the made-up phone and of the emulator say nothing about any real one.
 
 ### Step 30: the window on a phone
 
@@ -421,8 +422,36 @@ The tag `v0.3.1-m3` names `4f60a8a`, the green end of Milestone 3. `v0.3.0-m3` s
 - [x] `tests/test_phone_window.py` and `tests/test_gui_state.py` test this without a screen.
 - [x] With steps 29 and 30 on this laptop: `pytest -q` prints `2075 passed, 21 deselected`, `pytest -m hardware -q` prints `6 passed` in 6 min 10 s, and `pytest -m live -q` prints `15 passed` in 5 min 6 s. `python tools/sabotage.py` prints `10 of 10 noticed`.
 - **Found on the way:** a window that was started behind `&` in a shell could not cancel a check, because such programs begin with Ctrl-C switched off. Fixed for the computers too.
-- **Not proven:** the foreground service, the wake lock and the question about the line on a real phone.
+- [x] The emulator of step 31 showed faults that no test and no picture had, and all are fixed: the back key left the app from every screen, the last report was gone after a restart, a label was cut off, the AI screen asked for a report although one was open, the progress of a download stood outside the visible part, "Read aloud" was offered although a phone has no such program here, and nothing told the person to pull the plug in PWR-05.
+- **Not proven:** the question about a line that costs money, on a real phone.
+
+### Step 31: the `.apk` and the `.aab`
+
+- [x] `[tool.flet.android]` in `pyproject.toml`: `com.karoptimus.app`, API 26 to 36, `arm64-v8a` and `x86_64`, no locked direction of the screen. Four permissions: `INTERNET`, `ACCESS_NETWORK_STATE`, `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_DATA_SYNC`. The third isn't in the order by name, but Android demands it for the fourth.
+- [x] `.github/workflows/android-build.yml` builds both files on `ubuntu-latest`. On this laptop the first build would have asked to accept Google's licenses, so it was left to GitHub, as ordered for that case. It [worked at the first try](https://github.com/TheMLEngineer/karoptimus/actions/runs/51961632078).
+- [x] `tools/check_android.py` reads the finished files: 186 native libraries in the `.apk` (150 MB) and 198 in the `.aab` (96 MB), all made for memory pages of 16 KB, and exactly the four permissions. `zipalign -c -P 16 -v 4` says `Verification successful`. `tests/test_check_android.py` shows that a library for 4 KB, one that begins at the wrong place and a fifth permission are noticed.
+- [x] Tried on an emulator of its own with Android 17 (API 37, x86_64, 6 GB of memory, 8 GB of storage), with the `.apk` from GitHub:
+  - The quick check: detector 4 of 4, 6 OK, 8 not checked, no FAIL. With the small language model and an earlier run to compare with: 10 OK and 4 not checked. These four are SSD-01 and SYS-03 (`SANDBOX`), PCIE-01 (`NO_LINK`), and AI-02, whose damaged copy of the model needs more room than the emulator has.
+  - Both exported reports replay on this laptop as `IDENTICAL`.
+  - The network tests: 4 OK, 1 not checked. The storage tests all said `NOT_CHECKED`, because 8 GB have to stay free and the emulator has only 5. So their real writes have only run on the made-up phone.
+  - Trying Qwen2.5 0.5B: 24 of 24 layers, three equal and right answers, and then 0.17 of the forecast speed. The gate for the speed rightly refused it.
+  - Karo with Qwen3 1.7B named exactly the four tests that weren't checked, with NIC-05 at 0 connections.
+  - A download went on as a foreground service behind another app, and Cancel ended it. A check stopped without a verdict when the app left the screen, and went on when the screen was turned.
+- [x] `docs/ANDROID_RELEASE.md`: how to build, check and sign with a key of your own, and what Google Play still needs.
+- **Found on the way:** each build of GitHub has a new debug key, so one build can't update another. A key of your own ends that. With the language model there, the quick check took 4 minutes on the emulator and not the 3 that the button promises.
+- **Not proven:** a real phone, a phone with memory pages of 16 KB, and a signed release.
+
+### All checks at the end of step 31
+
+On this laptop, at `8249cf4`:
+
+- [x] `pytest -q`: `2090 passed, 21 deselected`, none skipped, none xfailed. `ruff check .`: clean. `python tools/extract_spec.py --check`: `same` for all 6 files. `karoptimus verify-detector`: `4 of 4 = VERIFIED`.
+- [x] `pytest -m hardware -q`: `6 passed` in 6 min 21 s. `pytest -m live -q`: `15 passed` in 2 min 26 s. Both ran at `03874bb`. What changed after it is the window, the made-up phone and these texts.
+- [x] `python tools/sabotage.py`: `10 of 10 noticed`, exit 0.
+- [x] [The Android build](https://github.com/TheMLEngineer/karoptimus/actions/runs/51968843452) with these files, checked again on this laptop, and one more quick check on the emulator with its `.apk`: 6 OK, 8 not checked, no FAIL.
+- [x] [GitHub](https://github.com/TheMLEngineer/karoptimus/actions/runs/51968843458): the tests are green on Linux, Windows and macOS with Python 3.12 and 3.14. The two last Mac jobs, which try the package and replay all bundles, found no free machine yet at 21:35 IST. Both were green in [the run before](https://github.com/TheMLEngineer/karoptimus/actions/runs/51966420160), and only the window and texts have changed since.
+- The runs before it had failed: the made-up phone still read three things from the machine it ran on, its `/proc`, its sockets and the size of its cache. Only the tests were wrong there, not the adapter.
 
 ## What comes next
 
-Step 31: the first real `.apk` and `.aab`, built by GitHub.
+Step 32, for which `docs/ANDROID_RELEASE.md` has the list. It needs a Play Console account, a signing key and a real phone, so it waits for Karthikeyan.
