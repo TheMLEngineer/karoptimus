@@ -155,6 +155,10 @@ def test_the_drive_tells_its_health_or_why_not():
         print(record)
         assert "health_ok" in record or {"critical_warning", "media_errors", "avail_spare"} <= set(record)
     print("bus", storage.bus())
+    if here.NAME == "macos":        # what a virtual drive leaves out can't be read by anybody
+        for part in (storage._about("/"), storage._drive()):
+            print({name: part.get(name) for name in ("BusProtocol", "SMARTStatus", "VirtualOrPhysical", "WholeDisk",
+                                                     "ParentWholeDisk", "SolidState", "Error")}, sorted(part))
 
 
 # ---- System log ----
@@ -256,7 +260,13 @@ def test_a_real_run_without_a_card(tmp_path, monkeypatch):
         assert tests["COOL-06"]["reason_code"] == "NO_SENSOR"
     if not (PROFILE and MAINS):
         assert tests["PWR-01"]["reason_code"] == "NO_SENSOR"        # and never an OK that nobody measured
-    silent = {test_id: tests[test_id].get("reason_code") for test_id in MUST_RUN - (
+    try:
+        storage.drive_record()
+        guarded = set()
+    except NotChecked:      # a drive that tells nothing about its health isn't written to
+        guarded = {"SSD-03", "SSD-04"}
+        assert all(tests[test_id]["status"] == "NOT_CHECKED" for test_id in guarded)
+    silent = {test_id: tests[test_id].get("reason_code") for test_id in MUST_RUN - guarded - (
         set() if PROFILE and MAINS else {"PWR-01"})
               if tests[test_id]["status"] == "NOT_CHECKED"}
     assert not silent, silent

@@ -54,6 +54,8 @@ class NvidiaOnWindows(Nvidia):
 class OtherCard:
     """A card of another maker. Its tests run through WebGPU, and its missing sensors are called missing."""
 
+    shares_memory = False       # only cards with memory of their own are accepted
+
     def __init__(self, name: str, size_gb: float, driver: str | None):
         self._name, self._size_gb, self._driver, self._memory = name, size_gb, driver, _Memory()
 

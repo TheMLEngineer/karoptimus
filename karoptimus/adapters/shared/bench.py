@@ -44,6 +44,7 @@ class Bench:
     name = platform = ""
     system = None                   # the module with cores, memory and programs
     own_modules: tuple[str, ...] = ()
+    errors_from = "the system log"      # where SYS-03 looks, for the report
     rated_ram = "the rated speed of the memory can't be read"       # said when a run has only itself to compare with
     less: dict[str, str] = {}       # test: what this system never tells, in words. Each line then says RUN:LIMITED
 

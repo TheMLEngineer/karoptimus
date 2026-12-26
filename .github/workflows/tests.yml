@@ -51,9 +51,13 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install -e ".[dev,${{ matrix.extra }}]"
       - run: pytest -m live -s -q --basetemp=live
+      # Also after a red test: its bundle is still evidence, and the job stays red.
       - run: karoptimus run --level l1 --bundle ${{ matrix.extra }}.zip
+        if: ${{ !cancelled() }}
       - run: karoptimus replay ${{ matrix.extra }}.zip
+        if: ${{ !cancelled() }}
       - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
         with:
           name: bundle-${{ matrix.extra }}
           path: ${{ matrix.extra }}.zip

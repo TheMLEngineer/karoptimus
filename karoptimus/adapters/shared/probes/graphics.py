@@ -118,8 +118,10 @@ def room_for_the_model(bench: Bench) -> Found:
         wrong = cells.wrong_bits(1, False, bench.run.go_on)
     finally:
         cells.close()
-    # What didn't land on the card went to the computer's memory, and there a model would crawl.
-    free = before if taken >= 0.9 * cells.gb and not wrong else max(0.0, taken)
+    # What didn't land on the card went to the computer's memory, and there a model would crawl. With one memory for
+    # both there's no such place: all of it was written and read back, so it was there.
+    landed = bench.gpu.shares_memory or taken >= 0.9 * cells.gb
+    free = before if landed and not wrong else max(0.0, taken)
     names = program_names(others)
     planted = free - 6.0        # another program that holds 6 GB
     if planted >= needed:       # on a card so large that 6 GB don't matter, it holds as much as it takes

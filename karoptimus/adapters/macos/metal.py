@@ -33,6 +33,8 @@ def _statistics() -> dict[str, int]:
 
 
 class MacCard:
+    shares_memory = True        # macOS clears its caches while the chip takes memory, so free memory proves nothing
+
     def __init__(self, device: int, available):
         """`available` tells the free memory of the whole machine: nobody gets more than that."""
         self._device, self._available = device, available

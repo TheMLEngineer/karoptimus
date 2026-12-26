@@ -12,6 +12,7 @@ DEVICES = Path("/sys/bus/pci/devices")
 
 class Linux(Bench):
     name, platform, system = "linux", "linux", system
+    errors_from = "the system log and all PCIe counters"
     rated_ram = "the rated speed of the memory can't be read without root"
 
     def link_errors(self) -> dict[str, int]:

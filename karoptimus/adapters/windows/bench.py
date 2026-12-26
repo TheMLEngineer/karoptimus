@@ -7,6 +7,7 @@ from karoptimus.adapters.windows import events, system
 
 class Windows(Bench):
     name, platform, system = "windows", "windows", system
+    errors_from = "the system log, with its messages about PCIe links"
     rated_ram = "the firmware doesn't tell the speed of the memory"
     less = {"COOL-02": "Windows doesn't tell the heat of the processor without an administrator",
             "COOL-03": "Windows doesn't tell the brakes of the processor. Test CPU-04 judges them by its true clock"}

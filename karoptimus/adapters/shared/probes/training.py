@@ -108,8 +108,8 @@ def full_house(bench: Bench) -> Found:
             for buffer in room.values():
                 buffer.destroy()
         net.close()
-    # Memory that the card doesn't show has gone to the computer's memory
-    spilled = peak < 0.9 * count * net.batch_bytes / 1e9
+    # Memory that the card doesn't show has gone to the computer's memory, if that's another one
+    spilled = not bench.gpu.shares_memory and peak < 0.9 * count * net.batch_bytes / 1e9
 
     def measured(overflow: bool) -> Measurement:
         return Measurement([metric("overflow", overflow, "bool"), metric("largest_batch", count * net.batch, "count"),

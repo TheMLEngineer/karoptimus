@@ -60,6 +60,14 @@ def the_right_answer(bench: Bench) -> Found:
                  Measurement([metric("kl_divergence", clean, "nats", 6)], 2, coverage))
 
 
+def held_gb(card) -> float | None:
+    """What the card's memory holds now. With one memory for all, only the chip's own counter tells its share."""
+    if card.shares_memory:
+        return card.look()[0].get("mem_used_gb")
+    free, total = card.memory_gb()
+    return total - free
+
+
 @probe("AI-04")
 def fresh_starts(bench: Bench, tokens: int = 128) -> Found:
     """The shared engine stays loaded. Each round loads the model once more beside it, asks, and unloads."""
@@ -77,10 +85,11 @@ def fresh_starts(bench: Bench, tokens: int = 128) -> Found:
             engine.close()
     one()       # the first round also fills the caches of the system
     pause(1, go_on)
-    before = bench.gpu.memory_gb()[0]
+    before = held_gb(bench.gpu)
     answers = [one() for _ in range(rounds)]
     pause(1, go_on)
-    lost = before - bench.gpu.memory_gb()[0]
+    after = held_gb(bench.gpu)
+    back = None if before is None or after is None else after - before < 0.1
     late = one(9 * statistics.median(answer.first_s for answer in answers))
 
     def measured(found: list[Answer]) -> Measurement:
@@ -92,7 +101,7 @@ def fresh_starts(bench: Bench, tokens: int = 128) -> Found:
                             metric("ttft_spread", (max(firsts) - min(firsts)) / first, "ratio", 3),
                             metric("ttft_range_ms", max(firsts) - min(firsts), "ms", 2),
                             metric("ttft_median_ms", first, "ms", 2),
-                            metric("memory_back", lost < 0.1, "bool")], rounds,
+                            metric("memory_back", back, "bool")], rounds,
                            f"{len(found)} times loaded, asked for {tokens} tokens and unloaded")
     return Found(measured([*answers[:-1], late]), measured(answers))
 

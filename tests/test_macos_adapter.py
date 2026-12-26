@@ -14,6 +14,7 @@ from karoptimus.adapters.base import NotChecked
 from karoptimus.adapters.macos import api, logs, metal, network, sensors, storage
 from karoptimus.adapters.macos.probes import heat
 from karoptimus.adapters.shared.doors import LISTEN, going_out, open_listeners
+from karoptimus.adapters.shared.probes import chat, graphics
 from karoptimus.engine.judge import judge_test
 from karoptimus.registry.load import installed
 
@@ -126,6 +127,39 @@ def test_the_smaller_of_two_limits_counts(monkeypatch):
     assert card.limit_gb() == pytest.approx(29.36, abs=0.01)      # the owner's own setting goes first
     card._available = lambda: None
     assert card.memory_gb() is None
+
+
+@pytest.mark.parametrize(("shares", "wrong", "status"), [(True, 0, "OK"), (True, 1, "NOTE"), (False, 0, "NOTE")])
+def test_room_in_a_memory_that_everybody_shares(monkeypatch, shares, wrong, status):
+    """Seen on a real macOS machine: 1.3 GB were really filled, and the free memory fell by 0.8 GB only."""
+    class Cells:
+        def __init__(self, _, size):
+            self.gb = size
+
+        def fill(self, *_):
+            free[0] -= 0.8
+
+        def wrong_bits(self, *_):
+            return wrong
+
+        def close(self):
+            pass
+    free = [3.3]
+    monkeypatch.setattr(graphics, "Cells", Cells)
+    monkeypatch.setattr(graphics, "needed_gb", lambda _: 1.2)
+    card = SimpleNamespace(shares_memory=shares, memory_gb=lambda: (free[0], 5.0), programs=dict)
+    found = graphics.room_for_the_model(SimpleNamespace(
+        gpu=card, pid=1, header=lambda: None, card=lambda: None, run=SimpleNamespace(go_on=None)))
+    plant, real = ({"metrics": one.metrics, **one.fields()} for one in (found.plant, found.real))
+    assert judge_test(TESTS["VRAM-01"], 0, plant, real, False)[0] == status
+
+
+def test_only_the_chips_own_counter_tells_its_share():
+    card = SimpleNamespace(shares_memory=True, look=lambda: ({"mem_used_gb": 1.5}, {}))
+    assert chat.held_gb(card) == 1.5
+    card.look = lambda: ({}, {"mem_used_gb": "NO_SENSOR"})
+    assert chat.held_gb(card) is None
+    assert chat.held_gb(SimpleNamespace(shares_memory=False, memory_gb=lambda: (12.0, 17.0))) == 5.0
 
 
 # ---- Drive ----

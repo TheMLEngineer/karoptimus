@@ -87,7 +87,7 @@ def new_errors(bench: Bench) -> Found:
                             metric("uncorrected_errors", hard + links["aer_uncorrectable"], "count"),
                             *logs.name_xids(log)], coverage=coverage)
     return Found(measured([*lines, logs.PLANTED_NEW], "the same log and one made-up error of the card"),
-                 measured(lines, f"{len(lines)} new lines of the system log and all PCIe counters in {seconds:.0f} s"))
+                 measured(lines, f"{len(lines)} new lines about hardware in {seconds:.0f} s, from {bench.errors_from}"))
 
 
 def clock_skew_s(timeout_s: float = 5) -> float:

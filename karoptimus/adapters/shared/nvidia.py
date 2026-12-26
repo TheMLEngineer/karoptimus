@@ -27,6 +27,8 @@ class HeatLimits:
 
 
 class Nvidia:
+    shares_memory = False       # what doesn't fit goes to the computer's memory, and the free memory shows it
+
     def __init__(self, index: int = 0):
         try:
             import pynvml
