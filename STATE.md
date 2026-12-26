@@ -449,7 +449,7 @@ On this laptop, at `8249cf4`:
 - [x] `pytest -m hardware -q`: `6 passed` in 6 min 21 s. `pytest -m live -q`: `15 passed` in 2 min 26 s. Both ran at `03874bb`. What changed after it is the window, the made-up phone and these texts.
 - [x] `python tools/sabotage.py`: `10 of 10 noticed`, exit 0.
 - [x] [The Android build](https://github.com/TheMLEngineer/karoptimus/actions/runs/51968843452) with these files, checked again on this laptop, and one more quick check on the emulator with its `.apk`: 6 OK, 8 not checked, no FAIL.
-- [x] [GitHub](https://github.com/TheMLEngineer/karoptimus/actions/runs/51968843458): the tests are green on Linux, Windows and macOS with Python 3.12 and 3.14. The two last Mac jobs, which try the package and replay all bundles, found no free machine yet at 21:35 IST. Both were green in [the run before](https://github.com/TheMLEngineer/karoptimus/actions/runs/51966420160), and only the window and texts have changed since.
+- [x] [GitHub](https://github.com/TheMLEngineer/karoptimus/actions/runs/51968843458): every job is green on Linux, Windows and macOS, the tests with Python 3.12 and 3.14. For lack of a free Mac, some jobs had to be started up to four times.
 - The runs before it had failed: the made-up phone still read three things from the machine it ran on, its `/proc`, its sockets and the size of its cache. Only the tests were wrong there, not the adapter.
 
 ## What comes next
