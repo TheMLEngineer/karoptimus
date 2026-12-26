@@ -61,7 +61,7 @@ def test_marks_only_use_what_the_text_offers(test):
 
 def test_which_tests_have_marks_for_less_evidence():
     assert {name: [test["id"] for test in TESTS.values() if name in test] for name in LIMITED_SETS} == {
-        "limited_marks": ["SSD-01", "PCIE-03"],
+        "limited_marks": ["COOL-02", "COOL-03", "SSD-01", "PCIE-03"],
         "baseline_marks": ["CPU-04", "RAM-04", "VRAM-04", "SSD-04", "SSD-05"],
         "first_day_marks": ["CPU-04", "SSD-04", "SSD-05"]}
     for test in TESTS.values():
@@ -263,6 +263,9 @@ def test_the_four_fault_classes_and_the_metric_names():
     ('"RUN:LIMITED"', '"RUN:SOMEHOW"'),
     ("  limited_marks:", "  limited_rules:"),
     ("    limited_metrics:", "    limited_values:"),
+    ("limited_without: rise_c", "limited_without: moon_phase"),
+    ("limited_expect: NOTE", "limited_expect: FINE"),
+    ("  help_code: KO-PWR-01", "  limited_without: on_mains\n  help_code: KO-PWR-01"),
     ("  first_day_marks:", "  second_day_marks:"),
     ("unconfirmed: NO_BASELINE", "unconfirmed: NO_IDEA"),
     ("needs_machines: 10\n  help_code: KO-AI-03", "needs_machines: 0\n  help_code: KO-AI-03"),
@@ -270,9 +273,9 @@ def test_the_four_fault_classes_and_the_metric_names():
     ("GPU-05: 0, ", ""),
     ("blocks_ai: true", "blocks_ai: maybe"),
     ("class: STALL", "class: BITFLIP"),
-    ('registry_version: "3"', 'registry_version: "3"\nregistry_version: "4"'),
-    ('registry_version: "3"', "registry_version: !!python/object/apply:os.getcwd []"),
-    ('registry_version: "3"', "registry_version: &a [1]\nother: *a"),
+    ('registry_version: "4"', 'registry_version: "4"\nregistry_version: "5"'),
+    ('registry_version: "4"', "registry_version: !!python/object/apply:os.getcwd []"),
+    ('registry_version: "4"', "registry_version: &a [1]\nother: *a"),
     ("\ntests:\n", "\nother:\n"),
 ])
 def test_a_broken_catalog_is_refused(old, new):

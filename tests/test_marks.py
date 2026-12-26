@@ -254,6 +254,8 @@ def test_the_plant_of_ai_03_must_stand_clearly_apart(planted, clean, caught):
 # ---- Less evidence: test, set of marks, clean values, and the limits on their edge and one step beyond ----
 
 LIMITED = {
+    ("COOL-02", "limited_marks"): ({"throttled": False}, [({"throttled": True}, NOTE)]),
+    ("COOL-03", "limited_marks"): ({"any_brake": False}, [({"any_brake": True}, NOTE)]),
     ("SSD-01", "limited_marks"): ({"health_ok": True}, [({"health_ok": False}, FAIL)]),
     ("PCIE-03", "limited_marks"): ({"to_card_ratio": 0.647, "from_card_ratio": 0.826}, [
         ({"to_card_ratio": 0.45}, OK), ({"to_card_ratio": below(0.45)}, NOTE),
@@ -305,7 +307,8 @@ def test_less_evidence_has_edges_a_plant_and_no_mercy(key):
     assert limits <= {value for change, _ in edges for value in change.values()}
     # The plant reaches its status, and a clean plant is a missed one.
     planted = {metric["name"]: metric["value"] for metric in test["plant"][LIMITED_SETS[name]]}
-    assert limited_status(key, planted) == (test["plant"]["expect"], None)
+    wanted = test["plant"].get("limited_expect") if name == "limited_marks" else None
+    assert limited_status(key, planted) == (wanted or test["plant"]["expect"], None)
     assert limited_status(key, clean, plant=plant_line(test, clean)) == ("NOT_CHECKED", "PLANT_MISSED")
     # A plant for the full marks proves nothing about the limited ones, unless both read the same value.
     if not set(clean) & {metric["name"] for metric in test["plant"]["metrics"]}:
@@ -331,10 +334,24 @@ def test_without_the_declaration_the_full_marks_count(key, fields):
 
 def test_a_test_without_limited_marks_stays_strict():
     declared = {"mode": "RUN:LIMITED", "limited": "no admin rights"}
-    for test_id in ("COOL-02", "RAM-04"):       # RAM-04 has marks for the best day, but this line names no reference
+    for test_id in ("COOL-01", "RAM-04"):       # RAM-04 has marks for the best day, but this line names no reference
         test = TESTS[test_id]
         assert judge_test(test, 0, plant_line(test), real_line(test_id, {}, **declared), False)[1] == "NO_SENSOR"
         assert judge_test(test, 0, plant_line(test), real_line(test_id, CLEAN[test_id], **declared), False)[0] == OK
+
+
+@pytest.mark.parametrize("test_id, full, status", [
+    ("COOL-02", {"rise_c": 6.0, "throttled": False}, NOTE), ("COOL-02", {"rise_c": 0.2, "throttled": False}, OK),
+    ("COOL-03", {"hw_brake": True, "margin_c": 23.0, "any_brake": True}, FAIL)])
+def test_a_line_that_knows_the_degrees_is_judged_in_full(test_id, full, status):
+    """Windows with an NVIDIA card: the declaration is about the processor, but the card's degrees are there."""
+    test = TESTS[test_id]
+    assert limited_status((test_id, "limited_marks"), full, plant=plant_line(test)) == (status, None)
+    # The plant has to be caught by the full marks then. One without degrees isn't enough for a FAIL.
+    weak = plant_line(test, {metric["name"]: metric["value"] for metric in test["plant"]["limited_metrics"]})
+    assert limited_status(("COOL-03", "limited_marks"), full, plant=weak)[1] == "PLANT_MISSED" or test_id == "COOL-02"
+    for value in (None, "NaN"):         # no way around: a value that isn't one doesn't count as known
+        assert limited_status((test_id, "limited_marks"), {TESTS[test_id]["limited_without"]: value})[0] != OK
 
 
 def test_a_hard_fault_counts_although_the_evidence_is_limited():

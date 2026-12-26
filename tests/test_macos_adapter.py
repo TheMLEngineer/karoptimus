@@ -90,9 +90,9 @@ def cool(monkeypatch, looks: list[dict], test_id: str):
 
 
 @pytest.mark.parametrize("test_id", ["COOL-02", "COOL-03"])
-def test_heat_in_words_never_becomes_an_ok_that_nobody_measured(monkeypatch, test_id):
-    """Without degrees the marks can't say OK. That the system slowed down is seen all the same."""
-    assert cool(monkeypatch, [{"throttle": []}] * 5, test_id) == ("NOT_CHECKED", "NO_SENSOR")
+def test_heat_in_words_has_marks_of_its_own(monkeypatch, test_id):
+    """Board, December 26, 2026: never slowed down is an OK with less evidence. Silence stays silence."""
+    assert cool(monkeypatch, [{"throttle": []}] * 5, test_id) == ("OK", None)
     assert cool(monkeypatch, [{"throttle": []}, {"throttle": ["THERMAL"]}], test_id) == ("NOTE", None)
     with pytest.raises(NotChecked):
         cool(monkeypatch, [{}], test_id)

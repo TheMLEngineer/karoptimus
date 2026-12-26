@@ -32,6 +32,15 @@ def read_battery_report(text: str) -> tuple[float, float] | None:
     return (full / 1000, design / 1000) if full and design else None
 
 
+def held_back(processor: list[float], zones: list[float]) -> list[str] | None:
+    """Two counters in percent, 100 means nothing holds the processor back. The first one doesn't tell the reason,
+    the second one is about heat only. A counter that isn't kept reads 0, and that says nothing."""
+    processor, zones = ([share for share in shares if share > 0] for shares in (processor, zones))
+    if not processor and not zones:
+        return None
+    return ["THERMAL"] if min(zones, default=100) < 100 else ["OTHER"] if min(processor, default=100) < 100 else []
+
+
 def came_back(pages_a_s: float, file_share: float, before: float | None) -> float:
     """MB/s that came back from the page file.
 
@@ -46,13 +55,25 @@ class Sensors:
         self.battery = system.power().battery not in (UNKNOWN, NO_BATTERY) or None      # None: there is none
         self._paged = api.Counters(pages=r"\Memory\Pages Input/sec", file=r"\Paging File(_Total)\% Usage")
         self._page_file: float | None = None
+        self._limits = api.Counters(processor=r"\Processor Information(_Total)\% Performance Limit",
+                                    zones=r"\Thermal Zone Information(*)\% Passive Limit")
 
     # ---- Processor ----
 
     def cpu(self) -> Look:
         clocks = [clock for clock in system.clocks_mhz() if clock]
-        missing = {"temp_c": "PRIVILEGE", "power_w": "PRIVILEGE"} | ({} if clocks else {"clock_mhz": "NO_SENSOR"})
-        return Look({"clock_mhz": round(statistics.median(clocks))} if clocks else {}, missing, (Reading("cpu"),))
+        values, missing = {}, {"temp_c": "PRIVILEGE", "power_w": "PRIVILEGE"}
+        if clocks:
+            values["clock_mhz"] = round(statistics.median(clocks))
+        else:
+            missing["clock_mhz"] = "NO_SENSOR"
+        told = self._limits.read()
+        held = held_back(*(list(told.get(name, {}).values()) for name in ("processor", "zones")))
+        if held is None:
+            missing["throttle"] = "NO_SENSOR"
+        else:
+            values["throttle"] = held
+        return Look(values, missing, (Reading("cpu"),))
 
     def heat_limit_c(self) -> None:
         return None

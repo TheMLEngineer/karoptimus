@@ -21,12 +21,13 @@ def source_and_mode(bench: Bench) -> Found:
 def brakes(looks: list[tuple[dict, float | None]], coverage: str) -> Measurement:
     """Did anything slow the chips down, and how far were they from their limit in that moment?"""
     known = [(values, limit) for values, limit in looks if "throttle" in values]
+    in_degrees = any("temp_c" in values for values, _ in known)       # else nobody can tell which brake it was
     margins = [limit - values["temp_c"] for values, limit in known if limit and "temp_c" in values]
     hard = [limit - values["temp_c"] for values, limit in known
             if HARD_BRAKES & set(values["throttle"]) and limit and "temp_c" in values]
     margin = max(hard) if hard else min(margins, default=None)
     return Measurement([metric("hw_brake", any(HARD_BRAKES & set(values["throttle"]) for values, _ in known)
-                               if known else None, "bool"),
+                               if in_degrees else None, "bool"),
                         metric("margin_c", margin, "C", 1),
                         metric("any_brake", any(values["throttle"] for values, _ in known) if known else None, "bool")],
                        coverage=coverage)
@@ -45,7 +46,10 @@ def brakes_of_this_run(bench: Bench) -> Found:
     if hottest is not None:
         looks.append(({"temp_c": hottest, "throttle": ["THERMAL"] if slowed > 0 else []},
                       bench.sensors.heat_limit_c()))
-    if not looks:
+    # Windows tells that the processor is held back, but not its degrees.
+    looks += [(values, None) for values in sidecar.since(bench.started, "cpu")
+              if "throttle" in values and "temp_c" not in values]
+    if not any("throttle" in values for values, _ in looks):
         raise NotChecked("NO_SENSOR", "neither the processor nor a card tells about its brakes")
     told = f"{len(looks)} looks in {seconds:.0f} s, processor slowed down {slowed} times"
     planted = ({"temp_c": 77.0, "throttle": ["HW_BRAKE"]}, 100.0)

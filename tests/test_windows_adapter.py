@@ -68,6 +68,9 @@ def test_the_battery_report():
 
 
 def test_pages_of_ordinary_files_are_no_swapping():
+    assert sensors.held_back([100.0], []) == [] and sensors.held_back([100.0], [100.0, 0.0]) == []
+    assert sensors.held_back([62.0], []) == ["OTHER"] and sensors.held_back([62.0], [100.0, 80.0]) == ["THERMAL"]
+    assert sensors.held_back([], []) is None and sensors.held_back([0.0], [0.0]) is None      # not kept here
     assert sensors.came_back(5000, 12.0, None) == 0.0       # the first look
     assert sensors.came_back(5000, 12.0, 12.0) == 0.0       # a program reads a large file through the memory
     assert sensors.came_back(5000, 12.5, 12.0) == 20.48     # the page file is growing

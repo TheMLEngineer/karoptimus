@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from karoptimus.adapters.base import NotChecked
 from karoptimus.adapters.linux import logs
 from karoptimus.adapters.linux.bench import Linux
 from karoptimus.adapters.linux.sensors import link_limits
@@ -17,7 +18,7 @@ from karoptimus.registry.load import ids_for_level, installed, metric_names
 
 for module in MODULES:
     __import__(f"karoptimus.adapters.shared.probes.{module}")
-from karoptimus.adapters.shared.probes import graphics, heat, readings  # noqa: E402
+from karoptimus.adapters.shared.probes import graphics, heat, host, readings  # noqa: E402
 
 TESTS = {test["id"]: test for test in installed()["tests"]}
 
@@ -217,6 +218,43 @@ def test_a_rising_or_throttled_curve_is_a_note():
     assert status("COOL-02", heat.levelling({"gpu0": flat, "cpu": rising}, 300)) == "NOTE"
     assert status("COOL-02", heat.levelling({"gpu0": [{"temp_c": 80.0, "throttle": ["THERMAL"]}]}, 300)) == "NOTE"
     assert status("COOL-02", heat.levelling({"gpu0": []}, 300)) == "NOT_CHECKED"
+
+
+def test_without_degrees_every_brake_counts_and_silence_is_no_answer():
+    def throttled(looks):
+        return {one["name"]: one["value"] for one in heat.levelling({"cpu": looks}, 300).metrics}
+    assert throttled([{"throttle": []}]) == {"rise_c": None, "throttled": False}
+    assert throttled([{"throttle": ["OTHER"]}]) == {"rise_c": None, "throttled": True}
+    assert throttled([{"clock_mhz": 3000}]) == {"rise_c": None, "throttled": None}       # nobody was asked
+    told = readings.brakes([({"throttle": ["OTHER"]}, None)], "")
+    assert {one["name"]: one["value"] for one in told.metrics} == {"hw_brake": None, "margin_c": None,
+                                                                  "any_brake": True}
+
+
+# ---- The weakest core ----
+
+@pytest.mark.parametrize("kinds", [{0: "core", 1: "core"}, {0: "fast", 1: "fast", 2: "small", 3: "small", 4: "alone"},
+                                   {number: "core" for number in range(8)}])
+def test_the_weakest_core_is_found_even_among_two(monkeypatch, kinds):
+    """With two cores the median of both held the slow one too: 1.3 became 1.13, below the mark (board, question 7)."""
+    monkeypatch.setattr(host.system, "cores", lambda: kinds)
+    monkeypatch.setattr(host, "pace", lambda cpus, lengths, seconds, stretch: {
+        cpu: SimpleNamespace(ns_per_step=(2.0 if kinds[cpu] == "small" else 1.0) * stretch.get(cpu, 1))
+        for cpu in cpus})
+    bench = SimpleNamespace(lasting=lambda seconds: seconds, run=SimpleNamespace(
+        params=lambda _: {"n_short": 256, "n_long": 1024}, go_on=lambda: None))
+    found = host.weakest_core(bench)
+    planted, real = ({one["name"]: one["value"] for one in part.metrics} for part in (found.plant, found.real))
+    assert planted["slowest_core_ratio"] == 1.3 and planted["core_id"] == 1
+    assert real["slowest_core_ratio"] == 1.0
+    assert status("CPU-05", found.plant) == "NOTE" and status("CPU-05", found.real) == "OK"
+
+
+def test_a_core_without_a_twin_is_not_compared(monkeypatch):
+    monkeypatch.setattr(host.system, "cores", lambda: {0: "fast", 1: "small"})
+    with pytest.raises(NotChecked):
+        host.weakest_core(SimpleNamespace(lasting=float, run=SimpleNamespace(
+            params=lambda _: {"n_short": 256, "n_long": 1024})))
 
 
 def test_one_heat_run_counts_its_time_once():

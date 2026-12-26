@@ -40,11 +40,19 @@ def holds(condition: dict, metrics: dict) -> bool:
     return value == value and OPERATORS[condition["op"]](value, wanted)
 
 
-def marks_for(test: dict, line: dict) -> list:
-    """The full marks, unless the line declares RUN:LIMITED, says in words what was missing, and has marks for that."""
-    if line.get("mode") != "RUN:LIMITED" or not line.get("limited", "").strip():
-        return test["marks"]
-    return test.get(LIMITED_SETS[line.get("reference")], test["marks"])
+def set_for(test: dict, line: dict) -> str:
+    """The full marks, unless the line declares RUN:LIMITED, says in words what was missing, and has marks for that.
+    `limited_without` names a value. A line that has it after all is judged in full."""
+    name = LIMITED_SETS[line.get("reference")]
+    if line.get("mode") != "RUN:LIMITED" or not line.get("limited", "").strip() or name not in test:
+        return "marks"
+    known = {metric["name"] for metric in line["metrics"] if usable(metric["value"], 0)}
+    return "marks" if name == "limited_marks" and test.get("limited_without") in known else name
+
+
+def expected(test: dict, chosen: str) -> str:
+    """What the plant has to reach. Less evidence may allow less."""
+    return test["plant"].get("limited_expect" if chosen == "limited_marks" else "expect", test["plant"]["expect"])
 
 
 # ---- The core. Everything that decides is between here and the next line of dashes. ----
@@ -72,8 +80,8 @@ def judge_test(test: dict, confirmed: int, plant: dict | None, real: dict | None
         return "NOT_CHECKED", "WATCHDOG_ABORT" if stopped else "NO_SENSOR"
     if "reason_code" in real:
         return "NOT_CHECKED", real["reason_code"]
-    marks = marks_for(test, real)    # the plant must be caught in the same mode in which the real value is judged
-    if not is_caught(test["plant"].get("marks", marks), test["plant"]["expect"], plant):
+    marks = test[chosen := set_for(test, real)]     # the plant must be caught in the mode that judges the real value
+    if not is_caught(test["plant"].get("marks", marks), expected(test, chosen), plant):
         return "NOT_CHECKED", "PLANT_MISSED"
     status, reason = judge_line(marks, real)
     if judge_line([mark for mark in test["marks"] if mark["status"] == "FAIL"], real)[0] == "FAIL":

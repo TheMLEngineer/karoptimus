@@ -129,16 +129,20 @@ def speed_when_hot(bench: Bench) -> Found:
 
 
 def levelling(late: dict[str, list[dict]], seconds: float) -> Measurement:
-    rises, flags = {}, set()
+    """A power cap isn't heat. But a part that tells no degrees can't show that, so there every brake counts."""
+    rises, flags, told = {}, set(), False
     for device, looks in late.items():
         heat = [look["temp_c"] for look in looks if "temp_c" in look]
         edge = max(1, len(heat) // 8)
         if heat:
             rises[device] = statistics.mean(heat[-edge:]) - statistics.mean(heat[:edge])
-        flags |= {flag for look in looks for flag in look.get("throttle", [])} & {"THERMAL", "HW_BRAKE"}
+        seen = {flag for look in looks for flag in look.get("throttle", [])}
+        flags |= seen & {"THERMAL", "HW_BRAKE"} if heat else seen
+        told = told or bool(heat) or any("throttle" in look for look in looks)
     return Measurement([metric("rise_c", max(rises.values()) if rises else None, "C", 1),
-                        metric("throttled", bool(flags), "bool")], round(seconds, 1),
-                       f"the last {seconds / 60:.1f} min of the heat run on {' and '.join(rises)}")
+                        metric("throttled", bool(flags) if told else None, "bool")], round(seconds, 1),
+                       f"the last {seconds / 60:.1f} min of the heat run"
+                       + (f" on {' and '.join(rises)}" if rises else ", without degrees"))
 
 
 @probe("COOL-02")
@@ -147,6 +151,8 @@ def levels_off(bench: Bench) -> Found:
     climbing = {device: [{**look, "temp_c": look["temp_c"] + 6 * place / len(looks), "throttle": []}
                          for place, look in enumerate(looks) if "temp_c" in look]
                 for device, looks in seen.late.items() if device != "machine"}
+    if not any(climbing.values()):      # no degrees anywhere, so the planted fault is a brake
+        climbing["cpu"] = [*seen.late.get("cpu", []), {"throttle": ["THERMAL"]}]
     return seen.once(levelling(climbing, seen.load_s / 3), levelling(
         {device: looks for device, looks in seen.late.items() if device != "machine"}, seen.load_s / 3))
 

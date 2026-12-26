@@ -30,7 +30,7 @@ def brakes_of_this_run(bench: Bench) -> Found:
     if not looks:
         raise NotChecked("NO_SENSOR", "macOS doesn't tell its state of heat")
 
-    planted = ({"temp_c": 77.0, "throttle": ["HW_BRAKE"]}, 100.0)      # goes through the counting of all other systems
-    real = Measurement([metric("hw_brake", None, "bool"), metric("margin_c", None, "C"),
-                        metric("any_brake", any(looks), "bool")], coverage=f"{len(looks)} looks at the state of heat")
-    return Found(brakes([planted], "one made-up hardware brake at 77 °C"), real)
+    def measured(states: list[bool], told: str) -> Measurement:      # through the counting of all other systems
+        return brakes([({"throttle": ["THERMAL"] if slow else []}, None) for slow in states], told)
+    return Found(measured([*looks, True], "the same looks and one made-up brake"),
+                 measured(looks, f"{len(looks)} looks at the state of heat"))

@@ -107,26 +107,40 @@ def hand_over(bench: Bench) -> Found:
     return Found(passed_on(1, True), passed_on(bench.lasting(15), False))
 
 
+def others(kinds: dict[int, str]) -> dict[int, list[int]]:
+    """For each core the other ones of its kind."""
+    return {cpu: [other for other in kinds if other != cpu and kinds[other] == kinds[cpu]] for cpu in kinds}
+
+
+def slowest_of_its_kind(ns: dict[int, float], kinds: dict[int, str]) -> tuple[int, float]:
+    """The core that lags most behind the median of the others of its kind, and that median. A median that holds the
+    slow core itself hides it when there are only two."""
+    middle = {cpu: statistics.median(ns[other] for other in twins) for cpu, twins in others(kinds).items() if twins}
+    slowest = max(middle, key=lambda cpu: ns[cpu] / middle[cpu])
+    return slowest, middle[slowest]
+
+
 @probe("CPU-05")
 def weakest_core(bench: Bench) -> Found:
-    """All cores at the same time, each one compared with the middle of its own kind."""
+    """All cores at the same time, each one compared with the middle of the others of its kind."""
     kinds, params, seconds = system.cores(), bench.run.params("CPU-04"), bench.lasting(5)
     lengths = params["n_short"], params["n_long"]
+    twins = [cpu for cpu, count in others(kinds).items() if count]
+    if not twins:
+        raise NotChecked("NO_SENSOR", "no core here has a second one of its kind to be compared with")
 
     def measured(stretch: dict[int, float], took: float) -> tuple[int, Measurement]:
         bench.run.go_on()
         found = {cpu: one.ns_per_step for cpu, one in pace(list(kinds), lengths, took, stretch).items()}
-        middle = {kind: statistics.median(found[cpu] for cpu in kinds if kinds[cpu] == kind)
-                  for kind in set(kinds.values())}
-        slowest = max(found, key=lambda cpu: found[cpu] / middle[kinds[cpu]])
-        usual = middle[kinds[slowest]]
+        slowest, usual = slowest_of_its_kind(found, kinds)
         steps = 1e9     # the raw values are times for a billion steps, so nanoseconds read as seconds
         return slowest, Measurement(
             [metric("slowest_core_ratio", found[slowest] / usual, "ratio", 3), metric("core_id", slowest, "count"),
              metric("slowest_core_s", found[slowest] * steps / 1e9, "s", 4),
              metric("median_core_s", usual * steps / 1e9, "s", 4)], took,
-            f"{len(kinds)} cores together for {took:g} s, time for a billion dependent additions")
-    marked = list(kinds)[1 % len(kinds)]
+            f"{len(kinds)} cores together for {took:g} s, each against the others of its kind, "
+            "time for a billion dependent additions")
+    marked = twins[1]
     named, plant = measured({marked: 1.3}, 2)
     if named != marked:
         plant = Measurement([metric("slowest_core_ratio", 1.0, "ratio")], 2, "the wrong core was named")

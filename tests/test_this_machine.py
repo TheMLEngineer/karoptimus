@@ -245,8 +245,6 @@ def test_a_real_run_without_a_card(tmp_path, monkeypatch):
     assert set(tests) == set(ONLY) and bundle.replay(finished.data).difference is None
     for test_id, test in tests.items():
         assert test["status"] != "FAIL", test_id
-        if test_id == "CPU-05" and len(here.system.cores()) < 3:
-            continue        # the median of two cores holds the slow one itself, so no slow core can stand out
         assert test.get("reason_code") not in ("PLANT_MISSED", "WATCHDOG_ABORT"), test_id
         if test["status"] != "NOT_CHECKED":
             assert test["plant"]["caught"], test_id
