@@ -305,6 +305,7 @@ On December 26, 2026, before Milestone 4:
 
 1. **COOL-02 and COOL-03 on macOS, and on Windows without an NVIDIA card.** Both systems say only that a chip slows down, not at how many degrees. The marks need the degrees, so a calm machine ends as `NOT_CHECKED:NO_SENSOR` and only a slowed one as NOTE. An OK would need marks of its own for `RUN:LIMITED`, as SSD-01 and PCIE-03 have them. Marks are the board's, so none were added.
 2. **CPU-05 with two cores.** The median of two holds the slow core itself, so a core that is 30% slower gives a ratio of 1.13, below the mark of 1.15. The planted fault shows it, and the test ends as `NOT_CHECKED:PLANT_MISSED`. A comparison with the other cores only would help.
+3. **A drive that doesn't tell its health.** The spec forbids writing after a FAIL of SSD-01. The code is stricter: without any answer it doesn't write either, so SSD-03 and SSD-04 end as `NOT_CHECKED:NO_SENSOR`. That hits virtual drives and many on a cable. Is that wanted?
 
 ## Milestone 4: one window, three desktop systems
 
@@ -336,7 +337,11 @@ On December 26, 2026, before Milestone 4:
 ### Step 26: macOS
 
 - [x] `adapters/macos`: `system.py`, `sensors.py`, `metal.py`, `storage.py`, `network.py`, `logs.py` and two cooling tests of its own. `tests/test_macos_adapter.py` feeds it hand-made answers on every system. Metal's answer `nil` is caught before anybody asks it anything.
-- [ ] On a real macOS machine: not yet. On December 26, 2026, GitHub had none free.
+- [x] First real run, on GitHub's macOS 15.8.3 with an M1 ([run](https://github.com/TheMLEngineer/karoptimus/actions/runs/51934710720)): 14 of 15 live tests passed. Metal gives a chip, and GPU-01 multiplied 12 matrices of 2048 by 2048 on it without a wrong one, longest piece 118 ms. Sockets, the log, direct reads and writes and the crash reports work without root.
+- That run showed three faults, all fixed since. VRAM-01 said "0.84 GB free" after 1.34 GB were really filled: macOS clears its caches meanwhile, so on shared memory only what was written and read back counts now. AI-04 asks the chip's own counter there, and TRAIN-02 no longer looks for a spill that can't happen. SYS-03 claimed "all PCIe counters", which macOS doesn't have: each system now names where it looked.
+- The fifteenth live test expected SSD-03 and SSD-04 to run. This virtual drive tells nothing about its health, so nothing was written to it. The test expects that now, the guard stayed.
+- [ ] A second run with these fixes: waiting for GitHub.
+- **Not proven:** a real Mac: its heat, battery, fans, drive health and speed, and the AI tests through Metal.
 - **Built from a brief that breaks off** in the middle of this step, at `ioreg -r -c AppleSmart`. The battery follows the matrix. What the brief says after that point isn't known here.
 
 ### Step 27: packages. Waiting
