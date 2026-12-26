@@ -31,3 +31,23 @@ jobs:
       - run: karoptimus verify-detector
       - run: karoptimus demo --out demo.zip
       - run: karoptimus replay demo.zip
+
+  # The adapters on real machines. They have no graphics card for us, so those tests say NOT_CHECKED there.
+  this_machine:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: windows-latest, extra: windows}
+          - {os: macos-15, extra: macos}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -e ".[dev,${{ matrix.extra }}]"
+      - run: pytest -m live -s -q --basetemp=live
+      - run: karoptimus run --level l1 --bundle live.zip
+      - run: karoptimus replay live.zip
