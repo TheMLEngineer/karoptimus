@@ -1,6 +1,7 @@
 """Tests of the drive. Nothing is written before SSD-01 has allowed it, and every file is deleted afterwards."""
 
 import contextlib
+import math
 import mmap
 import multiprocessing
 import os
@@ -122,8 +123,8 @@ def write_and_read_back(bench: Bench) -> Found:
 
 
 def read_gb_s(bench: Bench, file: storage.DirectFile, size: int, repeat: int = 1) -> float:
-    """Large direct reads, four at a time. `repeat` 2 is the planted fault: everything is read twice, counted once."""
-    places = [at for at in range(0, size - PIECE + 1, PIECE)][:512]     # at most 4 GB
+    """Large direct reads, four at a time. `repeat` is the planted fault: everything is read so often, counted once."""
+    places = [at for at in range(0, size - PIECE + 1, PIECE)][:max(4, 1024 // max(2, repeat))]      # at most 4 GB
 
     def one(at: int) -> None:
         block = aligned(PIECE)
@@ -144,16 +145,17 @@ def loading_speed(bench: Bench) -> Found:
     path = bench.model()
     old = storage.DirectFile(path)
     size = path.stat().st_size // PIECE * PIECE
+    bus, best = storage.bus(), bench.run.history.reference("drive_read_gb_s")
     try:
         with scratch_file(bench, size / 1e9) as fresh:
             write_random(bench, fresh, size)
             fresh_gb_s = max(read_gb_s(bench, fresh, size) for _ in range(3))
         old_gb_s = max(read_gb_s(bench, old, size) for _ in range(3))
-        slow_gb_s = read_gb_s(bench, old, size, repeat=2)
+        # Without a rated speed and a best day, the mark is far below most drives, so half the speed is not slow enough
+        times = 2 if bus in KNOWN_BUSES or best else max(2, math.ceil(old_gb_s / FIRST_DAY_PLANT))
+        slow_gb_s = read_gb_s(bench, old, size, repeat=times)
     finally:
         old.close()
-
-    bus, best = storage.bus(), bench.run.history.reference("drive_read_gb_s")
     bench.run.values["drive_read_gb_s"] = old_gb_s
 
     def measured(gb_s: float) -> Measurement:
@@ -212,6 +214,7 @@ def slowest_small_reads(bench: Bench) -> Found:
 
 
 KNOWN_BUSES = ("nvme", "sata")     # the marks know what these can do
+FIRST_DAY_PLANT = 0.10      # GB/s, as the catalog plants it for a drive without a rated speed
 ROUNDS = 16     # so many at most. Together they stay within the writes that SSD-06 allows
 
 
