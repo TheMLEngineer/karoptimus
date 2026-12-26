@@ -126,12 +126,13 @@ class Live(Screen):
         self.bar = ft.ProgressBar(value=0, bar_height=8, border_radius=4, semantics_label="Progress of the run")
         self.where, self.part = ft.Text("", size=16, weight=ft.FontWeight.W_500), look.soft("")
         self.count = look.soft("")
+        self.asked = ft.Text("", size=16, weight=ft.FontWeight.W_600, visible=False)
         self.badges = ft.Row([], wrap=True, spacing=10, run_spacing=10)
         self.tiles = ft.ResponsiveRow([], spacing=12, run_spacing=12)
         self.stop = ft.OutlinedButton("Cancel", icon=ft.Icons.STOP_CIRCLE_OUTLINED,
                                       on_click=self.does(self.cancel))
-        self.box = look.card(ft.Row([ft.Column([self.part, self.where], spacing=2, expand=True), self.count]), self.bar,
-                             self.badges)
+        self.box = look.card(ft.Row([ft.Column([self.part, self.where], spacing=2, expand=True), self.count]),
+                             self.asked, self.bar, self.badges)
         self.foot = ft.Row([self.stop, look.soft("Cancelling is safe. Temporary files are deleted, and nothing is "
                                                  "judged.")], wrap=True, spacing=12)
         self.none = look.soft("Nothing is running.")
@@ -156,6 +157,7 @@ class Live(Screen):
         self.part.value = working.part or "Before the first test"
         self.where.value = f"{working.test_id}  {working.test}" if working.test_id and not working.cancelling \
             else working.said
+        self.asked.value, self.asked.visible = working.asked, bool(working.asked)
         self.count.value = f"{working.place} of {working.of} done" if working.of else ""
         caught = working.detector
         self.badges.controls = [

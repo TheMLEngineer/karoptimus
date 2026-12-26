@@ -45,6 +45,7 @@ class Working:
     test: str = ""
     part: str = ""
     said: str = "Starting"
+    asked: str = ""                 # what the running test tells the person, such as "Please pull the plug"
     detector: tuple[int, int] | None = None
     readings: dict = field(default_factory=dict)        # device: values
     download: tuple[int, int] | None = None

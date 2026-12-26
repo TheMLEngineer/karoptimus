@@ -155,11 +155,14 @@ class Control:
     def _on_say(self, letter: dict) -> None:
         if (working := self._mine(letter)) and not working.cancelling:
             working.said = letter["text"]
+            if working.kind == "run" and working.test_id and letter["text"].split(" ")[0] not in self._part_of:
+                working.asked = letter["text"]      # every other line only names the next test
 
     def _on_test(self, letter: dict) -> None:
         if working := self._mine(letter):
             working.place, working.of, working.test_id = letter["place"], letter["of"], letter["test_id"]
             working.test, working.part = letter["name"], self._part_of.get(letter["test_id"], "")
+            working.asked = ""
 
     def _on_detector(self, letter: dict) -> None:
         if working := self._mine(letter):

@@ -135,6 +135,20 @@ def test_an_error_becomes_a_sentence(window):
     assert "it broke" in window.state.message and window.state.report is None and window.state.screen == "choose"
 
 
+def test_what_a_test_asks_of_the_person_stays_until_the_next_test(window):
+    working = window.state.working = Working("run", "Power", number=3)
+
+    def news(kind: str, **more) -> str:
+        window.mail.put({"kind": kind, "job": 3, **more})
+        window.deliver()
+        return working.asked
+    assert not news("say", text="Planting the four faults") and not news("say", text="PWR-05   Plug pulled (by hand)")
+    assert not news("test", test_id="PWR-05", name="Plug pulled (by hand)", place=0, of=2)
+    assert news("say", text="Please pull the plug within 60 s") == "Please pull the plug within 60 s"
+    assert news("telemetry", devices={}) and news("say", text="PWR-02   Charger keeps up")
+    assert not news("test", test_id="PWR-02", name="Charger keeps up", place=1, of=2)
+
+
 def test_news_of_an_older_job_are_ignored(window):
     window.state.working = Working("run", "Quick check", number=7)
     window.mail.put({"kind": "test", "job": 6, "test_id": "GPU-01", "name": "x", "place": 1, "of": 2})
