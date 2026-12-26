@@ -11,7 +11,8 @@ STATUS = {"OK": (GOOD, ft.Icons.CHECK), "NOTE": (WARNING, ft.Icons.PRIORITY_HIGH
           "NOT_CHECKED": (MUTED, ft.Icons.REMOVE)}
 WORDS = {"OK": "OK", "NOTE": "NOTE", "FAIL": "FAIL", "NOT_CHECKED": "Not checked"}
 SOFT = ft.Colors.ON_SURFACE_VARIANT
-WIDE = 760          # from this width on, the menu stands at the side
+WIDE, TALL = 600, 480       # from this size on, the menu stands at the side. A phone on its side has it at the bottom
+TOUCH = 48                  # a finger needs this much, in dp. Material Design and Android's own checks ask for it
 
 
 def themes() -> tuple[ft.Theme, ft.Theme]:
@@ -21,7 +22,10 @@ def themes() -> tuple[ft.Theme, ft.Theme]:
     dark = ft.ColorScheme(primary="#6bacf5", on_primary="#0b1c2e", surface="#111111", on_surface="#efefef",
                           on_surface_variant="#a6a6a6", surface_container_low="#191919", outline_variant="#323232",
                           secondary_container="#1c3757", on_secondary_container="#cfe3fb", error="#f07172")
-    return ft.Theme(color_scheme=light, use_material3=True), ft.Theme(color_scheme=dark, use_material3=True)
+    # On a desktop Flutter makes everything smaller by itself. But there are laptops that people touch.
+    size = {"use_material3": True, "visual_density": ft.VisualDensity.STANDARD,
+            "material_tap_target_size": ft.MaterialTapTargetSize.PADDED}
+    return ft.Theme(color_scheme=light, **size), ft.Theme(color_scheme=dark, **size)
 
 
 def title(text: str) -> ft.Text:
@@ -62,5 +66,5 @@ def value(metric: dict) -> str:
     told, unit = metric["value"], metric.get("unit") or ""
     if told is None or isinstance(told, bool):
         told = {True: "yes", False: "no", None: "–"}[told]
-    after = "" if unit in ("", "count", "ratio", "bool", "text") else f" {unit}"
+    after = "" if metric["value"] is None or unit in ("", "count", "ratio", "bool", "text") else f" {unit}"
     return f"{metric['name'].replace('_', ' ')} {told}{after}"

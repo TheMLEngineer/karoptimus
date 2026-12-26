@@ -1,6 +1,9 @@
 """Opens the real window once, walks through all five screens, and closes it again.
 
-    python tools/gui_smoke.py REPORT.zip FOLDER_FOR_PICTURES [--size 400x800] [--real]
+    python tools/gui_smoke.py REPORT.zip FOLDER_FOR_PICTURES [--size 390x844] [--real]
+
+It also measures everything that can be pressed, in the way Flutter has laid it out. Less than 48 dp in height or in
+width is too little for a finger and counts as an error, and so is anything that sticks out at the side.
 
 With `--real` it also presses the buttons: a Pulse, a question to Karo, "Unload Model", and a quick check that is
 cancelled in the middle. All of that is real work on the card.
@@ -14,6 +17,7 @@ import asyncio
 import sys
 import time
 import traceback
+from collections.abc import Iterator
 from pathlib import Path
 
 import flet as ft
@@ -21,7 +25,11 @@ import flet as ft
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from app_flet.look import TOUCH  # noqa: E402
 from app_flet.main import MENU, App, configure_page  # noqa: E402
+
+PRESSED = (ft.FilledButton, ft.OutlinedButton, ft.TextButton, ft.IconButton, ft.Switch, ft.Dropdown, ft.TextField,
+           ft.Chip)
 
 failed: list[str] = []
 parser = argparse.ArgumentParser()
@@ -30,6 +38,17 @@ parser.add_argument("folder", type=Path)
 parser.add_argument("--size", default="1120x780")
 parser.add_argument("--real", action="store_true")
 asked = parser.parse_args()
+
+
+def inside(control: object) -> Iterator[ft.Control]:
+    """This control and everything visible in it."""
+    if isinstance(control, list | tuple):
+        for one in control:
+            yield from inside(one)
+    elif isinstance(control, ft.Control) and control.visible:
+        yield control
+        for field in ("content", "controls"):
+            yield from inside(getattr(control, field, None))
 
 
 def main(page: ft.Page) -> None:
@@ -41,6 +60,20 @@ def main(page: ft.Page) -> None:
     app.show()
 
     state = app.control.state
+
+    async def measure(name: str) -> None:
+        sizes: dict[int, tuple[ft.Control, float, float]] = {}
+        for control in inside(app.screens[name].root):
+            if isinstance(control, PRESSED) and control.on_size_change is None:
+                control.on_size_change = lambda event, control=control: sizes.update(
+                    {id(control): (control, event.width, event.height)})
+        page.update()
+        await asyncio.sleep(1)
+        for control, width, height in sizes.values():
+            if min(width, height) < TOUCH or width > page.width:
+                failed.append(f"{name}: a {type(control).__name__} is {width:.0f} x {height:.0f} dp")
+        print(f"{name}: {len(sizes)} things to press, the lowest is "
+              f"{min((height for _, _, height in sizes.values()), default=0):.0f} dp high", flush=True)
 
     async def picture(name: str) -> None:
         await asyncio.sleep(1.5)
@@ -86,7 +119,10 @@ def main(page: ft.Page) -> None:
                 if name == "match":
                     app.control.find_ai()
                 app.go(name)
+                await measure(name)
                 await picture(name)
+            print(f"{page.width:.0f} x {page.height:.0f} dp, the menu stands "
+                  f"{'at the side' if app.rail.visible else 'at the bottom'}", flush=True)
             if asked.real:
                 await press_buttons()
             if app.control.state.message:
@@ -101,6 +137,7 @@ def main(page: ft.Page) -> None:
 
 def before(page: ft.Page) -> None:
     configure_page(page)
+    page.window.min_width = page.window.min_height = None
     page.window.width, page.window.height = map(int, asked.size.split("x"))
 
 

@@ -49,6 +49,8 @@ class Working:
     readings: dict = field(default_factory=dict)        # device: values
     download: tuple[int, int] | None = None
     cancelling: bool = False
+    left: bool = False              # stopped, because the app of a phone left the screen
+    downloads: bool = False         # it may fetch a file, so Android has to be told that it goes on in the background
 
     @property
     def share(self) -> float | None:
@@ -85,7 +87,8 @@ class State:
     chat: list[Line] = field(default_factory=list)
     asking: bool = False
     egress: dict | None = None
-    karo_gb: float | None = 0.0
+    karo_gb: float | None = 0.0                 # None: nobody can tell
+    karo_loaded: bool = False
     voice: bool = False
 
     @property

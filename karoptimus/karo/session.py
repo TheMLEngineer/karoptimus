@@ -7,27 +7,34 @@ goes to make room, and the next question starts a new one.
 from collections.abc import Callable
 from pathlib import Path
 
+from karoptimus.adapters.here import system
 from karoptimus.engine.bundle import Replay
 from karoptimus.engine.gpu_lease import IDLE_S, GPULeaseArbiter
 from karoptimus.karo import chat, context
 from karoptimus.karo.egress import Proof
-from karoptimus.karo.worker import CONTEXT, Worker
+from karoptimus.karo.worker import CONTEXT, Worker, new_worker
 from karoptimus.registry import load as registry
 from karoptimus.registry.help import installed_help
 
 LARGE, SMALL = "qwen3-4b-instruct-2507-q4_k_m", "qwen3-1.7b-q4_k_m"
-LARGE_FROM_GB = 6.0
+TINY = "qwen2.5-0.5b-instruct-q4_k_m"       # reads poorly. Only for a phone that has no room for the small one
+LARGE_FROM_GB, SMALL_FROM_GB = 6.0, 3.5
+PHONE_CONTEXT = 6144        # the packet, four turns and an answer. A phone has no room to spare
 
 
-def default_model(free_card_gb: float | None) -> str:
-    """`free_card_gb` is None without a graphics card. Then the processor answers, and only a small model is quick."""
+def default_model(free_card_gb: float | None, free_phone_gb: float | None = None) -> str:
+    """`free_card_gb` is None without a graphics card. Then the processor answers, and only a small model is quick.
+    `free_phone_gb` is the free memory of a phone, and None on everything else."""
+    if free_phone_gb is not None:
+        return SMALL if free_phone_gb >= SMALL_FROM_GB else TINY
     return LARGE if free_card_gb is not None and free_card_gb >= LARGE_FROM_GB else SMALL
 
 
-def choose(free_card_gb: float | None, is_here: Callable[[str], Path | None]) -> tuple[str, Path | None]:
+def choose(free_card_gb: float | None, is_here: Callable[[str], Path | None],
+           free_phone_gb: float | None = None) -> tuple[str, Path | None]:
     """The model for this machine and its file. If only the smaller one is here, that one answers. Never a larger
-    one, and never the reference model of the tests, because that one reads too poorly."""
-    wanted = default_model(free_card_gb)
+    one, and on a computer never the reference model of the tests, because that one reads too poorly."""
+    wanted = default_model(free_card_gb, free_phone_gb)
     path = is_here(wanted)
     if path is None and wanted == LARGE and (smaller := is_here(SMALL)):
         return SMALL, smaller
@@ -35,10 +42,10 @@ def choose(free_card_gb: float | None, is_here: Callable[[str], Path | None]) ->
 
 
 class Session:
-    def __init__(self, opened: Replay, model: Path, room: int = CONTEXT, watch_me: bool = False,
+    def __init__(self, opened: Replay, model: Path, room: int | None = None, watch_me: bool = False,
                  idle_s: float = IDLE_S, start: Callable[[], Worker] | None = None):
-        self._opened, self._model, self._room = opened, model, room
-        self._new = start or (lambda: Worker(watch_me=watch_me))
+        self._opened, self._model, self._room = opened, model, room or (CONTEXT if system.PROCESSES else PHONE_CONTEXT)
+        self._new = start or (lambda: new_worker(watch_me))
         self.arbiter = GPULeaseArbiter(self._start, idle_s)
         self.facts = chat.plain_facts(opened.report, installed_help())
         self.packet_tokens = 0

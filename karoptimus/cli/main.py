@@ -40,7 +40,10 @@ class _Parser(argparse.ArgumentParser):
 
 
 def _say(arguments: argparse.Namespace, text: str, document: dict) -> None:
-    print(write_json(document) if arguments.json else text)
+    if arguments.inside:
+        arguments.inside.answer(document)
+    else:
+        print(write_json(document) if arguments.json else text)
 
 
 def verify_detector(arguments: argparse.Namespace) -> int:
@@ -303,7 +306,7 @@ def fetch(arguments: argparse.Namespace) -> int:
     from karoptimus.adapters.shared import models as files
     path = setup.is_there(files.folder(), model)
     if path is None:
-        path = _download(model, files.folder(), _download_teller(arguments, model["id"]))
+        path = _download(model, files.folder(), _download_teller(arguments, model["id"]), _line(arguments))
     _say(arguments, f"{model['id']} is here, {model['size_bytes'] / 1e9:.1f} GB", {"model": model["id"],
                                                                                    "file": path.name})
     return 0
@@ -320,10 +323,18 @@ def _download_teller(arguments: argparse.Namespace, name: str):
     return arguments.lines.download if arguments.lines else _progress(name)
 
 
-def _download(model: dict, folder: Path, say, **more) -> Path:
+def _line(arguments: argparse.Namespace):
+    """Asked before each try: does this line cost money by the megabyte?"""
+    from karoptimus.adapters import here
+    return (lambda: False) if arguments.metered_ok else here.metered
+
+
+def _download(model: dict, folder: Path, say, metered, **more) -> Path:
     target = folder / model["url"].rsplit("/", 1)[-1]
     done = downloader.fetch(downloader.Order(model["url"], model["size_bytes"], model["sha256"]), target, say=say,
-                            **more)
+                            metered=metered, **more)
+    if done.status == "metered":
+        raise RuntimeError(f"{done.detail}. Use Wi-Fi, or add --metered-ok")
     if done.status != "ok":
         raise RuntimeError(f"{done.help_code or done.status}: {done.detail}")
     return done.path
@@ -351,7 +362,8 @@ def set_up(arguments: argparse.Namespace) -> int:
                 wanted = setup.order(installed_models(), found.match["candidates"])
             choices = [setup.Choice(model["id"], _getter(model, files.folder(), guard, arguments.download, loader,
                                                          arguments.context, kind,
-                                                         _download_teller(arguments, model["id"]))) for model in wanted]
+                                                         _download_teller(arguments, model["id"]), _line(arguments)))
+                       for model in wanted]
         done = setup.set_up(choices, matcher.memory(report).machine, _teller(arguments))
     lines = done.lines()
     if done.outcome == "ready":         # a clean measurement, so later runs may use it for their forecast
@@ -371,7 +383,7 @@ def karo(arguments: argparse.Namespace) -> int:
     facts = chat.plain_facts(opened.report, help_codes)
     if arguments.tts_out and arguments.tts in ("none", "spd-say"):
         raise ValueError("--tts-out needs a speech program that writes files: piper-cli, sherpa-cli or espeak-ng")
-    path = arguments.model or _karos_model(arguments.download)
+    path = arguments.model or _karos_model(arguments)
     talk, replies = session.Session(opened, path, watch_me=True), []
     try:
         for question in [arguments.prompt] if arguments.prompt else _questions():
@@ -396,7 +408,7 @@ def karo(arguments: argparse.Namespace) -> int:
     return 0 if proof.status == "OK" or (proof.status == "NOT_CHECKED" and not arguments.verify_egress) else 1
 
 
-def _karos_model(download: bool) -> Path:
+def _karos_model(arguments: argparse.Namespace) -> Path:
     """The file of the model that suits this machine. Fetched only if the person asked for downloads."""
     from karoptimus.adapters.shared import models as files
     from karoptimus.adapters.shared.tryit import Guard
@@ -405,8 +417,8 @@ def _karos_model(download: bool) -> Path:
     with Guard() as guard:
         free_gb = guard.free_gb() if guard.gpu else None
         name, path = session.choose(free_gb, lambda name: setup.is_there(files.folder(), known[name]))
-        return path or _getter(known[name], files.folder(), guard, download, lambda path, *_: lambda: path, 0, "",
-                               _progress(name))()
+        return path or _getter(known[name], files.folder(), guard, arguments.download, lambda path, *_: lambda: path,
+                               0, "", _progress(name), _line(arguments))()
 
 
 def _questions():
@@ -421,7 +433,7 @@ def _questions():
         yield question
 
 
-def _getter(model: dict, folder: Path, guard, download: bool, loader, context: int, kind: str, say):
+def _getter(model: dict, folder: Path, guard, download: bool, loader, context: int, kind: str, say, metered):
     """Fetches the file only when it's the turn of this model, and only if the person asked for downloads."""
     def load():
         path = setup.is_there(folder, model)
@@ -429,7 +441,7 @@ def _getter(model: dict, folder: Path, guard, download: bool, loader, context: i
             if not download:
                 raise FileNotFoundError(f"{model['id']} isn't here ({model['size_bytes'] / 1e9:.1f} GB). "
                                         "Add --download to fetch it")
-            path = _download(model, folder, say, go_on=guard.go_on, too_hot=guard.too_hot)
+            path = _download(model, folder, say, metered, go_on=guard.go_on, too_hot=guard.too_hot)
         return loader(path, guard, context, kind)()
     return load
 
@@ -457,7 +469,7 @@ def _parser() -> argparse.ArgumentParser:
     def command(name: str, function, text: str) -> argparse.ArgumentParser:
         added = commands.add_parser(name, help=text, description=text)
         added.add_argument("--json", action="store_true", help="answer in JSON")
-        added.set_defaults(function=function, live=False, lines=None)
+        added.set_defaults(function=function, live=False, lines=None, inside=None)
         return added
 
     command("verify-detector", verify_detector, "plant four faults and prove that all four are caught")
@@ -523,6 +535,9 @@ def _parser() -> argparse.ArgumentParser:
     talk.add_argument("--tts", choices=tts.CHOICES, default="none", help="speech, by a program that you installed")
     talk.add_argument("--tts-out", type=Path, help="write the speech into this .wav file")
     talk.add_argument("--verify-egress", action="store_true", help="exit code 1 if the proof isn't complete")
+    for name in ("fetch", "setup", "karo"):
+        commands.choices[name].add_argument("--metered-ok", action="store_true", help="download also over a line that "
+                                            "costs money by the megabyte. Only phones tell that")
     for name in ("run", "pulse", "setup", "fetch"):
         commands.choices[name].add_argument(
             "--live", action="store_true",
@@ -530,12 +545,15 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, inside: live.Inside | None = None) -> int:
+    """`inside`: a window runs this command in a thread, and gets the news and the result without a stream."""
     parser = _parser()
     arguments, unknown = parser.parse_known_args(argv)
     if unknown:
         parser.error(f"unknown arguments: {' '.join(unknown)}")
-    if arguments.live:
+    if inside:
+        arguments.lines = arguments.inside = inside
+    elif arguments.live:
         arguments.lines = live.Lines()
         live.end_with_input()
     try:
@@ -545,8 +563,8 @@ def main(argv: list[str] | None = None) -> int:
         return STOPPED
     except Exception as error:  # an uncaught error would exit with 1, and here 1 means "a FAIL"
         message = f"{type(error).__name__}: {error}"
-        if arguments.json:
-            print(write_json({"error": message}))
+        if arguments.json or inside:
+            _say(arguments, message, {"error": message})
         print(f"karoptimus: {message}", file=sys.stderr)
         return OWN_ERROR
 

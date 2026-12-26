@@ -157,6 +157,60 @@ class Worker:
                 pass
 
 
+class Inside(Worker):
+    """The same worker inside this program, for Android: an app can't start a process of its own there.
+
+    Nothing of Karo runs between two questions, so the door is closed for exactly as long as one is worked on. That
+    holds for the whole program. And nobody can end this one from outside: `kill` waits for the next word."""
+
+    def __init__(self, watch_me: bool = False, make: Callable | None = None):
+        self.pid = os.getpid()
+        self._server, self._say = Server(self._piece, make or Model), None
+        self._lock, self._gone = threading.Lock(), False
+        self.watcher = egress.Watcher(lambda: egress.outside_of(self.pid), subject=self)
+        self.watcher.__enter__()
+
+    def _piece(self, line: dict) -> None:
+        if self._gone:
+            raise WorkerDied("Karo was stopped")
+        if self._say:
+            self._say(line["params"]["text"])
+
+    @property
+    def alive(self) -> bool:
+        return not self._gone
+
+    def ask(self, method: str, say: Callable[[str], None] | None = None, wait_s: float = STEP_S, **params) -> object:
+        if self._gone:
+            raise WorkerDied("Karo was unloaded")
+        if method == "load":        # loaded before the door closes, because loading a library may write its cache
+            _load_libraries()
+        with self._lock, egress.door_closed():
+            self._say = say
+            try:
+                return getattr(self._server, method)(**params)
+            except (WorkerDied, egress.ZeroEgressViolationError):
+                raise
+            except Exception as error:
+                raise WorkerError(f"{type(error).__name__}: {error}"[:500]) from error
+
+    def quit(self, wait_s: float = 5) -> None:
+        self._stop_watching()
+        self.kill()
+
+    def kill(self) -> None:
+        self._gone = True
+        with self._lock:
+            self._server.unload()
+        if not self.watcher.ended:
+            self.watcher.__exit__()
+
+
+def new_worker(watch_me: bool = False) -> Worker:
+    from karoptimus.adapters.here import system
+    return Worker(watch_me=watch_me) if system.PROCESSES else Inside(watch_me)
+
+
 # ---- The worker itself ----
 
 class Model:
@@ -256,6 +310,14 @@ class Server:
             return True
 
 
+def _load_libraries() -> None:
+    from karoptimus.adapters.shared import tryit  # noqa: F401
+    try:
+        import llama_cpp  # noqa: F401
+    except ImportError:
+        pass                # `load` says it in words
+
+
 def main(make: Callable[[Path, int], Model] = Model) -> None:
     # Whatever a library prints must not end up between the lines of the protocol.
     answers = os.fdopen(os.dup(1), "w", encoding="utf-8", newline="\n")
@@ -272,11 +334,7 @@ def main(make: Callable[[Path, int], Model] = Model) -> None:
         answers.flush()
 
     if make is Model:       # loaded before the door closes, because loading a library may write its cache
-        from karoptimus.adapters.shared import tryit  # noqa: F401
-        try:
-            import llama_cpp  # noqa: F401
-        except ImportError:
-            pass            # `load` says it in words
+        _load_libraries()
     threading.Thread(target=read, daemon=True).start()
     server = Server(write, make)
     with egress.door_closed():

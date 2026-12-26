@@ -13,11 +13,14 @@ import flet as ft
 
 from app_flet import look
 from app_flet.state import ALL, LEVELS
+from karoptimus.adapters import here
 from karoptimus.engine import pulse
 from karoptimus.registry.models import installed_models
 
 if TYPE_CHECKING:
     from app_flet.main import App
+
+ON_PHONE = here.NAME == "android"
 
 
 class Screen:
@@ -132,7 +135,9 @@ class Live(Screen):
         self.foot = ft.Row([self.stop, look.soft("Cancelling is safe. Temporary files are deleted, and nothing is "
                                                  "judged.")], wrap=True, spacing=12)
         self.none = look.soft("Nothing is running.")
-        return [self.heading, self.none, self.box, self.foot, self.tiles]
+        self.stay = look.soft("Keep KarOptimus on the screen. Android slows down apps that nobody sees, so this run "
+                              "stops if you leave.")
+        return [self.heading, self.none, self.box, self.foot, self.stay, self.tiles]
 
     async def cancel(self) -> None:
         self.app.control.cancel()
@@ -142,6 +147,7 @@ class Live(Screen):
         self.none.visible = working is None
         for control in (self.box, self.tiles, self.foot):
             control.visible = working is not None
+        self.stay.visible = ON_PHONE and working is not None and not working.downloads
         self.heading.value = working.title if working else "Live run"
         if not working:
             return
@@ -171,23 +177,24 @@ class Report(Screen):
         self.heading = look.title("Report")
         self.banner = ft.Container()
         self.steps = ft.Container()
-        self.search = ft.TextField(hint_text="Search a test", prefix_icon=ft.Icons.SEARCH, dense=True, width=240,
+        self.search = ft.TextField(hint_text="Search a test", prefix_icon=ft.Icons.SEARCH, width=240,
                                    border=ft.OutlineInputBorder(border_radius=8), on_change=self.does(self.filter))
-        self.status = ft.SegmentedButton(
-            segments=[ft.Segment(value=key, label=ft.Text(text)) for key, text in
-                      ((ALL, "All"), ("FAIL", "FAIL"), ("NOTE", "NOTE"), ("OK", "OK"), ("NOT_CHECKED", "Not checked"))],
-            selected=[ALL], show_selected_icon=False, on_change=self.does(self.filter))
-        self.part = ft.Dropdown(value=ALL, width=260, dense=True, on_select=self.does(self.filter),
+        self.chips = {key: ft.Chip(label=ft.Text(text), selected=key == ALL, show_checkmark=False,
+                                   on_select=self.does(self.only, key))
+                      for key, text in ((ALL, "All"), *look.WORDS.items())}
+        self.part = ft.Dropdown(value=ALL, width=260, on_select=self.does(self.filter),
                                 options=[ft.DropdownOption(key=ALL, text="All parts"),
                                          *[ft.DropdownOption(key=part, text=part) for part in self.app.control.parts]])
         self.shown = look.soft("")
         self.rows = ft.Column([], spacing=0)
-        self.table = look.card(ft.Row([self.status, self.part, self.search], wrap=True, spacing=12, run_spacing=12),
+        self.table = look.card(ft.Row(list(self.chips.values()), wrap=True, spacing=8, run_spacing=4),
+                               ft.Row([self.part, self.search], wrap=True, spacing=12, run_spacing=12),
                                self.shown, self.rows)
         self.actions = ft.Row([
             ft.FilledButton("Which AI fits?", icon=ft.Icons.AUTO_AWESOME, on_click=self.does(self.match)),
             ft.OutlinedButton("Export bundle (.zip)", icon=ft.Icons.DOWNLOAD, on_click=self.does(self.export)),
-            ft.OutlinedButton("Open report.html", icon=ft.Icons.OPEN_IN_NEW, on_click=self.does(self.page)),
+            ft.OutlinedButton("Save report.html" if ON_PHONE else "Open report.html", icon=ft.Icons.OPEN_IN_NEW,
+                              on_click=self.does(self.page)),
         ], wrap=True, spacing=12, run_spacing=12)
         self.none = look.soft("No report is open. Start a check, or open a report from an earlier run.")
         self._drawn: tuple = ()
@@ -197,16 +204,29 @@ class Report(Screen):
         self.app.control.find_ai()
 
     async def export(self) -> None:
+        if ON_PHONE:
+            await self.hand_over(self.state.bundle)
+            return
         target = await self.app.files.save_file(dialog_title="Export the bundle", file_name=self.state.bundle.name,
                                                 allowed_extensions=["zip"], file_type=ft.FilePickerFileType.CUSTOM)
         if target:
             self.state.message = f"Written: {self.app.control.export(Path(target)).name}"
 
     async def page(self) -> None:
-        await self.app.control.show_page()
+        if ON_PHONE:        # no other app may look into our storage, so the page is handed over
+            await self.hand_over(self.app.control.page())
+        else:
+            await self.app.control.show_page()
+
+    async def hand_over(self, file: Path) -> None:
+        """The person chooses a place, and Android writes the file there."""
+        if await self.app.files.save_file(file_name=file.name, src_bytes=file.read_bytes()):
+            self.state.message = f"Written: {file.name}"
+
+    async def only(self, status: str) -> None:
+        self.state.only_status = status
 
     async def filter(self) -> None:
-        self.state.only_status = self.status.selected[0]
         self.state.only_part, self.state.words = self.part.value, self.search.value
 
     def sync(self) -> None:
@@ -216,7 +236,9 @@ class Report(Screen):
             control.visible = report is not None
         if not report:
             return
-        self.status.selected, self.part.value = [self.state.only_status], self.state.only_part
+        self.part.value = self.state.only_part
+        for key, chip in self.chips.items():
+            chip.selected = key == self.state.only_status
         drawn = (id(self.state.opened), self.state.only_status, self.state.only_part, self.state.words)
         if drawn == self._drawn:
             return
@@ -249,11 +271,11 @@ class Report(Screen):
         return ft.Container(
             ft.ResponsiveRow([
                 ft.Row([look.sign(test["status"]), ft.Text(test["id"], weight=ft.FontWeight.W_600)],
-                       col={"xs": 5, "md": 2}, spacing=10),
-                ft.Text(test["name"], col={"xs": 7, "md": 3}),
+                       col={"xs": 5, "lg": 2}, spacing=10),
+                ft.Text(test["name"], col={"xs": 7, "lg": 3}),
                 ft.Column([control for control in (ft.Text(told or why, size=13),
                                                    look.soft(why if told else "", 12), look.soft(
-                    test.get("coverage") or "", 12)) if control.value], spacing=2, col={"xs": 12, "md": 7}),
+                    test.get("coverage") or "", 12)) if control.value], spacing=2, col={"xs": 12, "lg": 7}),
             ], vertical_alignment=ft.CrossAxisAlignment.START),
             padding=ft.Padding.symmetric(vertical=10),
             border=ft.Border(top=ft.BorderSide(1, ft.Colors.OUTLINE_VARIANT)))
@@ -290,10 +312,10 @@ class Match(Screen):
             await control.set_up(name)
             return
 
-        async def go() -> None:
-            await control.set_up(name, download=True)
-        self.app.ask_first(f"Download {name}?", f"{size:.1f} GB from Hugging Face. Its SHA-256 is checked, and a "
-                                                "download that breaks off goes on where it stopped.", "Download", go)
+        async def go(metered_ok: bool) -> None:
+            await control.set_up(name, download=True, metered_ok=metered_ok)
+        await self.app.download(name, f"{size:.1f} GB from Hugging Face. Its SHA-256 is checked, and a download that "
+                                      "breaks off goes on where it stopped.", go)
 
     async def cancel(self) -> None:
         self.app.control.cancel()
@@ -374,7 +396,7 @@ class Karo(Screen):
     def build(self) -> list[ft.Control]:
         self.egress = ft.Container()
         self.memory = look.soft("", 13)
-        self.unload = ft.OutlinedButton("Unload Model (Free VRAM)", icon=ft.Icons.EJECT,
+        self.unload = ft.OutlinedButton(f"Unload Model (Free {'Memory' if ON_PHONE else 'VRAM'})", icon=ft.Icons.EJECT,
                                         on_click=self.does(self.free))
         self.voice = ft.Switch(label="Read aloud", value=False, on_change=self.does(self.speak))
         self.chat = ft.Column([], spacing=10)
@@ -412,7 +434,8 @@ class Karo(Screen):
         self.state.voice = self.voice.value
 
     async def get_model(self) -> None:
-        await self.app.control.fetch_karo()
+        control = self.app.control
+        await self.app.download(control.karo_model()[0], None, control.fetch_karo)
 
     async def beat(self) -> None:
         await self.app.control.pulse()
@@ -436,8 +459,9 @@ class Karo(Screen):
             self.egress.content = look.badge(f"NIC-05: {look.WORDS[proof['status']]}", proof["status"],
                                              proof.get("told"))
         held = state.karo_gb
-        self.memory.value = "" if held is None else f"{held:.1f} GB on the card" if held else "0 MB on the card"
-        self.unload.disabled = state.asking or not held
+        self.memory.value = ("loaded" if state.karo_loaded else "not loaded") if held is None or ON_PHONE else \
+            f"{held:.1f} GB on the card" if held else "0 MB on the card"
+        self.unload.disabled = state.asking or not (held or state.karo_loaded)
         name, path = control.known_karo_model()
         fetching = state.working if state.working and state.working.kind == "fetch" else None
         self.fetch.controls = []

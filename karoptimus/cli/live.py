@@ -4,11 +4,14 @@ If the other side closes our input, the work ends the way Ctrl-C ends it: everyt
 deleted, and nothing is judged. That also happens when the window itself dies.
 """
 
+import copy
+import json
 import os
 import signal
 import sys
 import threading
 import time
+from collections.abc import Callable
 from typing import TextIO
 
 from karoptimus.engine.runner import Live
@@ -53,6 +56,21 @@ class Lines(Live):
             self._tell("download", at=at, size=size)
 
 
+class Inside(Lines):
+    """For a window that can't start another program, as on Android. The command runs in one of its threads, and says
+    the same as above without a stream in between."""
+
+    def __init__(self, tell: Callable[[dict], None], clock=time.monotonic):
+        super().__init__(None, clock)
+        self._send, self.result = tell, None
+
+    def _tell(self, kind: str, **more) -> None:
+        self._send(copy.deepcopy({"kind": kind, **more}))
+
+    def answer(self, document: dict) -> None:
+        self.result = json.loads(write_json(document))
+
+
 def end_with_input() -> None:
     """From now on, the end of our input is a Ctrl-C."""
     def wait() -> None:
@@ -62,4 +80,5 @@ def end_with_input() -> None:
             signal.pthread_kill(threading.main_thread().ident, signal.SIGINT)
         else:
             signal.raise_signal(signal.SIGINT)  # Windows wakes the main thread by itself
+    signal.signal(signal.SIGINT, signal.default_int_handler)     # a shell starts programs behind `&` without it
     threading.Thread(target=wait, name="input", daemon=True).start()

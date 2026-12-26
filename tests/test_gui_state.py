@@ -354,7 +354,7 @@ def test_only_the_drawing_files_know_flet():
     for file in (ROOT / "app_flet").glob("*.py"):
         names = {name.name.split(".")[0] for node in ast.walk(ast.parse(file.read_text(encoding="utf-8")))
                  if isinstance(node, ast.Import) for name in node.names}
-        assert ("flet" in names) == (file.name in ("main.py", "look.py", "screens.py")), file.name
+        assert ("flet" in names) == (file.name in ("main.py", "look.py", "screens.py", "awake.py")), file.name
 
 
 def test_no_old_flet_and_no_blocking():

@@ -409,6 +409,19 @@ The tag `v0.3.1-m3` names `4f60a8a`, the green end of Milestone 3. `v0.3.0-m3` s
 - **Choices.** The quick check takes the stand-ins that the catalog names for systems without graphics. A phone's language model is Qwen3 1.7B, or Qwen2.5 0.5B with less than 3.5 GB free.
 - **Not proven: a real phone.** All of this ran against made-up answers of Android. The numbers of the made-up phone say nothing about any real one.
 
+### Step 30: the window on a phone
+
+- [x] The menu stands at the bottom on narrow or low screens, and at the side from 600 by 480 dp on. Nothing locks the direction of the screen, and the content stays clear of the camera and the system's bars.
+- [x] `python tools/gui_smoke.py BUNDLE out/gui --size WxH` measures every control that can be pressed, and fails if one is smaller than 48 dp or wider than the page. With the bundle of the made-up phone, all five screens are drawn in 390x844, 844x390, 600x960, 800x1280 and 1120x780.
+- [x] The pictures showed two faults that no test had: the filter of the results was wider than a phone, and rows of tables broke on a tablet. Both are fixed.
+- [x] Before a download the window looks at the free space, 1.5 times the size, and asks again if the line costs money by the megabyte. On the command line that's `--metered-ok`.
+- [x] An Android app has no second program, so a check runs in a thread there, and Cancel still ends it without a verdict. The screen stays on while something runs. If the person leaves the app, a check stops, because Android slows it down and the speeds would be wrong. A download goes on as a foreground service.
+- [x] Karo answers inside the app. Connections are closed to it exactly while it works on a question.
+- [x] `tests/test_phone_window.py` and `tests/test_gui_state.py` test this without a screen.
+- [x] With steps 29 and 30 on this laptop: `pytest -q` prints `2075 passed, 21 deselected`, `pytest -m hardware -q` prints `6 passed` in 6 min 10 s, and `pytest -m live -q` prints `15 passed` in 5 min 6 s.
+- **Found on the way:** a window that was started behind `&` in a shell could not cancel a check, because such programs begin with Ctrl-C switched off. Fixed for the computers too.
+- **Not proven:** the foreground service, the wake lock and the question about the line on a real phone.
+
 ## What comes next
 
-Step 30: the window on phones and tablets. Then step 31: the first real `.apk` and `.aab`, built by GitHub.
+Step 31: the first real `.apk` and `.aab`, built by GitHub.

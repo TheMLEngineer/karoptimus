@@ -11,12 +11,15 @@ import webbrowser
 from collections.abc import Callable
 from pathlib import Path
 
-from app_flet.jobs import CANCELLED, COMMAND, Job, Mailbox
+from app_flet import jobs
+from app_flet.jobs import CANCELLED, InnerJob, Job, Mailbox
 from app_flet.state import LEVELS, Line, State, Working
+from karoptimus.adapters import here
 from karoptimus.engine import bundle, matcher, setup
 from karoptimus.engine.gguf_meta import read_header
 from karoptimus.engine.gpu_lease import CardNotFree
 from karoptimus.engine.history import default_path
+from karoptimus.engine.room import enough_for
 from karoptimus.karo import session, tts
 from karoptimus.karo.egress import ZeroEgressViolationError
 from karoptimus.karo.worker import WorkerDied, WorkerError
@@ -30,10 +33,16 @@ class Busy(RuntimeError):
     """One thing at a time. Two loads at once would falsify both."""
 
 
+class NoRoom(RuntimeError):
+    """The file and half of it again don't fit."""
+
+
 class Control:
-    def __init__(self, folder: Path | None = None, command: tuple[str, ...] = COMMAND,
+    def __init__(self, folder: Path | None = None, command: tuple[str, ...] | None = None,
                  models_folder: Path | None = None, new_session: Callable = session.Session,
-                 free_card_gb: Callable[[], float | None] | None = None):
+                 free_card_gb: Callable[[], float | None] | None = None,
+                 free_phone_gb: Callable[[], float | None] | None = None,
+                 metered: Callable[[], bool | None] = here.metered):
         self._catalog = registry.installed()
         self._part_of = {test["id"]: test["part"] for test in self._catalog["tests"]}
         self.parts = list(dict.fromkeys(self._part_of.values()))
@@ -42,7 +51,8 @@ class Control:
         self._folder = folder or default_path().parent / "runs"
         self._command, self._new_session = command, new_session
         self._models_folder, self._free_card_gb = models_folder, free_card_gb or _free_card_gb
-        self._job: Job | None = None
+        self._free_phone_gb, self._metered = free_phone_gb or _free_phone_gb, metered
+        self._job: Job | InnerJob | None = None
         self._out: Path | None = None
         self._talk: session.Session | None = None
         self._karo_model: tuple[str, Path | None] | None = None
@@ -53,13 +63,14 @@ class Control:
 
     # ---- Jobs ----
 
-    async def _start(self, working: Working, arguments: list[str]) -> None:
+    async def _start(self, working: Working, arguments: list[str], downloads: bool = False) -> None:
         if self.state.working or self.state.asking:
             raise Busy("something is running already")
+        working.downloads = downloads
         self.state.working, self.state.message = working, ""
         try:
             await self.unload()         # the run would end Karo anyway. This way it goes politely
-            self._job = Job(arguments, self.mail.put, self._command)
+            self._job = jobs.start(arguments, self.mail.put, self._command)
         except BaseException:
             self.state.working = None
             raise
@@ -86,24 +97,49 @@ class Control:
         await self._start(Working("pulse", "Pulse", level="pulse"),
                           ["pulse", "--html", "--bundle", str(self._new_file("pulse"))])
 
-    async def set_up(self, model: str | None = None, download: bool = False) -> None:
+    # ---- Downloads ----
+
+    def before_download(self, name: str) -> str | None:
+        """What the person has to agree to first, in a sentence: this line costs money. None: nothing. It raises
+        NoRoom if one and a half times the file doesn't fit."""
+        size = next(model["size_bytes"] for model in installed_models() if model["id"] == name)
+        folder = self._models()
+        folder.mkdir(parents=True, exist_ok=True)
+        if problem := enough_for(folder, size):
+            raise NoRoom(f"{name} isn't fetched: {problem}.")
+        if self._metered():
+            return (f"You aren't on Wi-Fi. {name} is {size / 1e9:.1f} GB, and this line costs money by the megabyte. "
+                    "On Wi-Fi it costs nothing, and a download that broke off goes on there.")
+        return None
+
+    async def set_up(self, model: str | None = None, download: bool = False, metered_ok: bool = False) -> None:
         """Four gates for one model: a name from the list, or the person's own file."""
         if not self.state.bundle:
             raise ValueError("a report is needed first")
         which = ["--own", str(self.state.own)] if model is None else ["--model", model]
         self.state.setup = None
         await self._start(Working("setup", f"Try {model or self.state.own.name}"),
-                          ["setup", "--report", str(self.state.bundle), *which, *(["--download"] if download else [])])
+                          ["setup", "--report", str(self.state.bundle), *which, *(["--download"] if download else []),
+                           *(["--metered-ok"] if metered_ok else [])], downloads=download)
 
-    async def fetch_karo(self) -> None:
+    async def fetch_karo(self, metered_ok: bool = False) -> None:
         name = self.karo_model()[0]
-        await self._start(Working("fetch", f"Fetch {name}"), ["fetch", name])
+        await self._start(Working("fetch", f"Fetch {name}"),
+                          ["fetch", name, *(["--metered-ok"] if metered_ok else [])], downloads=True)
 
     def cancel(self) -> None:
         if self._job and self.state.working and not self.state.working.cancelling:
             self.state.working.cancelling = True
             self.state.working.said = "Stopping"
             self._job.cancel()
+
+    def left_the_screen(self) -> None:
+        """Only phones call this. Android slows down an app that nobody sees, so the speeds of a run would be wrong.
+        Then no verdict is better than a wrong one. A download goes on."""
+        working = self.state.working
+        if working and working.kind in ("run", "pulse") and not working.cancelling:
+            working.left = True
+            self.cancel()
 
     def deliver(self) -> bool:
         """Takes the letters and changes the state. True if there was something new."""
@@ -146,7 +182,8 @@ class Control:
             return
         state, self.state.working, self._job = self.state, None, None
         if letter["code"] == CANCELLED:
-            state.message, state.then_match = f"{working.title} was stopped. Nothing was judged.", False
+            why = " because KarOptimus left the screen" if working.left else ""
+            state.message, state.then_match = f"{working.title} was stopped{why}. Nothing was judged.", False
             if state.screen == "live":
                 state.screen = "choose"
         elif letter["result"] is None or "error" in letter["result"]:
@@ -241,7 +278,7 @@ class Control:
     # ---- Karo ----
 
     def karo_model(self) -> tuple[str, Path | None]:
-        return session.choose(self._free_card_gb(), self.is_here)
+        return session.choose(self._free_card_gb(), self.is_here, self._free_phone_gb())
 
     def known_karo_model(self) -> tuple[str, Path | None]:
         """For drawing. The card is asked once and not three times a second, and again after each job."""
@@ -291,8 +328,10 @@ class Control:
 
     def look_at_karo(self) -> None:
         """The arbiter ends an idle worker by itself. The window should notice."""
-        if self._talk and not self.state.asking and self._talk.arbiter.pid is None:
-            self.state.karo_gb = 0.0
+        state = self.state
+        state.karo_loaded = bool(self._talk and self._talk.arbiter.pid is not None)
+        if self._talk and not state.asking and not state.karo_loaded:
+            state.karo_gb = 0.0
 
     def facts(self) -> list[str]:
         """The verdict and each FAIL or NOTE, straight from the report. They always stand below Karo's answers."""
@@ -315,8 +354,14 @@ class Control:
         self._end_talk()
 
 
+def _free_phone_gb() -> float | None:
+    if here.NAME != "android":
+        return None
+    found = here.sensors().memory_gb()
+    return found[0] if found else 0.0
+
+
 def _free_card_gb() -> float | None:
-    from karoptimus.adapters import here
     card = here.card()
     if card is None:
         return None

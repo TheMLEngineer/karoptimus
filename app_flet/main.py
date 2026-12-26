@@ -1,8 +1,9 @@
-"""One window for Linux, Windows and macOS. `karoptimus-gui` or `python -m app_flet` opens it."""
+"""One window for Linux, Windows, macOS and Android. `karoptimus-gui` or `python -m app_flet` opens it."""
 
 import argparse
 import asyncio
 import os
+import sys
 from collections.abc import Callable
 from pathlib import Path
 
@@ -13,10 +14,13 @@ except ImportError as error:
                      "karoptimus[gui]") from error
 
 from app_flet import look
+from app_flet.awake import Awake
 from app_flet.control import Busy, Control
 from app_flet.screens import SCREENS
 from karoptimus import __version__
+from karoptimus.adapters import here
 
+ON_PHONE = here.NAME == "android"
 BEAT_S = 0.3            # the window looks into the mailbox about three times a second
 MENU = (("choose", "Choose", ft.Icons.PLAYLIST_PLAY), ("live", "Live run", ft.Icons.SPEED),
         ("report", "Report", ft.Icons.FACT_CHECK_OUTLINED), ("match", "AI", ft.Icons.AUTO_AWESOME_OUTLINED),
@@ -26,7 +30,7 @@ MENU = (("choose", "Choose", ft.Icons.PLAYLIST_PLAY), ("live", "Live run", ft.Ic
 class App:
     def __init__(self, page: ft.Page, control: Control | None = None):
         self.page, self.control = page, control or Control()
-        self.files = ft.FilePicker()        # one for the whole life of the window
+        self.files, self.awake = ft.FilePicker(), Awake()      # one of each for the whole life of the window
         self.screens = {screen.name: screen(self) for screen in SCREENS}
         names = [name for name, _, _ in MENU]
         self.rail = ft.NavigationRail(
@@ -45,17 +49,21 @@ class App:
         self.open_now = True
 
     def show(self) -> None:
-        self.page.add(ft.SafeArea(ft.Row([self.rail, self.line, ft.Container(
-            ft.Column([self.told, self.body], expand=True), padding=20, expand=True)],
+        self.room = ft.Container(ft.Column([self.told, self.body], expand=True), expand=True)
+        self.page.add(ft.SafeArea(ft.Row([self.rail, self.line, self.room],
             expand=True, vertical_alignment=ft.CrossAxisAlignment.STRETCH), expand=True))
         self.page.on_resize = lambda _: self.fit()
         self.page.on_disconnect = self.page.on_close = lambda _: self.close()
+        if ON_PHONE:
+            self.page.on_app_lifecycle_state_change = self.leave
         self.fit()
         self.page.run_task(self.beat)
 
     def fit(self) -> None:
-        """A menu at the side on wide windows, and at the bottom on phones."""
-        wide = (self.page.width or look.WIDE) >= look.WIDE
+        """A menu at the side on tablets and computers, and at the bottom on phones. Called again whenever somebody
+        turns, folds or resizes it."""
+        wide = (self.page.width or look.WIDE) >= look.WIDE and (self.page.height or look.TALL) >= look.TALL
+        self.room.padding = 20 if wide else 12
         self.rail.visible = self.line.visible = wide
         self.page.navigation_bar = None if wide else self.bar
         self.sync()
@@ -80,10 +88,19 @@ class App:
     async def beat(self) -> None:
         while self.open_now:
             await asyncio.sleep(BEAT_S)
-            before = self.control.state.karo_gb
+            state = self.control.state
+            before = state.karo_gb, state.karo_loaded
             self.control.look_at_karo()
-            if self.control.deliver() or self.control.state.karo_gb != before:
+            if self.control.deliver() or (state.karo_gb, state.karo_loaded) != before:
                 self.sync()
+            try:
+                await self.awake.follow(state.working)
+            except Exception as error:      # the work goes on without it, as long as the app stays on the screen
+                print(f"awake: {type(error).__name__}: {error}", file=sys.stderr, flush=True)
+
+    def leave(self, event: ft.AppLifecycleStateChangeEvent) -> None:
+        if event.state in (ft.AppLifecycleState.HIDE, ft.AppLifecycleState.PAUSE):
+            self.control.left_the_screen()
 
     async def do(self, action: Callable, *arguments) -> None:
         """Everything a button starts goes through here, so that an error becomes a sentence."""
@@ -111,6 +128,20 @@ class App:
             actions=[ft.TextButton("Not now", on_click=lambda _: self.page.pop_dialog()),
                      ft.FilledButton(yes, on_click=go)]))
 
+    async def download(self, name: str, text: str | None, action: Callable) -> None:
+        """Looks at the room and at the line before anything is fetched. `action` gets True if the person has agreed
+        to pay for the line. `text` is None where the button has said everything already."""
+        costs = self.control.before_download(name)
+
+        async def go() -> None:
+            await action(costs is not None)
+        if costs:
+            self.ask_first("Use mobile data?", costs, "Download anyway", go)
+        elif text:
+            self.ask_first(f"Download {name}?", text, "Download", go)
+        else:
+            await go()
+
     def close(self) -> None:
         if self.open_now:
             self.open_now = False
@@ -122,8 +153,9 @@ def configure_page(page: ft.Page) -> None:
     page.padding = 0
     page.theme, page.dark_theme = look.themes()
     page.theme_mode = ft.ThemeMode.SYSTEM
-    page.window.width, page.window.height = 1120, 780
-    page.window.min_width, page.window.min_height = 380, 560
+    if not ON_PHONE:
+        page.window.width, page.window.height = 1120, 780
+        page.window.min_width, page.window.min_height = 380, 560
 
 
 def main(page: ft.Page) -> None:
