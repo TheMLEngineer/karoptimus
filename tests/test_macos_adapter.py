@@ -1,0 +1,229 @@
+"""The macOS adapter without a Mac: what its libraries and tools answer is a table of bytes or a text, and here those
+are written by hand. The same code meets a real Mac in test_this_machine.py."""
+
+import json
+import plistlib
+import struct
+import subprocess
+from datetime import datetime
+from types import SimpleNamespace
+
+import pytest
+
+from karoptimus.adapters.base import NotChecked
+from karoptimus.adapters.macos import api, logs, metal, network, sensors, storage
+from karoptimus.adapters.macos.probes import heat
+from karoptimus.adapters.shared.doors import LISTEN, going_out, open_listeners
+from karoptimus.engine.judge import judge_test
+from karoptimus.registry.load import installed
+
+TESTS = {test["id"]: test for test in installed()["tests"]}
+
+
+# ---- Heat, power, memory ----
+
+def test_what_pmset_says():
+    plugged = "Now drawing from 'AC Power'\n -InternalBattery-0 (id=1)\t85%; charging; 0:40 remaining present: true\n"
+    assert (sensors.read_mains(plugged), sensors.read_charge(plugged)) == (True, 85.0)
+    alone = "Now drawing from 'Battery Power'\n -InternalBattery-0 (id=1)\t7%; discharging\n"
+    assert (sensors.read_mains(alone), sensors.read_charge(alone)) == (False, 7.0)
+    desktop = "Now drawing from 'AC Power'\n"
+    assert (sensors.read_mains(desktop), sensors.read_charge(desktop)) == (True, None)
+    assert sensors.read_mains("") is None and sensors.read_charge("") is None
+
+
+def test_the_limit_of_speed():
+    assert sensors.read_speed_limit("CPU_Scheduler_Limit \t= 100\n\tCPU_Speed_Limit \t= 62\n") == 62
+    assert sensors.read_speed_limit("Note: No thermal warning level has been recorded\n") is None
+
+
+@pytest.mark.parametrize(("state", "told", "slow"), [
+    (0, "", False), (1, "", False), (2, "", True), (3, "", True), (0, "CPU_Speed_Limit = 80", True),
+    (None, "CPU_Speed_Limit = 100", False), (None, "", None)])
+def test_from_a_serious_state_on_the_chips_are_held_back(monkeypatch, state, told, slow):
+    monkeypatch.setattr(api, "machine_info", lambda *_: state)
+    monkeypatch.setattr(api, "text", lambda *_, **__: told)
+    found = sensors.Sensors()
+    assert found.slowed_down() is slow
+    look = found.cpu()
+    assert look.values == ({} if slow is None else {"throttle": ["THERMAL"] if slow else []})
+    assert look.missing["temp_c"] == "NO_SENSOR" and look.missing["power_w"] == "PRIVILEGE"
+
+
+def test_a_tool_is_asked_every_two_seconds_at_most(monkeypatch):
+    asked, now = [], [0.0]
+    monkeypatch.setattr(api, "text", lambda *command, **_: asked.append(command) or "Now drawing from 'AC Power'")
+    found = sensors.Sensors(clock=lambda: now[0])
+    for tenth in range(40):
+        now[0] = tenth / 10
+        assert found.on_mains() is True
+    assert len(asked) == 2
+
+
+def test_the_battery_and_the_lid():
+    told = plistlib.dumps([{"DesignCapacity": 6000, "AppleRawMaxCapacity": 5100, "Voltage": 12000, "Serial": "x"}])
+    assert sensors.read_battery(told) == (61.2, 72.0)
+    for silent in (b"", b"no list", plistlib.dumps([]), plistlib.dumps([{"DesignCapacity": 6000}])):
+        assert sensors.read_battery(silent) is None
+    assert sensors.read_lid('  "AppleClamshellState" = Yes') is True
+    assert sensors.read_lid('  "AppleClamshellState" = No') is False and sensors.read_lid("") is None
+
+
+def test_the_counters_of_the_memory():
+    told = struct.pack("<4I9Q2I4Q4IQ", 1000, 5000, 2000, 700, *range(9), 1, 2, 11, 12, 4321, 14, 5, 6, 7, 8, 9)
+    assert len(told) == 38 * 4
+    assert sensors.read_memory(told, 16384) == (3000 * 16384 / 1e9, 4321)
+
+
+def cool(monkeypatch, looks: list[dict], test_id: str):
+    way = {"COOL-02": heat.levels_off, "COOL-03": heat.brakes_of_this_run}[test_id]
+    seen = SimpleNamespace(late={"cpu": looks}, load_s=900, once=lambda plant, real: SimpleNamespace(
+        plant=plant, real=real))
+    monkeypatch.setattr(heat, "heat_run", lambda _: seen)
+    bench = SimpleNamespace(started=0, run=SimpleNamespace(sidecar=SimpleNamespace(since=lambda *_: looks)))
+    found = way(bench)
+    lines = {phase: {"phase": phase, "metrics": result.metrics, **result.fields()} | {
+        "mode": "RUN:LIMITED", "limited": "words only"} for phase, result in (("plant", found.plant),
+                                                                              ("real", found.real))}
+    return judge_test(TESTS[test_id], 0, lines["plant"], lines["real"], False)
+
+
+@pytest.mark.parametrize("test_id", ["COOL-02", "COOL-03"])
+def test_heat_in_words_never_becomes_an_ok_that_nobody_measured(monkeypatch, test_id):
+    """Without degrees the marks can't say OK. That the system slowed down is seen all the same."""
+    assert cool(monkeypatch, [{"throttle": []}] * 5, test_id) == ("NOT_CHECKED", "NO_SENSOR")
+    assert cool(monkeypatch, [{"throttle": []}, {"throttle": ["THERMAL"]}], test_id) == ("NOTE", None)
+    with pytest.raises(NotChecked):
+        cool(monkeypatch, [{}], test_id)
+
+
+# ---- Graphics ----
+
+def test_what_the_graphics_chip_tells():
+    told = plistlib.dumps([{"model": "Apple M4", "PerformanceStatistics": {
+        "Device Utilization %": 37, "In use system memory": 2_500_000_000, "name": "x"}}])
+    assert metal.read_statistics(told) == {"Device Utilization %": 37, "In use system memory": 2_500_000_000}
+    assert metal.read_statistics(b"") == metal.read_statistics(b"<broken") == {}
+
+
+def test_a_mac_without_a_chip_for_us_is_never_asked(monkeypatch):
+    """Metal gives nil in a session without a screen. A question to nil would end the whole program."""
+    monkeypatch.setattr(api, "function", lambda *_: lambda *_: None)
+    assert metal.find_device() is None and sensors.find_card() is None
+    monkeypatch.undo()
+    assert api.send(0, "name") is None and api.send(None, "name") is None
+
+
+def test_the_smaller_of_two_limits_counts(monkeypatch):
+    card = metal.MacCard(1, lambda: (10.0, 34.4))
+    monkeypatch.setattr(api, "send", lambda *_: 22_900_000_000)
+    monkeypatch.setattr(api, "number", lambda name: 0)
+    monkeypatch.setattr(metal, "_statistics", lambda: {"In use system memory": 2_900_000_000})
+    assert card.memory_gb() == (10.0, 22.9)     # other programs hold the rest
+    card._available = lambda: (30.0, 34.4)
+    assert card.memory_gb() == (20.0, 22.9)
+    monkeypatch.setattr(api, "number", lambda name: 28_000 if name == "iogpu.wired_limit_mb" else None)
+    assert card.limit_gb() == pytest.approx(29.36, abs=0.01)      # the owner's own setting goes first
+    card._available = lambda: None
+    assert card.memory_gb() is None
+
+
+# ---- Drive ----
+
+def test_the_way_to_the_drive_and_its_word():
+    assert storage.read_bus({"BusProtocol": "Apple Fabric"}) == "nvme" and storage.read_bus({}) == "unknown"
+    assert storage.read_bus({"BusProtocol": "USB"}) == "usb"
+    assert storage.read_smart_status({"SMARTStatus": "Verified"}) is True
+    assert storage.read_smart_status({"SMARTStatus": "Failing"}) is False
+    assert storage.read_smart_status({"SMARTStatus": "Not Supported"}) is None
+
+
+def test_smartctl_tells_more_if_somebody_has_it(monkeypatch):
+    page = {"critical_warning": 0, "media_errors": 3, "available_spare": 100, "available_spare_threshold": 5,
+            "percentage_used": 2, "temperature": 30}
+    told = json.dumps({"serial_number": "secret", "nvme_smart_health_information_log": page})
+    record = storage.read_smartctl(told)
+    assert record["media_errors"] == 3 and record["spare_thresh"] == 5 and "secret" not in str(record)
+    for silent in ("", "no json", "{}", told.replace("media_errors", "x")):
+        assert storage.read_smartctl(silent) is None
+    monkeypatch.setattr(storage, "_drive", lambda: {"SMARTStatus": "Verified", "DeviceIdentifier": "disk0"})
+    monkeypatch.setattr(storage.shutil, "which", lambda _: "/opt/homebrew/bin/smartctl")
+    monkeypatch.setattr(api, "text", lambda *_, **__: "")       # it's here, but it may not read
+    assert storage.drive_record() == {"health_ok": True, "source": "what macOS says about the drive"}
+    monkeypatch.setattr(storage, "_drive", dict)
+    with pytest.raises(NotChecked):
+        storage.drive_record()
+
+
+# ---- Connections ----
+
+def socket_info(kind: int, local: bytes, far: bytes, state: int = 4, v6: bool = False) -> bytes:
+    def padded(address: bytes) -> bytes:
+        return bytes(16 - len(address)) + address
+    addresses = struct.pack("<iiQIIBB2xI", 443, 50000, 1, 0, 0, 2 if v6 else 1, 64, 0) + padded(far) + padded(local)
+    return (bytes(network.HEAD - 8) + struct.pack("<iI", kind, 0) + addresses + bytes(16)
+            + struct.pack("<i", state) + bytes(200))
+
+
+def test_sockets_as_the_kernel_describes_them():
+    here, there, home = bytes([192, 168, 0, 5]), bytes([93, 184, 216, 34]), bytes([127, 0, 0, 1])
+    rows = [network.read_socket(told, 9, number) for number, told in enumerate((
+        socket_info(network.TCP, here, there), socket_info(network.TCP, bytes(4), bytes(4), network.LISTENS),
+        socket_info(network.TCP, home, home), socket_info(network.INTERNET, here, there),
+        socket_info(network.INTERNET, bytes(4), bytes(4)), socket_info(3, here, there),
+        socket_info(network.TCP, bytes(15) + b"\1", bytes(15) + b"\1", v6=True),
+        socket_info(network.TCP, b"\x20\1" + bytes(14), b"\x20\1" + bytes(13) + b"\7", v6=True)))]
+    assert rows[5] is None      # a socket between two programs of this machine
+    rows = [row for row in rows if row]
+    keys = {row["inode"] for row in rows}
+    assert (rows[0]["local"], rows[0]["far"]) == ("192.168.0.5", "93.184.216.34") and len(keys) == 7
+    assert [row["state"] == LISTEN for row in rows] == [False, True, *[False] * 5]
+    assert open_listeners(rows, keys) == 1
+    assert going_out(rows, keys) == {rows[place]["inode"] for place in (0, 3, 6)}
+
+
+def test_the_router():
+    assert network.read_router("   route to: default\n    gateway: 192.168.64.1\n  interface: en0\n") == "192.168.64.1"
+    assert network.read_router("route: writing to routing socket: not in table") is None
+
+
+# ---- Logs ----
+
+def test_lines_of_the_log():
+    told = "\n".join(json.dumps(entry) for entry in (
+        {"eventMessage": "disk0s2: I/O error."}, {"eventMessage": "ECC: corrected error at 5"}, {"count": 2},
+        {"eventMessage": "IOGPU: GPU Restart"}, {"eventMessage": "nothing special"})) + "\nnoise"
+    lines = logs.read_lines(told)
+    assert len(lines) == 4 and logs.count_errors(lines) == (1, 2)
+    assert logs.count_errors([logs.PLANTED_NEW]) == logs.count_errors([logs.PLANTED_OLD]) == (0, 1)
+
+
+def test_a_log_that_nobody_may_read_is_no_clean_log(monkeypatch):
+    monkeypatch.setattr(api, "tool", lambda *words, **_: subprocess.CompletedProcess(words, 64, b"", b"Must be admin"))
+    with pytest.raises(NotChecked) as told:
+        logs.new_lines(0)
+    assert told.value.reason_code == "PRIVILEGE"
+
+
+def test_reports_about_crashes(monkeypatch, tmp_path):
+    for name in ("panic-full-2026-12-01.panic", "gpuEvent-app-2026-12-01.ips", "Safari-2026-12-01.ips"):
+        (tmp_path / name).write_text("x")
+    monkeypatch.setattr(logs, "REPORTS", (tmp_path, tmp_path / "missing"))
+    monkeypatch.setattr(api, "text", lambda *_, **__: "")
+    assert logs.hard_resets(30) == (1, 0) and logs.count_errors(logs.old_lines(30)) == (0, 1)
+
+    class Closed:
+        def iterdir(self):
+            raise PermissionError
+    monkeypatch.setattr(logs, "REPORTS", (tmp_path, Closed()))
+    with pytest.raises(NotChecked) as told:
+        logs.old_lines(30)
+    assert told.value.reason_code == "PRIVILEGE"
+
+
+def test_starts_without_a_year():
+    told = ("reboot time                                Fri Dec 26 08:00\n"
+            "reboot time                                Tue Dec  2 08:00\n"
+            "reboot time                                Mon Jan  5 08:00\n\nwtmp begins Mon Jan  5 08:00\n")
+    assert logs.count_starts(told, 30, datetime(2026, 12, 26, 12)) == 2
+    assert logs.count_starts(told, 30, datetime(2027, 1, 6, 12)) == 2     # December was last year by then
