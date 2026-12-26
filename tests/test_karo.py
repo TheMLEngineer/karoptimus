@@ -214,11 +214,25 @@ def test_the_kernels_own_table_shows_a_planted_socket():
         with pytest.raises(NotImplementedError), egress.watched():
             pass
         return
+    before = egress.outside_now()
+    with egress.planted_connection() as planted:
+        assert len(egress.outside_now() - before) == (1 if planted else 0)
     with egress.watched() as watcher:
-        before = egress.outside_now()
-        with egress.planted_connection() as planted:
-            assert len(egress.outside_now() - before) == (1 if planted else 0)
+        pass
     assert watcher.plants_caught and watcher.proof().status == "OK"
+
+
+def test_a_connection_in_the_middle_of_a_conversation_is_seen():
+    """The test before this one once opened its connection while the watcher looked on, and then expected an OK. The
+    watcher was right to say FAIL, whenever it was quick enough."""
+    if not LINUX:
+        return
+    with egress.watched() as watcher, egress.planted_connection() as planted:
+        end = time.monotonic() + 10
+        while planted and not watcher.seen and time.monotonic() < end:
+            time.sleep(0.01)
+    assert watcher.proof().status == ("FAIL" if planted else "OK")
+    assert watcher.proof().external_connections == (1 if planted else 0)
 
 
 def test_children_are_watched_too():
