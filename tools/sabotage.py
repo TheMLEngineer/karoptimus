@@ -15,7 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 COPY = ROOT / ".sabotage"
-PARTS = ("karoptimus", "tests", "tools", "spec", "pyproject.toml")
+PARTS = ("karoptimus", "app_flet", "tests", "tools", "spec", "pyproject.toml")
 
 # What is broken, where, the code before, the code after.
 SABOTAGES = [
