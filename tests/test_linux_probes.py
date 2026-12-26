@@ -20,6 +20,11 @@ for module in MODULES:
     __import__(f"karoptimus.adapters.shared.probes.{module}")
 from karoptimus.adapters.shared.probes import graphics, heat, host, readings  # noqa: E402
 
+
+def below(value):
+    return np.nextafter(value, -np.inf).item()
+
+
 TESTS = {test["id"]: test for test in installed()["tests"]}
 
 
@@ -164,6 +169,22 @@ def test_a_second_point_turns_a_guess_into_a_measurement():
     better = roofline.refine(start, (small, speed(small)), (large, speed(large)))
     assert better.eta_w == pytest.approx(0.9, abs=0.02) and better.t0_ms == pytest.approx(0.7, abs=0.05)
     assert roofline.refine(start, (small, 500), (chat, 600)) == start       # longer and faster: that point is wrong
+
+
+def test_the_second_model_must_be_large_and_its_share_stays_in_bounds():
+    small, large = roofline.Load(0.4), roofline.Load(5)
+    start = roofline.calibrate(500, 500, small)
+
+    def with_second(load, share):       # a machine whose true share is `share`
+        tok_s = 1000 / (1000 / 500 + 1000 * (load.weights_gb - 0.4) / (share * 500))
+        return roofline.refine(start, (small, 500), (load, tok_s))
+    for true, found in ((0.93, 0.93), (0.98, 0.98), (1.15, 0.98), (0.50, 0.50), (0.30, 0.50)):
+        better = with_second(large, true)
+        assert better.eta_w == pytest.approx(found) and better.eta_kv == pytest.approx(0.8 * found)
+        assert better.t0_ms >= 0
+    assert with_second(roofline.Load(2.0), 0.93).eta_w == pytest.approx(0.93)       # exactly at the limit
+    assert with_second(roofline.Load(below(2.0)), 0.93) == start                    # a smaller one changes nothing
+    assert with_second(large, 5.0) == start                                         # faster than the memory
 
 
 def test_a_machine_that_is_better_than_usual_has_no_negative_overhead():

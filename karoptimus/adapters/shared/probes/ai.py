@@ -46,7 +46,8 @@ def shares(machine: roofline.Machine, flash_attn: bool) -> list[dict]:
 
 @probe("AI-01")
 def the_forecast(bench: Bench, tokens: int = 256) -> Found:
-    """t0 comes from this machine's best runs. On the first day it's measured with one text and used on another."""
+    """t0 comes from this machine's best runs. On the first day it's measured with one text and used on another.
+    If a model of another size ran here before, eta_w is measured too and no longer the usual value."""
     if bench.run.level == "PULSE":
         tokens = 96
     engine, header, go_on = bench.engine(), bench.header(), bench.run.go_on
@@ -59,11 +60,17 @@ def the_forecast(bench: Bench, tokens: int = 256) -> Found:
     known = bench.run.history.reference(name, higher_is_better=False)
     bench.run.values[name] = now.t0_ms
     machine = replace(now, t0_ms=known) if known else now
+    bench.run.facts["speed"] = load.point(bench.model_name(), first, gb_s)
+    second = bench.run.history.other_speed(load.weights_gb)
+    if second:
+        mine = load, 1000 / roofline.token_ms(machine, load)
+        machine = roofline.refine(machine, *sorted((mine, second), key=lambda point: point[0].weights_gb))
     plan = roofline.forecast(machine, load)
 
     def measured(speeds: list[float], first_ms: float) -> Measurement:
         tok_s = statistics.median(speeds)
         source = "this machine's best runs" if known else "another text in this run"
+        source += ", eta_w from a second model" if second else ""
         return Measurement([metric("forecast_ratio", tok_s / plan.forecast_tok_s, "ratio", 3),
                             metric("share_of_limit", tok_s / plan.limit_tok_s, "ratio", 3),
                             metric("tok_s", tok_s, "tok/s", 1),

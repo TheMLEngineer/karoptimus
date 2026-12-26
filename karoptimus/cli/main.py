@@ -15,7 +15,7 @@ from pathlib import Path
 from karoptimus import __version__, sysprobe
 from karoptimus.adapters import mock_replay
 from karoptimus.cli import live
-from karoptimus.engine import autostart, bundle, downloader, faults, gpu_lease, matcher, pulse, runner, setup
+from karoptimus.engine import autostart, bundle, downloader, faults, gpu_lease, matcher, pulse, roofline, runner, setup
 from karoptimus.engine.gguf_meta import read_header
 from karoptimus.engine.history import History, default_path
 from karoptimus.engine.judge import judge
@@ -353,7 +353,13 @@ def set_up(arguments: argparse.Namespace) -> int:
                                                          arguments.context, kind,
                                                          _download_teller(arguments, model["id"]))) for model in wanted]
         done = setup.set_up(choices, matcher.memory(report).machine, _teller(arguments))
-    _say(arguments, "\n".join(done.lines()), done.document())
+    lines = done.lines()
+    if done.outcome == "ready":         # a clean measurement, so later runs may use it for their forecast
+        point = done.tried[-1].point
+        History().add(utc_now(), True, {}, {}, "SETUP", {"speed": point})
+        if point["weights_gb"] >= roofline.SECOND_MODEL_GB:
+            lines.append("The next run uses this speed to forecast large models better.")
+    _say(arguments, "\n".join(lines), done.document())
     return 0 if done.outcome == "ready" else 1
 
 

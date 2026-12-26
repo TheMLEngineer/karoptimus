@@ -13,6 +13,8 @@ from dataclasses import dataclass, replace
 GPU_ETA_W, CPU_ETA_W = 0.80, 0.70       # what a chip reaches of its measured copy speed while it reads weights
 KV_SHARE = 0.80                         # reading the chat memory is so much less even than reading the weights
 KV_WITHOUT_FLASH = 0.45                 # and worse if the attention scores are written out and read again
+SECOND_MODEL_GB = 2.0                   # weights from which a model spends nearly all its time reading
+ETA_W_LEAST, ETA_W_MOST = 0.50, 0.98    # a measured share outside of this is a disturbed measurement
 KV_BYTES = {"F16": 2.0, "Q8_0": 34 / 32, "Q4_0": 18 / 32}       # per value, with the scales of the packed kinds
 
 
@@ -26,6 +28,11 @@ class Load:
     @property
     def gb(self) -> float:
         return self.weights_gb + self.kv_gb + self.scores_gb
+
+    def point(self, model: str, tok_s: float, gb_s: float) -> dict:
+        """One measured speed, as the history keeps it for later forecasts."""
+        return {"model": model, "tok_s": tok_s, "gb_s": gb_s, "weights_gb": self.weights_gb, "kv_gb": self.kv_gb,
+                "scores_gb": self.scores_gb}
 
 
 @dataclass(frozen=True)
@@ -84,19 +91,23 @@ def calibrate(tok_s: float, gb_s: float, load: Load, on_card: bool = True, flash
 
 def refine(machine: Machine, first: tuple[Load, float], second: tuple[Load, float]) -> Machine:
     """A second point, load and tokens per second, turns a usual share into a measured one: the one of the weights if
-    another, larger model ran, the one of the chat memory after a longer chat. A point that can't be right changes
-    nothing."""
+    a larger model ran, at least 2 GB, and the one of the chat memory after a longer chat. A point that can't be right
+    changes nothing."""
     (one, one_tok_s), (two, two_tok_s) = first, second
     more_ms, more_w = 1000 / two_tok_s - 1000 / one_tok_s, two.weights_gb - one.weights_gb
-    ratio = machine.eta_kv / machine.eta_w
-    if more_w >= 1:
+    ratio, other_model = machine.eta_kv / machine.eta_w, two.weights_gb >= SECOND_MODEL_GB > one.weights_gb
+    if other_model:
         more_gb = more_w + (two.kv_gb + two.scores_gb - one.kv_gb - one.scores_gb) / ratio
     else:
         more_gb = two.kv_gb + two.scores_gb - one.kv_gb - one.scores_gb
-    if more_ms <= 0 or more_gb <= 0:
+    if more_ms <= 0 or more_gb <= 0 or (more_w and not other_model):
         return machine
     share = 1000 * more_gb / (more_ms * machine.gb_s)
     if not 0.05 <= share <= 1.2:
         return machine
-    found = replace(machine, eta_w=share, eta_kv=share * ratio) if more_w >= 1 else replace(machine, eta_kv=share)
+    if other_model:
+        share = min(ETA_W_MOST, max(ETA_W_LEAST, share))
+        found = replace(machine, eta_w=share, eta_kv=share * ratio)
+    else:
+        found = replace(machine, eta_kv=share)
     return replace(found, t0_ms=max(0.0, 1000 / one_tok_s - token_ms(replace(found, t0_ms=0.0), one)))

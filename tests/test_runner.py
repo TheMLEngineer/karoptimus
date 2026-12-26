@@ -10,6 +10,7 @@ from karoptimus.adapters.base import Found, Measurement, NotChecked, metric
 from karoptimus.cli.main import main
 from karoptimus.engine import faults, runner
 from karoptimus.engine.history import History
+from karoptimus.engine.roofline import Load
 from karoptimus.engine.telemetry import Look, Source
 from karoptimus.engine.watchdog import Reading
 
@@ -169,6 +170,19 @@ def test_the_history_keeps_only_clean_runs_as_reference(tmp_path):
     (tmp_path / "deep/pulse.db").write_text("{broken", encoding="utf-8")
     assert History(tmp_path / "deep/pulse.db").runs == []
     assert (tmp_path / "deep/pulse.db.broken-1").read_text(encoding="utf-8") == "{broken"
+
+
+def test_the_history_finds_the_speed_of_a_model_of_the_other_class(tmp_path):
+    history = History(tmp_path / "pulse.db")
+    assert history.other_speed(0.4) is None
+    for clean, weights, tok_s in ((True, 0.4, 500.0), (True, 2.4, 140.0), (True, 2.4, 90.0), (True, 2.4, 142.0),
+                                  (True, 2.4, 141.0), (True, 2.0, 170.0), (False, 9.0, 10.0)):
+        history.add("2026-12-26T00:00:00Z", clean, {}, {}, "SETUP",
+                    {"speed": Load(weights).point("a", tok_s, 500.0)})
+    history.add("2026-12-26T00:00:00Z", True, {}, {}, "L1_SMOKE", {})
+    again = History(tmp_path / "pulse.db")
+    assert again.other_speed(0.4) == (Load(2.4), 141.0)     # the largest clean one, the middle of its last three
+    assert again.other_speed(2.0) == (Load(0.4), 500.0)
 
 
 def test_the_command_writes_a_bundle_that_replays(tmp_path, monkeypatch, capsys):

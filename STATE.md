@@ -4,8 +4,7 @@ Milestone 1 is closed with step 12. Milestone 2, steps 13 to 18, was built a sec
 
 ## Blocked
 
-- **Step 27, packages:** waits for Karthikeyan's decision, see that step below. The brief for Milestone 4 breaks off in step 26, and the rest was asked for.
-- Three questions for the board are open, see "Questions for the board".
+Nothing.
 
 ## Steps
 
@@ -302,11 +301,15 @@ On December 26, 2026, before Milestone 4:
 18. **Karo's model** is Qwen3 4B Instruct 2507 from 6 GB of free card memory on, else Qwen3 1.7B. The reference model stays for the tests only.
 19. **`milestone-3` becomes `main`** after the fixes, the live proof and the checks below, with the tag `v0.3.0-m3`.
 
-## Questions for the board
+## The board's answers of December 26, evening
 
-1. **COOL-02 and COOL-03 on macOS, and on Windows without an NVIDIA card.** Both systems say only that a chip slows down, not at how many degrees. The marks need the degrees, so a calm machine ends as `NOT_CHECKED:NO_SENSOR` and only a slowed one as NOTE. An OK would need marks of its own for `RUN:LIMITED`, as SSD-01 and PCIE-03 have them. Marks are the board's, so none were added.
-2. **CPU-05 with two cores.** The median of two holds the slow core itself, so a core that is 30% slower gives a ratio of 1.13, below the mark of 1.15. The planted fault shows it, and the test ends as `NOT_CHECKED:PLANT_MISSED`. A comparison with the other cores only would help.
-3. **A drive that doesn't tell its health.** The spec forbids writing after a FAIL of SSD-01. The code is stricter: without any answer it doesn't write either, so SSD-03 and SSD-04 end as `NOT_CHECKED:NO_SENSOR`. That hits virtual drives and many on a cable. Is that wanted?
+The three open questions and the forecast are decided, see section 15 of the spec.
+
+- [x] **6, heat without degrees.** COOL-02 and COOL-03 have `limited_marks`: OK if nothing slowed down, NOTE if it did. They only count while the degrees are missing (`limited_without`), so Windows with an NVIDIA card is still judged in full. The old code said "not slowed down" on a Windows PC where nobody had been asked. Now Windows' own counters are asked (`% Performance Limit`, `% Passive Limit`), and silence stays `NO_SENSOR`.
+- [x] **7, CPU-05.** Each core against the median of the others of its kind. With two cores the planted fault now reads 1.30 and not 1.13. A core without a twin isn't compared.
+- [x] **8, writes.** Stays strict. Nothing changed.
+- [x] **9, the forecast.** `karoptimus setup` and AI-01 keep each clean speed in the history. With one model of at least 2 GB, `eta_w` is measured. Here Qwen3 4B gave 0.923 instead of 0.80. `match` then said 49.3 tokens/s for Qwen3 14B with 2,048 tokens in the chat, and 52.0 were measured afterwards: 5.5% apart, before that 21%. See `docs/case-studies.md`.
+- **10, signed bundles:** not before version 1.1.
 
 ## Milestone 4: one window, three desktop systems
 
