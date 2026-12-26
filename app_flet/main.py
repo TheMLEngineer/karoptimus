@@ -56,6 +56,8 @@ class App:
         self.page.on_disconnect = self.page.on_close = lambda _: self.close()
         if ON_PHONE:
             self.page.on_app_lifecycle_state_change = self.leave
+            self.page.views[0].on_confirm_pop = self.back
+            self.control.open_latest()
         self.fit()
         self.page.run_task(self.beat)
 
@@ -69,7 +71,7 @@ class App:
         self.sync()
 
     def go(self, screen: str) -> None:
-        self.control.state.screen = screen
+        self.control.show(screen)
         self.sync()
 
     def hush(self) -> None:
@@ -83,6 +85,8 @@ class App:
         self.rail.selected_index = self.bar.selected_index = [name for name, _, _ in MENU].index(state.screen)
         self.message.value, self.told.visible = state.message, bool(state.message)
         self.body.content = screen.root
+        if ON_PHONE:        # the back key only leaves the app from the first screen, and when nothing runs
+            self.page.views[0].can_pop = state.screen == "choose" and state.working is None
         self.page.update()
 
     async def beat(self) -> None:
@@ -101,6 +105,10 @@ class App:
     def leave(self, event: ft.AppLifecycleStateChangeEvent) -> None:
         if event.state in (ft.AppLifecycleState.HIDE, ft.AppLifecycleState.PAUSE):
             self.control.left_the_screen()
+
+    async def back(self, _: ft.ControlEvent) -> None:
+        await self.page.views[0].confirm_pop(self.control.back())
+        self.sync()
 
     async def do(self, action: Callable, *arguments) -> None:
         """Everything a button starts goes through here, so that an error becomes a sentence."""

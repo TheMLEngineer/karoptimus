@@ -249,6 +249,38 @@ class Control:
         code = suspect if suspect in installed_help() else codes.get(first)
         return (code, installed_help()[code]) if code else None
 
+    def show(self, screen: str) -> None:
+        """Somebody chose a screen from the menu. The one with the AI needs no second button if a report is open."""
+        state = self.state
+        state.screen = screen
+        if screen == "match" and state.report and not state.match:
+            try:
+                self.find_ai()
+            except (OSError, ValueError) as error:      # such as an own model that is gone
+                state.message = str(error)
+
+    def back(self) -> bool:
+        """The back key of a phone. True: it may leave the app. Anywhere but on the first screen it leads there, and
+        never out of something that is running."""
+        state = self.state
+        if state.working:
+            state.message = f"{state.working.title} is running. Cancel it first, if you want to leave."
+            return False
+        if state.screen != "choose":
+            state.screen = "choose"
+            return False
+        return True
+
+    def open_latest(self) -> None:
+        """The last report of this phone, after Android has ended the app or somebody has left it. It lies in the
+        app's own storage, where no file dialog finds it."""
+        files = sorted(self._folder.glob("*.zip"), key=lambda path: path.stat().st_mtime, reverse=True)
+        for path in files:
+            try:
+                return self.open(path)
+            except (OSError, ValueError):       # one that was cut off. The one before may be whole
+                continue
+
     # ---- Which AI ----
 
     def find_ai(self) -> None:

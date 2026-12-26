@@ -3,6 +3,7 @@
 import ast
 import asyncio
 import json
+import os
 import subprocess
 import sys
 import time
@@ -208,6 +209,39 @@ def test_find_ai_leads_to_the_list(window, demo):
     window.state.research = True
     window.find_ai()
     assert len(window.state.match.match["candidates"]) > listed      # research models are off until asked for
+
+
+def test_the_menu_leads_to_the_list_too(window, demo, tmp_path):
+    window.show("match")
+    assert window.state.screen == "match" and window.state.match is None and not window.state.message
+    window.open(demo)
+    window.show("match")
+    assert window.state.match.match["candidates"]
+    window.open(demo)
+    window.state.own = tmp_path / "gone.gguf"
+    window.show("match")
+    assert window.state.match is None and "gone.gguf" in window.state.message
+
+
+def test_the_back_key_of_a_phone(window):
+    assert window.back()
+    window.show("report")
+    assert not window.back() and window.state.screen == "choose" and window.back()
+    asyncio.run(window.run("l1"))
+    assert not window.back() and window.state.screen == "live" and "is running" in window.state.message
+    until_done(window)
+
+
+def test_a_phone_opens_its_last_report_again(window, demo):
+    window.open_latest()
+    assert window.state.report is None
+    window._folder.mkdir(parents=True, exist_ok=True)
+    whole, broken = window._folder / "l1_1.zip", window._folder / "l1_2.zip"
+    whole.write_bytes(demo.read_bytes())
+    broken.write_bytes(demo.read_bytes()[:500])
+    os.utime(whole, (1_000_000, 1_000_000))
+    window.open_latest()
+    assert window.state.bundle == whole and window.state.screen == "choose"
 
 
 def test_the_quick_check_goes_on_to_the_ai(window):

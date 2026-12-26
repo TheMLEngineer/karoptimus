@@ -287,13 +287,13 @@ class Match(Screen):
     def build(self) -> list[ft.Control]:
         self.answer = ft.Column([], spacing=6)
         self.cards = ft.ResponsiveRow([], spacing=16, run_spacing=16)
-        self.research = ft.Switch(label="Show research models too. Their license forbids business use.", value=False,
-                                  on_change=self.does(self.toggle))
+        self.research = ft.Switch(label="Show research models too", value=False, on_change=self.does(self.toggle))
         self.own = ft.OutlinedButton("Use my own GGUF file", icon=ft.Icons.FOLDER_OPEN, on_click=self.does(self.pick))
         self.progress = ft.Container(visible=False)
         self.tried = ft.Column([], spacing=16)
         return [look.title("Which AI fits"), self.answer, self.progress, self.tried, self.cards,
-                ft.Row([self.own, self.research], wrap=True, spacing=20)]
+                ft.Row([self.own, self.research], wrap=True, spacing=20),
+                look.soft("The licenses of research models forbid business use.")]
 
     async def toggle(self) -> None:
         self.state.research = self.research.value
@@ -309,10 +309,12 @@ class Match(Screen):
     async def try_it(self, name: str | None, size: float) -> None:
         control = self.app.control
         if name is None or control.is_here(name):
+            await self.root.scroll_to(offset=0, duration=300)       # where the progress stands
             await control.set_up(name)
             return
 
         async def go(metered_ok: bool) -> None:
+            await self.root.scroll_to(offset=0, duration=300)
             await control.set_up(name, download=True, metered_ok=metered_ok)
         await self.app.download(name, f"{size:.1f} GB from Hugging Face. Its SHA-256 is checked, and a download that "
                                       "breaks off goes on where it stopped.", go)
@@ -398,7 +400,8 @@ class Karo(Screen):
         self.memory = look.soft("", 13)
         self.unload = ft.OutlinedButton(f"Unload Model (Free {'Memory' if ON_PHONE else 'VRAM'})", icon=ft.Icons.EJECT,
                                         on_click=self.does(self.free))
-        self.voice = ft.Switch(label="Read aloud", value=False, on_change=self.does(self.speak))
+        self.voice = ft.Switch(label="Read aloud", value=False, on_change=self.does(self.speak),
+                               visible=not ON_PHONE)       # speech comes from another program
         self.chat = ft.Column([], spacing=10)
         self.question = ft.TextField(hint_text="Ask about this report", expand=True, max_length=2000,
                                      border=ft.OutlineInputBorder(border_radius=8), on_submit=self.does(self.ask))
