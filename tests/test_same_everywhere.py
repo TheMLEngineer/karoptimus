@@ -5,6 +5,7 @@ tests/fixtures/rtx4090_pulse.zip is a real Pulse from a laptop with Linux and an
 import importlib.util
 import json
 import re
+import subprocess
 import zipfile
 from pathlib import Path
 
@@ -16,9 +17,14 @@ HERE = Path(__file__).parent
 FIXTURE = HERE / "fixtures" / "rtx4090_pulse.zip"
 VERDICT = "46d842f8777fb1dc0733ad9701dc7d8e63c5e4804fdaf1e54831fc25c651bd67"
 
-spec = importlib.util.spec_from_file_location("replay_all", HERE.parent / "tools" / "replay_all.py")
-replay_all = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(replay_all)
+def tool(name: str):
+    spec = importlib.util.spec_from_file_location(name, HERE.parent / "tools" / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+replay_all, large_bundle = tool("replay_all"), tool("large_bundle")
 
 
 def test_the_real_bundle_gives_the_same_verdict_here():
@@ -60,3 +66,42 @@ def test_a_missing_or_a_changed_bundle_is_no_proof(tmp_path, capsys):
 def test_a_cut_bundle_is_refused(tmp_path, cut):
     (tmp_path / "linux.zip").write_bytes(FIXTURE.read_bytes()[:cut])
     assert replay_all.main([str(tmp_path)]) == 1
+
+
+def test_a_large_bundle_is_packed_and_every_changed_bit_is_refused(tmp_path, capsys):
+    large = tmp_path / "gzip_bundle.zip"
+    assert large_bundle.main([str(large)]) == 0
+    data = large.read_bytes()
+    assert large_bundle.make() == data                          # the same seed, the same bytes
+    with zipfile.ZipFile(large) as pack:
+        names = pack.namelist()
+        assert bundle.TELEMETRY_GZ in names and bundle.TELEMETRY not in names
+        assert len(bundle.gunzip_bytes(pack.read(bundle.TELEMETRY_GZ), bundle.MAX_BYTES)) > 1_000_000
+    assert set(replay_all.spots(data)) == {*names, "the zip's own list"}
+    capsys.readouterr()
+    assert replay_all.main([str(tmp_path), "--expect", "gzip_bundle", "--tamper", "gzip_bundle"]) == 0
+    assert capsys.readouterr().out.count("exit code 4") == len(names) + 1
+
+
+def test_a_change_that_nobody_refuses_makes_it_red(tmp_path, monkeypatch):
+    (tmp_path / "linux.zip").write_bytes(FIXTURE.read_bytes())
+    monkeypatch.setattr(replay_all, "spots", lambda data: {"nothing": 0})
+    monkeypatch.setattr(replay_all.subprocess, "run", lambda *_, **__: subprocess.CompletedProcess([], 0))
+    assert replay_all.main([str(tmp_path), "--tamper", "linux"]) == 1
+
+
+def test_three_systems_must_give_one_answer(tmp_path):
+    bundles, answers = tmp_path / "bundles", tmp_path / "answers"
+    bundles.mkdir()
+    answers.mkdir()
+    (bundles / "linux.zip").write_bytes(FIXTURE.read_bytes())
+    for name in ("one", "two"):
+        assert replay_all.main([str(bundles), "--answers", str(answers / f"{name}.json")]) == 0
+    assert replay_all.main([str(answers), "--agree", "3"]) == 1         # one is missing
+    third = json.loads((answers / "one.json").read_text(encoding="utf-8"))
+    assert third["verdicts"] == {"linux": VERDICT}
+    (answers / "three.json").write_text(json.dumps(third), encoding="utf-8")
+    assert replay_all.main([str(answers), "--agree", "3"]) == 0
+    third["verdicts"]["linux"] = "0" * 64
+    (answers / "three.json").write_text(json.dumps(third), encoding="utf-8")
+    assert replay_all.main([str(answers), "--agree", "3"]) == 1

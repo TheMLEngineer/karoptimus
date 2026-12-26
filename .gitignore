@@ -12,3 +12,4 @@ dist/
 *.sqlite3-*
 demo.zip
 out/
+.local_tools/

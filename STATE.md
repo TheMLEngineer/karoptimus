@@ -368,6 +368,14 @@ Karthikeyan's decision: a wheel and a source package on GitHub, for `uvx` and `p
 - [x] `tests/test_same_everywhere.py` holds the SHA-256 of its verdict, `46d842f8777fb1dc0733ad9701dc7d8e63c5e4804fdaf1e54831fc25c651bd67`. So every system and every Python version that runs the tests must reach these same bytes. A changed, cut or missing bundle is no proof.
 - [x] `tools/replay_all.py` replays a folder of bundles. The new job `same_everywhere` gives it the fresh bundles of Linux, Windows and macOS, on each of the three.
 - [x] [Green on GitHub](https://github.com/TheMLEngineer/karoptimus/actions/runs/51935777757), on Linux x86_64, Windows AMD64 and macOS arm64: each of the three replays all four bundles as `IDENTICAL`, with the same SHA-256 everywhere: Linux `457d5296…`, macOS `55672537…`, Windows `b8beb581…`, RTX 4090 `46d842f8…`.
+- [x] A bundle with more than 1 MB of telemetry: `python tools/large_bundle.py gzip_bundle.zip` makes one from a fixed seed, 1,268,233 bytes, 94,966 packed. The same bytes each time on one system. All its values are made up and marked as `SYNTHETIC`.
+- [x] `tools/replay_all.py --tamper gzip_bundle` changes one bit in each of its six files and one in the zip's own list. `karoptimus replay` refuses all seven copies with exit code 4.
+- [x] The job `one_answer` compares the SHA-256 of all five verdicts from the three systems.
+- [x] The bundles of milestones 1 to 4, with their older catalogs, still replay as `IDENTICAL` with today's judge.
+
+### Question 14: `llama-server` and `test-backend-ops`. Skipped
+
+Checked on this laptop: `cmake`, `ninja`, `g++` and `clang` are here. The headers of Vulkan, its compiler `glslc` and CUDA's `nvcc` are not. Without them llama.cpp can't be built for the card, and installing them needs root. So, as decided, nothing was built. AI-07 and GPU-05 keep saying `NO_ADAPTER`. The one missing step is `sudo apt install libvulkan-dev glslc spirv-headers`.
 
 ## What comes next
 
