@@ -347,7 +347,7 @@ def karo(arguments: argparse.Namespace) -> int:
         talk.close()
     document = {"model": path.name, "worker": talk.about, "packet_tokens": talk.packet_tokens, "replies": replies,
                 "facts": facts, "egress": proof.document(), "card_gb_after": left}
-    freed = "" if left is None else f"\nKaro's process has ended and holds {left:.0f} MB on the card."
+    freed = "" if left is None else f"\nKaro's process has ended and holds {1000 * left:.0f} MB on the card."
     _say(arguments, "\n".join(["", "Straight from the report:", *[f"- {fact}" for fact in facts], "",
                                f"NIC-05 {proof.status}: {proof.told}"]) + freed, document)
     return 0 if proof.status == "OK" or (proof.status == "NOT_CHECKED" and not arguments.verify_egress) else 1

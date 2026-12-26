@@ -152,11 +152,11 @@ AI-05 was slow because flash attention was off. With it, one token after 15,900 
 ### Step 19: which AI fits
 
 - [x] `karoptimus match --report out/m3_rtx4090.zip`: 12.3 GB free, read at 506 GB/s. Best: `qwen3-14b-q4_k_m`, 10.3 GB with its chat, about 43 tokens/s. Also `qwen3-8b` (74) and `qwen2.5-7b` (82). Exit 0.
-- [x] The list has 10 public models with licence, size and SHA-256. The choice is written into the report, and the replay works it out again.
+- [x] The list has 12 public models with licence, size and SHA-256. The choice is written into the report, and the replay works it out again.
 - [x] A FAIL blocks the choice. Five kinds of FAIL can be overruled with `--overrule`, all others can't.
 - [x] Models of your own: `match --own` reads only the header.
 
-**Not proven:** only the small reference model has really run here. The speeds of the large ones are forecasts.
+**Proven for one large model:** see "Before Milestone 4". The others are forecasts.
 
 ### Step 20: download and trial
 
@@ -169,7 +169,7 @@ AI-05 was slow because flash attention was off. With it, one token after 15,900 
 - [x] `karoptimus karo --report out/m3_rtx4090.zip --prompt "Summarize my hardware health and explain any NOTE." --tts none --verify-egress --json`: NIC-05 OK, 0 connections to the outside, planted connection caught, 853 tokens of facts, no number that isn't in the report. Exit 0.
 - [x] While it answers, a hook refuses connections, programs and written files, and a watcher reads the kernel's lists 20 times a second.
 
-**Not proven:** speech. No voice program is installed here, so only the silent way ran for real. **Known weakness:** the reference model has half a billion parameters and can call a machine good that has a NOTE. So the verdict and each NOTE always stand below its answer, from fixed texts.
+**Not proven:** speech. No voice program is installed here, so only the silent way ran for real. **Known weakness:** a small model can call a machine good that has a NOTE. So the verdict and each NOTE always stand below its answer, from fixed texts.
 
 ### Step 22: Pulse
 
@@ -184,6 +184,27 @@ AI-05 was slow because flash attention was off. With it, one token after 15,900 
 - [x] `run --html` and `report --out`: one file of 47 kB. `grep -c -i -E "https?:|//"` finds 0 lines. A rule in the page forbids loading anything.
 - [x] The replay draws the page again and compares every byte. One changed byte in `report.html`: refused, exit 4.
 - [x] Looked at in light and dark, and 390 pixels wide.
+
+### Before Milestone 4: fixes and the live proof
+
+- [x] **Replay across packers.** Another version of zlib packs the same log into other bytes. The report now holds the hash of the unpacked text, all JSON has one form with sorted keys, and the names in the zip are sorted. A log packed at level 6 and one at level 9 both replay as `IDENTICAL`. One flipped bit, in the packed log or in a header, still means exit 4. Bundles of version 0.1.0 replay as before.
+- [x] **"1 of 14 tests has a note".**
+- [x] **Karo in a process of its own.** `karo/worker.py` talks over its own input and output and has no port. `engine/gpu_lease.py` starts it with the first question, ends it after 300 s without one, and kills it before every run, also if another program started it. `tests/test_worker.py`: 22 tests with a real process. Live: 0 MB before the first question, 4.10 GB while Qwen3 4B is loaded, 0 MB 0.1 s after the hard end.
+- [x] **Licences.** `tests/test_licenses.py`: no import and no needed package is under the GPL, and no command goes through a shell. A planted import is noticed.
+- [x] **Downloads.** Two files with pinned SHA-256: Qwen3 14B (9.00 GB, 730 s), Qwen3 4B Instruct 2507 (2.50 GB, 206 s). Qwen3 1.7B (1.28 GB) is in the list and wasn't fetched. The `X-Linked-ETag` of Hugging Face equals the pinned sum for all three.
+- [x] `karoptimus setup --report out/m3_rtx4090.zip --model qwen3-14b-q4_k_m --context 4096`: 41 of 41 layers (the 40 of the model and the output layer), flash attention on, three equal and right answers, 54.8 tokens/s, exit 0. With `--context 512`: 54.6. With `--context 8192 --kv q8_0`: 53.4.
+- [x] `python tools/measure_model.py out/m3_rtx4090.zip qwen3-14b-q4_k_m --context 512 4096`, the details are in [docs/case-studies.md](docs/case-studies.md):
+
+| Room | Tokens in the chat | Forecast | Measured |
+| --- | --- | --- | --- |
+| 512 | 256 | 44.8 | 54.2 |
+| 512 | 384 | 44.6 | 53.9 |
+| 4,096 | 2,048 | 43.0 | 52.2 |
+| 4,096 | 3,968 | 41.3 | 50.6 |
+
+The forecast was 21% too careful, because it assumes that 80% of the memory speed reaches the model. Here it's about 93%. The usual value stays in the program until more machines have been measured.
+
+- [x] Live with Qwen3 4B: `karoptimus karo --report out/m3_rtx4090.zip --prompt "Summarize my hardware and explain any NOTE" --verify-egress`: names COOL-03 and its first step, every number stands in the report, NIC-05 OK with 0 connections in 149 looks, 0 MB afterwards, exit 0.
 
 ### Last proofs of Milestone 3
 
@@ -271,11 +292,15 @@ On December 26, 2026. The details are in section 14 of the spec.
 15. **PCIE-03** times the card's own copies. Through `wgpu` it's OK from 0.45.
 16. **COOL-06** judges each fan by what it has to cool. A fan that already runs near its top needn't speed up.
 
+On December 26, 2026, before Milestone 4:
+
+17. **Qwen3 14B** may be downloaded once, to prove the forecast. It isn't Karo's model.
+18. **Karo's model** is Qwen3 4B Instruct 2507 from 6 GB of free card memory on, else Qwen3 1.7B. The reference model stays for the tests only.
+19. **`milestone-3` becomes `main`** after the fixes, the live proof and the checks below, with the tag `v0.3.0-m3`.
+
 ## Questions for the board
 
-1. **May a larger model be tried once?** The best choice for this laptop is 9 GB. Only the reference model may be downloaded so far, so the forecast of 43 tokens/s is unproven.
-2. **Which model should Karo use by default?** With the reference model (0.4 GB) it answers in about 2 seconds, and it reads poorly. The one that `match` picks would be better, but holds 10 GB of the card.
-3. **Should the rebuild become `main`?** Both branches are pushed, `main` is untouched.
+None are open.
 
 ## What comes next
 
