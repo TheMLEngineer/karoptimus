@@ -7,7 +7,7 @@ Locked by Karthikeyan Muthu on December 25, 2026. Every session follows this ord
 | M1 The core that decides | 0 to 11, closed by step 12 | see [STATE.md](STATE.md) |
 | M2 A real Linux machine | 12 to 18 | done, see [STATE.md](STATE.md) |
 | M3 An AI proven to fit | 19 to 23 | done on Linux, see [STATE.md](STATE.md) |
-| M4 One window, three desktop systems | 24 to 28 | not started |
+| M4 One window, three desktop systems | 24 to 28 | in work, see [STATE.md](STATE.md) |
 | M5 Android | 29 to 33 | not started |
 | M6 Website and release 1.0 | 34 to 37 | not started |
 

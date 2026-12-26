@@ -18,7 +18,8 @@ dev = ["pytest>=8", "ruff>=0.9", "httpx>=0.27"]
 # Loaded only by the adapter that needs them. The core runs without all of them.
 linux = ["wgpu>=0.33", "nvidia-ml-py>=13", "httpx>=0.27"]
 ai = ["llama-cpp-python>=0.3.38", "httpx>=0.27"]
-gui = ["flet>=0.28"]
+# The window, `python -m app_flet`. Flet is Apache-2.0. Its window program comes from GitHub with the first start.
+gui = ["flet[desktop]>=1.0"]
 
 [project.scripts]
 karoptimus = "karoptimus.cli.main:entry"
@@ -30,6 +31,7 @@ module-root = ""
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]      # app_flet stands next to the package and isn't installed with it
 # Everything the tests write stays inside the repository folder.
 addopts = "--strict-markers --strict-config --basetemp=.pytest_tmp -p no:cacheprovider -m 'not hardware'"
 markers = ["hardware: needs a real Linux machine with a graphics card. Run with: pytest -m hardware"]

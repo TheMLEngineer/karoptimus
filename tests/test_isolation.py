@@ -1,7 +1,10 @@
 """The core must run on a machine that has none of the desktop graphics packages, such as a phone."""
 
+import ast
 import subprocess
 import sys
+
+from conftest import ROOT
 
 BLOCK = """
 import sys
@@ -41,3 +44,20 @@ for make, error in ((card.Card, card.NoCard), (nvidia.Nvidia, nvidia.NoNvidia)):
 """, tmp_path)
     assert done.returncode == 0, done.stderr
     assert done.stdout.count("isn't installed") == 2
+
+
+def knows_the_window(tree: ast.AST) -> bool:
+    for node in ast.walk(tree):
+        names = [name.name for name in node.names] if isinstance(node, ast.Import) else \
+            [node.module or ""] if isinstance(node, ast.ImportFrom) else []
+        if {"flet", "flet_desktop", "app_flet"} & {name.split(".")[0] for name in names}:
+            return True
+    return False
+
+
+def test_the_core_never_knows_about_the_window():
+    """The window uses the core. The other way round, a phone or a server would need a window too."""
+    files = list((ROOT / "karoptimus").rglob("*.py"))
+    assert len(files) > 50
+    assert [file.name for file in files if knows_the_window(ast.parse(file.read_text(encoding="utf-8")))] == []
+    assert knows_the_window(ast.parse("def f():\n    from flet import Page"))

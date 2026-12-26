@@ -61,6 +61,15 @@ class Run:
         return next(test for test in self.catalog["tests"] if test["id"] == test_id)["method_params"]
 
 
+class Live:
+    """For somebody who looks on while a run goes, such as a window. It only gets told. It must be quick, because the
+    readings come from the thread that also feeds the watchdog. This one does nothing."""
+
+    def detector(self, caught: int, of: int) -> None: ...
+    def test(self, test_id: str, name: str, place: int, of: int) -> None: ...
+    def look(self, device: str, values: dict) -> None: ...
+
+
 @dataclass(frozen=True)
 class Finished:
     data: bytes             # the bundle
@@ -70,7 +79,8 @@ class Finished:
 def run(machine: RealMachine, level: str, part: str | None = None, only: list[str] | None = None, strict: bool = False,
         model: Path | None = None, download: bool = False, history: History | None = None,
         say: Callable[[str], None] = lambda text: None, page: bool = False,
-        plant_all: Callable[[], list[faults.PlantedFault]] = faults.plant_all) -> Finished:
+        plant_all: Callable[[], list[faults.PlantedFault]] = faults.plant_all, live: "Live | None" = None) -> Finished:
+    live = live or Live()
     gpu_lease.evict(say)        # a language model on the card would falsify every test of it
     begun = time.monotonic()
     catalog, history = registry.installed(), history or History()
@@ -85,15 +95,16 @@ def run(machine: RealMachine, level: str, part: str | None = None, only: list[st
             planted = plant_all()
             faults.record(recorder, planted)
             proof = judge(catalog, [fault.line() for fault in planted], [])["detector_proof"]
+            live.detector(sum(fault["caught"] for fault in proof), len(proof))
             versions = machine.versions()
             if all(fault["caught"] for fault in proof):
                 tier = catalog["levels"][level].get("drive_floor", "light")
                 watchdog = Watchdog(catalog["watchdog"], drive_tier=tier)
-                with Sidecar(recorder, watchdog, machine.sources(), period_s) as sidecar:
+                with Sidecar(recorder, watchdog, machine.sources(), period_s, show=live.look) as sidecar:
                     shared = Run(catalog, level, sidecar, watchdog, history, model, download, say=say,
                                  until=begun + PULSE_WORK_S if level == pulse.PULSE else None)
                     machine.attach(shared)
-                    _all_tests(machine, shared, recorder, test_ids, say)
+                    _all_tests(machine, shared, recorder, test_ids, say, live)
             else:       # a detector that sleeps must not judge anything
                 shared = None
                 for test_id in test_ids:
@@ -121,10 +132,11 @@ def run(machine: RealMachine, level: str, part: str | None = None, only: list[st
 
 
 def _all_tests(machine: RealMachine, shared: Run, recorder: Recorder, test_ids: list[str],
-               say: Callable[[str], None]) -> None:
+               say: Callable[[str], None], live: "Live") -> None:
     tests = {test["id"]: test for test in shared.catalog["tests"]}
     for place, test_id in enumerate(test_ids):
         say(f"{test_id:<9}{tests[test_id]['name']}")
+        live.test(test_id, tests[test_id]["name"], place, len(test_ids))
         shared.watchdog.set_active(machine.loads(test_id))
         shared.sidecar.test_id = test_id
         shared.history.mark(test_id)

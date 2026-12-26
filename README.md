@@ -77,6 +77,7 @@ The demo uses made-up values and marks all of them as SYNTHETIC. `karoptimus lis
 | 2 | the detector missed a planted fault |
 | 3 | stopped by the watchdog |
 | 4 | own error, or a damaged bundle |
+| 130 | stopped by you. Nothing was judged |
 
 ## Test a real machine
 
@@ -115,6 +116,18 @@ This needs Linux. The first line adds the packages for the card and the language
 .venv/bin/karoptimus pulse
 ```
 
+The same in a window:
+
+```bash
+.venv/bin/pip install -e ".[linux,ai,gui]"
+```
+
+```bash
+.venv/bin/python -m app_flet
+```
+
+![The window with the report of a real run](docs/window.png)
+
 `setup --report mine.zip` tries the model that fits, with four gates. It downloads only with `--download`. For Karo, `--download` fetches Qwen3 4B (2.5 GB), or Qwen3 1.7B (1.3 GB) if less than 6 GB of the card are free.
 
 Your bundle contains no user name, no computer name and no serial number. It does name the programs that hold memory on the card, so have a look before you share it. In the sample report above these names are replaced.
@@ -131,7 +144,7 @@ An OK says that these tests found nothing in this time, and the report says how 
 
 ## What isn't built yet
 
-- The window, and the adapters for Windows, macOS and Android. They're next, see [ROADMAP.md](ROADMAP.md).
+- The adapters for Windows, macOS and Android. They're next, see [ROADMAP.md](ROADMAP.md).
 - Cards that aren't from NVIDIA.
 - GPU-05, which needs a program that the engine's Python package doesn't contain. It says `NOT_CHECKED`.
 - The website check and signed bundles.

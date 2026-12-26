@@ -14,6 +14,7 @@ from pathlib import Path
 
 from karoptimus import __version__, sysprobe
 from karoptimus.adapters import mock_replay
+from karoptimus.cli import live
 from karoptimus.engine import autostart, bundle, downloader, faults, gpu_lease, matcher, pulse, runner, setup
 from karoptimus.engine.gguf_meta import read_header
 from karoptimus.engine.history import History, default_path
@@ -27,6 +28,7 @@ from karoptimus.report import html
 from karoptimus.schemas.load import write_json
 
 OWN_ERROR = 4
+STOPPED = 130        # by Ctrl-C, as shells count it
 LEVELS = {"l1": "L1_SMOKE", "l2": "L2_PART", "l3": "L3_SOAK", "l4": "L4_BURN_IN", "pulse": "PULSE"}
 
 
@@ -162,7 +164,8 @@ def run(arguments: argparse.Namespace) -> int:
     machine = this_machine()
     try:
         done = runner.run(machine, level, _part(arguments.part), strict=arguments.strict, model=arguments.model,
-                          download=arguments.download_ref_model, say=_to_stderr, page=arguments.html)
+                          download=arguments.download_ref_model, say=_teller(arguments), page=arguments.html,
+                          live=arguments.lines)
         _write(out, done.data)
     finally:
         machine.close()
@@ -195,7 +198,7 @@ def run_pulse(arguments: argparse.Namespace) -> int:
             _say(arguments, "This start has its Pulse already.", {"skipped": "this start has its Pulse already"})
             return 0
         done = runner.run(machine, pulse.PULSE, strict=arguments.strict, model=arguments.model, history=history,
-                          say=_to_stderr, page=arguments.html)
+                          say=_teller(arguments), page=arguments.html, live=arguments.lines)
         _write(out, done.data)
     finally:
         machine.close()
@@ -226,7 +229,7 @@ def _retest(part: str, out: Path | None, arguments: argparse.Namespace) -> dict:
     machine = this_machine()
     try:
         done = runner.run(machine, "L2_PART", _part(part), strict=arguments.strict, model=arguments.model,
-                          say=_to_stderr)
+                          say=_teller(arguments), live=arguments.lines)
         target = out.with_name(f"{out.stem}_{part.lower()}{out.suffix}") if out else None
         _write(target, done.data)
     finally:
@@ -234,6 +237,10 @@ def _retest(part: str, out: Path | None, arguments: argparse.Namespace) -> dict:
     report = done.replay.report
     return {"part": part, "line": report["verdict"]["line"], "exit_code": report["run"]["exit_code"],
             "bundle": target.name if target else None}
+
+
+def _teller(arguments: argparse.Namespace):
+    return arguments.lines.say if arguments.lines else _to_stderr
 
 
 def _to_stderr(text: str) -> None:
@@ -289,6 +296,39 @@ def _progress(name: str):
     return say
 
 
+def fetch(arguments: argparse.Namespace) -> int:
+    """One model from the list, into the cache. It goes on where it stopped, and its SHA-256 is checked."""
+    _not_as_root()
+    model = _listed(arguments.model)
+    from karoptimus.adapters.linux import models as files
+    path = setup.is_there(files.folder(), model)
+    if path is None:
+        path = _download(model, files.folder(), _download_teller(arguments, model["id"]))
+    _say(arguments, f"{model['id']} is here, {model['size_bytes'] / 1e9:.1f} GB", {"model": model["id"],
+                                                                                   "file": path.name})
+    return 0
+
+
+def _listed(name: str) -> dict:
+    found = next((model for model in installed_models() if model["id"] == name), None)
+    if found is None:
+        raise ValueError(f"unknown model: {name}")
+    return found
+
+
+def _download_teller(arguments: argparse.Namespace, name: str):
+    return arguments.lines.download if arguments.lines else _progress(name)
+
+
+def _download(model: dict, folder: Path, say, **more) -> Path:
+    target = folder / model["url"].rsplit("/", 1)[-1]
+    done = downloader.fetch(downloader.Order(model["url"], model["size_bytes"], model["sha256"]), target, say=say,
+                            **more)
+    if done.status != "ok":
+        raise RuntimeError(f"{done.help_code or done.status}: {done.detail}")
+    return done.path
+
+
 def set_up(arguments: argparse.Namespace) -> int:
     """Try it. Without --download only files that are here already are tried."""
     _not_as_root()
@@ -302,20 +342,19 @@ def set_up(arguments: argparse.Namespace) -> int:
         raise NotImplementedError("trying a model works on Linux only so far")
     from karoptimus.adapters.linux import models as files
     from karoptimus.adapters.linux.tryit import Guard, loader
-    gpu_lease.evict(_to_stderr)
+    gpu_lease.evict(_teller(arguments))
     with Guard() as guard:
         if arguments.own:
             choices = [setup.Choice(arguments.own.name, loader(arguments.own, guard, arguments.context, kind))]
         else:
             if arguments.model:
-                wanted = [model for model in installed_models() if model["id"] == arguments.model]
-                if not wanted:
-                    raise ValueError(f"unknown model: {arguments.model}")
+                wanted = [_listed(arguments.model)]
             else:
                 wanted = setup.order(installed_models(), found.match["candidates"])
             choices = [setup.Choice(model["id"], _getter(model, files.folder(), guard, arguments.download, loader,
-                                                         arguments.context, kind)) for model in wanted]
-        done = setup.set_up(choices, matcher.memory(report).machine, _to_stderr)
+                                                         arguments.context, kind,
+                                                         _download_teller(arguments, model["id"]))) for model in wanted]
+        done = setup.set_up(choices, matcher.memory(report).machine, _teller(arguments))
     _say(arguments, "\n".join(done.lines()), done.document())
     return 0 if done.outcome == "ready" else 1
 
@@ -362,7 +401,8 @@ def _karos_model(download: bool) -> Path:
     with Guard() as guard:
         free_gb = guard.free_gb() if guard.nvidia else None
         name, path = session.choose(free_gb, lambda name: setup.is_there(files.folder(), known[name]))
-        return path or _getter(known[name], files.folder(), guard, download, lambda path, *_: lambda: path, 0, "")()
+        return path or _getter(known[name], files.folder(), guard, download, lambda path, *_: lambda: path, 0, "",
+                               _progress(name))()
 
 
 def _questions():
@@ -377,7 +417,7 @@ def _questions():
         yield question
 
 
-def _getter(model: dict, folder: Path, guard, download: bool, loader, context: int, kind: str):
+def _getter(model: dict, folder: Path, guard, download: bool, loader, context: int, kind: str, say):
     """Fetches the file only when it's the turn of this model, and only if the person asked for downloads."""
     def load():
         path = setup.is_there(folder, model)
@@ -385,12 +425,7 @@ def _getter(model: dict, folder: Path, guard, download: bool, loader, context: i
             if not download:
                 raise FileNotFoundError(f"{model['id']} isn't here ({model['size_bytes'] / 1e9:.1f} GB). "
                                         "Add --download to fetch it")
-            target = folder / model["url"].rsplit("/", 1)[-1]
-            done = downloader.fetch(downloader.Order(model["url"], model["size_bytes"], model["sha256"]), target,
-                                    go_on=guard.go_on, too_hot=guard.too_hot, say=_progress(model["id"]))
-            if done.status != "ok":
-                raise RuntimeError(f"{done.help_code or done.status}: {done.detail}")
-            path = done.path
+            path = _download(model, folder, say, go_on=guard.go_on, too_hot=guard.too_hot)
         return loader(path, guard, context, kind)()
     return load
 
@@ -418,7 +453,7 @@ def _parser() -> argparse.ArgumentParser:
     def command(name: str, function, text: str) -> argparse.ArgumentParser:
         added = commands.add_parser(name, help=text, description=text)
         added.add_argument("--json", action="store_true", help="answer in JSON")
-        added.set_defaults(function=function)
+        added.set_defaults(function=function, live=False, lines=None)
         return added
 
     command("verify-detector", verify_detector, "plant four faults and prove that all four are caught")
@@ -464,6 +499,8 @@ def _parser() -> argparse.ArgumentParser:
     fits.add_argument("--include-research", action="store_true", help="also models without a licence for business")
     fits.add_argument("--overrule", action="store_true",
                       help=f"go on after a FAIL in {', '.join(sorted(matcher.MAY_BE_OVERRULED))}, and only there")
+    command("fetch", fetch, "fetch one model of the list, and check its SHA-256").add_argument(
+        "model", help="its name in the list, such as qwen3-8b-q4_k_m")
     tried = command("setup", set_up, "try the model that fits, with 4 gates and at most 2 steps down")
     tried.add_argument("--report", required=True, help="the bundle of a run, such as run.zip")
     which = tried.add_mutually_exclusive_group()
@@ -482,6 +519,10 @@ def _parser() -> argparse.ArgumentParser:
     talk.add_argument("--tts", choices=tts.CHOICES, default="none", help="speech, by a program that you installed")
     talk.add_argument("--tts-out", type=Path, help="write the speech into this .wav file")
     talk.add_argument("--verify-egress", action="store_true", help="exit code 1 if the proof isn't complete")
+    for name in ("run", "pulse", "setup", "fetch"):
+        commands.choices[name].add_argument(
+            "--live", action="store_true",
+            help="for a window: progress as JSON lines on the error stream, and the end of the input stops the work")
     return parser
 
 
@@ -490,8 +531,14 @@ def main(argv: list[str] | None = None) -> int:
     arguments, unknown = parser.parse_known_args(argv)
     if unknown:
         parser.error(f"unknown arguments: {' '.join(unknown)}")
+    if arguments.live:
+        arguments.lines = live.Lines()
+        live.end_with_input()
     try:
         return arguments.function(arguments)
+    except KeyboardInterrupt:
+        print("karoptimus: stopped. Nothing was judged.", file=sys.stderr)
+        return STOPPED
     except Exception as error:  # an uncaught error would exit with 1, and here 1 means "a FAIL"
         message = f"{type(error).__name__}: {error}"
         if arguments.json:

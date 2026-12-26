@@ -1,0 +1,110 @@
+"""Long work runs in a process of its own, through the same command line that everybody can type.
+
+Drawing a window and timing a processor don't go together in one process. So a run is `karoptimus run --json --live`:
+progress and readings come as JSON lines on its error stream, the result as one JSON document at the end. Closing its
+input stops it, and that also happens by itself if the window dies.
+"""
+
+import contextlib
+import json
+import subprocess
+import sys
+import threading
+from collections import deque
+from collections.abc import Callable
+
+COMMAND = (sys.executable, "-m", "karoptimus.cli.main")
+CANCELLED = 130
+
+
+class Mailbox:
+    """What other threads want to tell the window. It never grows beyond `most`: a newer reading replaces the one that
+    nobody has fetched yet, and pieces of an answer are joined. Results are never dropped."""
+
+    def __init__(self, most: int = 200):
+        self._most, self._lock = most, threading.Lock()
+        self._letters: deque[dict] = deque()
+
+    def put(self, letter: dict) -> None:
+        kind = letter["kind"]
+        with self._lock:
+            if kind in ("piece", "telemetry", "download"):
+                for old in self._letters:
+                    if old["kind"] == kind and old.get("job") == letter.get("job"):
+                        old.update(letter if kind != "piece" else {"text": old["text"] + letter["text"]})
+                        return
+            if len(self._letters) >= self._most:
+                old = next((old for old in self._letters if old["kind"] in ("say", "telemetry", "download")), None)
+                if old is not None:
+                    self._letters.remove(old)
+                elif kind in ("say", "telemetry", "download"):
+                    return
+            self._letters.append(dict(letter))
+
+    def take(self) -> list[dict]:
+        with self._lock:
+            letters, self._letters = list(self._letters), deque()
+        return letters
+
+    def __len__(self) -> int:
+        return len(self._letters)
+
+
+class Job:
+    """One command in its own process. Every line it says becomes a letter with this job's number."""
+
+    _count = 0
+
+    def __init__(self, arguments: list[str], tell: Callable[[dict], None], command: tuple[str, ...] = COMMAND):
+        Job._count += 1
+        self.number, self._tell = Job._count, tell
+        self._said: deque[str] = deque(maxlen=20)
+        self.cancelled = False
+        self._process = subprocess.Popen([*command, *arguments, "--json", "--live"], stdin=subprocess.PIPE,
+                                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8",
+                                         errors="replace", shell=False)
+        self._watcher = threading.Thread(target=self._listen, daemon=True)
+        self._watcher.start()
+
+    @property
+    def running(self) -> bool:
+        return self._watcher.is_alive()
+
+    def cancel(self) -> None:
+        """Asks it to end. It closes the card and deletes its files itself, and gives no verdict."""
+        self.cancelled = True
+        with contextlib.suppress(OSError):
+            self._process.stdin.close()
+
+    def kill(self) -> None:
+        if self._process.poll() is None:
+            self._process.kill()
+
+    def wait(self, seconds: float | None = None) -> None:
+        self._watcher.join(seconds)
+
+    def _listen(self) -> None:
+        out: list[str] = []
+        reader = threading.Thread(target=lambda: out.append(self._process.stdout.read()), daemon=True)
+        reader.start()
+        for line in self._process.stderr:
+            try:
+                letter = json.loads(line)
+                if not isinstance(letter, dict) or "kind" not in letter:
+                    raise ValueError
+            except ValueError:
+                self._said.append(line.strip())     # a driver or a library talks, or it's the last word of an error
+                continue
+            self._tell({**letter, "job": self.number})
+        code = self._process.wait()
+        reader.join()
+        for stream in (self._process.stdin, self._process.stdout, self._process.stderr):
+            with contextlib.suppress(OSError):
+                stream.close()
+        try:
+            result = json.loads(out[0])
+        except (ValueError, IndexError):
+            result = None
+        told = next((line for line in reversed(self._said) if line), "")
+        self._tell({"kind": "done", "job": self.number, "code": CANCELLED if self.cancelled else code,
+                    "result": None if self.cancelled else result, "error": "" if result else told})

@@ -1,0 +1,65 @@
+"""`--live`: progress and readings as JSON lines on the error stream, for a window that started this command.
+
+If the other side closes our input, the work ends the way Ctrl-C ends it: everything is closed, temporary files are
+deleted, and nothing is judged. That also happens when the window itself dies.
+"""
+
+import os
+import signal
+import sys
+import threading
+import time
+from typing import TextIO
+
+from karoptimus.engine.runner import Live
+from karoptimus.schemas.load import write_json
+
+EVERY_S = 0.3       # readings and downloads. A person can't read faster
+
+
+class Lines(Live):
+    def __init__(self, stream: TextIO | None = None, clock=time.monotonic):
+        self._stream, self._clock, self._lock = stream or sys.stderr, clock, threading.Lock()
+        self._devices: dict[str, dict] = {}
+        self._due = {"telemetry": 0.0, "download": 0.0}
+
+    def _tell(self, kind: str, **more) -> None:
+        with self._lock:
+            print(write_json({"kind": kind, **more}), file=self._stream, flush=True)
+
+    def _is_due(self, kind: str) -> bool:
+        now = self._clock()
+        if now < self._due[kind]:
+            return False
+        self._due[kind] = now + EVERY_S
+        return True
+
+    def say(self, text: str) -> None:
+        self._tell("say", text=text)
+
+    def detector(self, caught: int, of: int) -> None:
+        self._tell("detector", caught=caught, of=of)
+
+    def test(self, test_id: str, name: str, place: int, of: int) -> None:
+        self._tell("test", test_id=test_id, name=name, place=place, of=of)
+
+    def look(self, device: str, values: dict) -> None:
+        self._devices[device] = {**self._devices.get(device, {}), **values}
+        if self._is_due("telemetry"):
+            self._tell("telemetry", devices=self._devices)
+
+    def download(self, at: int, size: int) -> None:
+        if self._is_due("download") or at >= size:
+            self._tell("download", at=at, size=size)
+
+
+def end_with_input() -> None:
+    """From now on, the end of our input is a Ctrl-C."""
+    def wait() -> None:
+        while os.read(sys.stdin.fileno(), 1):       # past Python's buffer: its lock would break the end of the program
+            pass
+        if hasattr(signal, "pthread_kill"):     # it has to reach the main thread, or a wait there would go on
+            signal.pthread_kill(threading.main_thread().ident, signal.SIGINT)
+        else:
+            signal.raise_signal(signal.SIGINT)  # Windows wakes the main thread by itself
+    threading.Thread(target=wait, name="input", daemon=True).start()

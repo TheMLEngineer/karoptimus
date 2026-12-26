@@ -1,4 +1,4 @@
-# State of Milestones 1 to 3
+# State of Milestones 1 to 4
 
 Milestone 1 is closed with step 12. Milestone 2, steps 13 to 18, was built a second time from scratch, on the branch `milestone-2`. The first attempt is kept on the branch `milestone-2-first-attempt`. The order of all steps is in `ROADMAP.md`. Every tick carries one line of proof, taken from a command on December 25 or 26, 2026.
 
@@ -305,6 +305,20 @@ On December 26, 2026, before Milestone 4:
 
 None are open.
 
+## Milestone 4: one window, three desktop systems
+
+`milestone-3` is merged into `main` (`9ca1084`, tag `v0.3.0-m3`), and `milestone-4` starts there. `main` still held the first attempt at Milestone 2, so the merge took the content of `milestone-3` as it was: `git diff 9ca1084 e5675c5` is empty. The tag was first pushed on the old `main` by mistake and moved to the merge a minute later.
+
+### Step 24: the window
+
+- [x] `app_flet/`, one window with five screens for wide and narrow windows, with Flet 1.2.0. `python -m app_flet` opens it. A test reads every file of the core and finds no Flet.
+- [x] Long work is a process of its own: `karoptimus run|pulse|setup|fetch --json --live`. New: the command `fetch`, and exit code 130 for a run that the person stopped.
+- [x] `pytest -q tests/test_gui_state.py tests/test_live.py tests/test_isolation.py`: state, buttons, jobs, mailbox and Cancel without a screen, on all three systems.
+- [x] The real window on this laptop, `python tools/gui_smoke.py out/m3_rtx4090.zip out/gui --real`, exit 0: all five screens drawn; a Pulse in 7 s; Karo with Qwen3 4B names both notes, NIC-05 OK with 0 connections in 76 looks, 4.09 GB on the card and 0.0 GB after "Unload Model"; a quick check cancelled in the middle, gone after 0.3 s without a verdict; 4192 MiB on the card before and after. Again in the size of a phone, `--size 400x800`.
+- The pictures showed a fault that no test had: the Cancel button was missing. Now the script looks for it too.
+- **Not proven:** the window on Windows and macOS. No download of a model was started from the window, only the command behind it is tested.
+- **My choices:** a Pulse doesn't replace a report that is open. Flet fetches its window program from GitHub with the first start; it isn't ours and its SHA-256 isn't checked by us.
+
 ## What comes next
 
-Milestone 4 in [ROADMAP.md](ROADMAP.md), steps 24 to 28: one window with Flet, Windows and macOS. It hasn't started and waits for a go-ahead.
+Steps 25 and 26 on this branch: Windows and macOS. Then packages (27) and the proof that a bundle replays the same everywhere (28).
