@@ -63,6 +63,10 @@ jobs:
           path: ${{ matrix.extra }}.zip
           retention-days: 14
 
+  # The files that a release would hold, installed into a fresh environment on each system.
+  packages:
+    uses: ./.github/workflows/packages.yml
+
   # Every bundle on every system. A bundle that is missing makes this red, because then nothing is proven.
   same_everywhere:
     needs: this_machine

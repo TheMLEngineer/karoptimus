@@ -1,8 +1,10 @@
 """The core must run on a machine that has none of the desktop graphics packages, such as a phone."""
 
 import ast
+import os
 import subprocess
 import sys
+import tomllib
 
 from conftest import ROOT
 
@@ -20,7 +22,8 @@ from karoptimus.cli.main import main
 
 
 def run(code, folder):
-    return subprocess.run([sys.executable, "-c", BLOCK + code], capture_output=True, text=True, timeout=60, cwd=folder)
+    return subprocess.run([sys.executable, "-c", BLOCK + code], capture_output=True, text=True, timeout=60, cwd=folder,
+                          env=os.environ | {"PYTHONPATH": str(ROOT)})
 
 
 def test_the_detector_and_the_replay_run_without_graphics_packages(tmp_path):
@@ -44,6 +47,23 @@ for make, error in ((card.Card, card.NoCard), (nvidia.Nvidia, nvidia.NoNvidia)):
 """, tmp_path)
     assert done.returncode == 0, done.stderr
     assert done.stdout.count("isn't installed") == 2
+
+
+def test_the_window_without_flet_says_what_to_install(tmp_path):
+    """The wheel holds the window too, but Flet is an extra. So its command must answer without it."""
+    done = run("""
+from app_flet.main import entry
+""", tmp_path)
+    assert done.returncode == 1 and "karoptimus[gui]" in done.stderr and "Traceback" not in done.stderr
+
+
+def test_one_wheel_holds_both_and_only_the_window_needs_flet():
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    assert project["tool"]["uv"]["build-backend"]["module-name"] == ["karoptimus", "app_flet"]
+    assert project["project"]["scripts"]["karoptimus-gui"] == "app_flet.main:entry"
+    wanting = {name for name, lines in project["project"]["optional-dependencies"].items()
+               if any(line.startswith("flet") for line in lines)}
+    assert wanting == {"gui"} and not any(line.startswith("flet") for line in project["project"]["dependencies"])
 
 
 def knows_the_window(tree: ast.AST) -> bool:

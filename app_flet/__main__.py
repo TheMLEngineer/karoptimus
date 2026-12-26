@@ -1,3 +1,3 @@
-from app_flet.main import start
+from app_flet.main import entry
 
-start()
+entry()

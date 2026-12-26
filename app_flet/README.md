@@ -3,11 +3,11 @@
 One window for Linux, Windows and macOS, made with [Flet](https://flet.dev). It shows what the engine says and decides nothing itself. On a narrow screen the menu moves to the bottom.
 
 ```bash
-.venv/bin/pip install -e ".[linux,ai,gui]"
+.venv/bin/pip install --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/vulkan -e ".[linux,ai,gui]"
 ```
 
 ```bash
-.venv/bin/python -m app_flet
+.venv/bin/karoptimus-gui
 ```
 
 With the first start, Flet fetches its window program from GitHub, once. Real tests run on Linux so far. Everywhere else the window opens reports and finds the AI that fits.

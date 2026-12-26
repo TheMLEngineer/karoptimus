@@ -349,9 +349,16 @@ The three open questions and the forecast are decided, see section 15 of the spe
 - **Not proven:** a real Mac: its heat, battery, fans, drive health and speed, and the AI tests through Metal.
 - [x] SYS-02 also reads `.ips` reports: a `panicString` or Apple's kind 210 counts as a crash of the kernel, whatever the file is called. A short and a full report with the same incident number count once, a report that was cut off still counts, and one that can't be opened is `PRIVILEGE` and never a clean record. Tested with reports written by hand in the shape of Apple Silicon ones. **No real panic report has been read yet.**
 
-### Step 27: packages. Waiting
+### Step 27: packages
 
-Not started. `ROADMAP.md` says only "Desktop packages, with a SHA-256 manifest for each release", and the brief breaks off before this step. Open, and Karthikeyan's to decide: which packages for Linux and Windows (the spec names `uvx` or `pipx` for macOS only), whether the language engine and the window go in, and who signs them. PyInstaller, the usual tool, puts its own start program into each package. That is GPL with an exception, and the rule here says that no GPL code is bundled.
+Karthikeyan's decision: a wheel and a source package on GitHub, for `uvx` and `pipx`. No PyInstaller, no paid certificate, nothing on PyPI.
+
+- [x] One wheel, 293 KB, holds `karoptimus` and `app_flet`. `karoptimus-gui` opens the window, and without the extra `gui` it says what to install. `tests/test_isolation.py` proves that the core never loads Flet, also with Flet blocked.
+- [x] `python tools/try_install.py out/dist` installs the wheel into a fresh environment, far away from this folder: detector `4 of 4 = VERIFIED`, `demo` and `replay` `IDENTICAL`, no Flet loaded; then with `[linux,gui]`: `karoptimus-gui --help` and `--version` answer.
+- [x] The installed program with the extra `ai`: `karoptimus karo --verify-egress` with Qwen3 4B, exit 0, `NIC-05 OK: no connection beyond this machine in 346 looks, 50 ms apart`.
+- [x] `uvx` with the wheel and the Vulkan index starts, and its engine can use the card. **Without that index, `[ai]` builds an engine that only uses the processor.** The README didn't say so; now it does, and `docs/INSTALL.md` too.
+- [x] `.github/workflows/packages.yml` builds both files and tries them on Linux, Windows and macOS with every push. `release.yml` does the same for a tag and then makes the GitHub Release with `SHA256SUMS.txt`.
+- [x] `packaging/build_flet_desktop.py` shows or runs `flet build` for this system. Optional, not part of any workflow. **It has not built anything here yet.**
 
 ### Step 28: the same verdict everywhere
 

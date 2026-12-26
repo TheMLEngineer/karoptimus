@@ -1,11 +1,16 @@
-"""One window for Linux, Windows and macOS. `python -m app_flet` opens it."""
+"""One window for Linux, Windows and macOS. `karoptimus-gui` or `python -m app_flet` opens it."""
 
+import argparse
 import asyncio
 import os
 from collections.abc import Callable
 from pathlib import Path
 
-import flet as ft
+try:
+    import flet as ft
+except ImportError as error:
+    raise SystemExit("The window needs Flet. Install karoptimus with its extra \"gui\", see docs/INSTALL.md: "
+                     "karoptimus[gui]") from error
 
 from app_flet import look
 from app_flet.control import Busy, Control
@@ -128,9 +133,20 @@ def main(page: ft.Page) -> None:
         page.run_task(app.do, app.open, Path(path))
 
 
+def entry(words: list[str] | None = None) -> None:
+    """The command `karoptimus-gui`. `--help` and `--version` answer without a screen."""
+    parser = argparse.ArgumentParser("karoptimus-gui", description="Opens the window of KarOptimus.")
+    parser.add_argument("report", nargs="?", type=Path, help="a bundle to begin with, for example mine.zip")
+    parser.add_argument("--version", action="version", version=f"karoptimus {__version__}")
+    asked = parser.parse_args(words)
+    if asked.report:
+        os.environ["KAROPTIMUS_OPEN"] = str(asked.report.resolve())
+    start()
+
+
 def start() -> None:
     ft.run(main, before_main=configure_page, no_cdn=True)
 
 
 if __name__ == "__main__":
-    start()
+    entry()

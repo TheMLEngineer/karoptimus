@@ -81,11 +81,13 @@ The demo uses made-up values and marks all of them as SYNTHETIC. `karoptimus lis
 
 ## Test a real machine
 
-The first line adds the packages for the card and the language model. On Windows or macOS, write `windows` or `macos` instead of `linux`. On Windows the programs are in `.venv\Scripts\`, not in `.venv/bin/`.
+The first line adds the packages for the card and the language model. On Windows or macOS, write `windows` or `macos` instead of `linux`, and on a Mac `metal` instead of `vulkan`. On Windows the programs are in `.venv\Scripts\`, not in `.venv/bin/`.
 
 ```bash
-.venv/bin/pip install -e ".[linux,ai]"
+.venv/bin/pip install --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/vulkan -e ".[linux,ai]"
 ```
+
+Without that address, pip builds an AI engine that uses only the processor.
 
 ```bash
 .venv/bin/karoptimus run --level l1 --download-ref-model --bundle mine.zip
@@ -119,11 +121,11 @@ The first line adds the packages for the card and the language model. On Windows
 The same in a window:
 
 ```bash
-.venv/bin/pip install -e ".[linux,ai,gui]"
+.venv/bin/pip install --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/vulkan -e ".[linux,ai,gui]"
 ```
 
 ```bash
-.venv/bin/python -m app_flet
+.venv/bin/karoptimus-gui
 ```
 
 ![The window with the report of a real run](docs/window.png)

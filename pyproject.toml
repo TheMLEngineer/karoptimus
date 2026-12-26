@@ -20,20 +20,25 @@ linux = ["wgpu>=0.33", "nvidia-ml-py>=13", "httpx>=0.27"]
 windows = ["wgpu>=0.33", "nvidia-ml-py>=13", "httpx>=0.27"]
 macos = ["wgpu>=0.33", "httpx>=0.27"]
 ai = ["llama-cpp-python>=0.3.38", "httpx>=0.27"]
-# The window, `python -m app_flet`. Flet is Apache-2.0. Its window program comes from GitHub with the first start.
+# The window, `karoptimus-gui`. Flet is Apache-2.0. Its window program comes from GitHub with the first start.
 gui = ["flet[desktop]>=1.0"]
 
 [project.scripts]
 karoptimus = "karoptimus.cli.main:entry"
 karoptimus-sysprobe = "karoptimus.sysprobe:main"
+karoptimus-gui = "app_flet.main:entry"
+
+[project.urls]
+Source = "https://github.com/TheMLEngineer/karoptimus"
+Install = "https://github.com/TheMLEngineer/karoptimus/blob/main/docs/INSTALL.md"
 
 [tool.uv.build-backend]
-module-name = "karoptimus"
+module-name = ["karoptimus", "app_flet"]       # two packages in one wheel. The first never imports the second
 module-root = ""
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["."]      # app_flet stands next to the package and isn't installed with it
+pythonpath = ["."]      # the files of this folder, also in the copies that tools/sabotage.py makes
 # Everything the tests write stays inside the repository folder.
 addopts = "--strict-markers --strict-config --basetemp=.pytest_tmp -p no:cacheprovider -m 'not hardware and not live'"
 markers = [
