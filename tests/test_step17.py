@@ -10,21 +10,21 @@ import pytest
 
 from karoptimus import sysprobe
 from karoptimus.adapters.base import Stopped
-from karoptimus.adapters.linux import clock
-from karoptimus.adapters.linux.bench import MODULES, PROBES, Linux
+from karoptimus.adapters.linux import logs, network
+from karoptimus.adapters.linux.bench import Linux
+from karoptimus.adapters.shared import clock
+from karoptimus.adapters.shared.bench import MODULES, PROBES
 from karoptimus.engine.history import History
 from karoptimus.registry.load import ids_for_level, installed
 
 for module in MODULES:
-    __import__(f"karoptimus.adapters.linux.probes.{module}")
-from karoptimus.adapters.linux.probes import (  # noqa: E402
+    __import__(f"karoptimus.adapters.shared.probes.{module}")
+from karoptimus.adapters.shared.probes import (  # noqa: E402
     chat,
     circuits,
     drive,
     host,
-    network,
     past,
-    readings,
     together,
     training,
 )
@@ -96,7 +96,7 @@ def test_the_chain_needs_every_step():
 
 @pytest.mark.parametrize("allowed, record", [(False, {}), (True, {"critical_warning": 1, "media_errors": 0})])
 def test_a_damaged_drive_gets_no_scratch_file(monkeypatch, allowed, record):
-    monkeypatch.setattr(drive, "drive_record", lambda: record)
+    monkeypatch.setattr(drive.storage, "drive_record", lambda: record)
     bench = SimpleNamespace(run=SimpleNamespace(writes_allowed=allowed, seen={}))
     with pytest.raises(drive.NotChecked) as told, drive.scratch_file(bench, 0.1):
         pass
@@ -195,14 +195,13 @@ def test_the_drive_is_filled_until_it_is_steady_or_the_allowance_is_used(monkeyp
     now, written, left = [0.0], [0], iter(speeds)
     current = [None]
 
-    def pwrite(_, block, at):
+    def write(block, at):
         if at == 0:
             current[0] = next(left)
         written[0] += len(block)
         now[0] += len(block) / current[0] / 1e9
-    monkeypatch.setattr(drive, "scratch_file", lambda *_: contextlib.nullcontext(3))
-    monkeypatch.setattr(drive.os, "fsync", lambda _: None)
-    monkeypatch.setattr(drive.os, "pwrite", pwrite, raising=False)
+    monkeypatch.setattr(drive, "scratch_file", lambda *_: contextlib.nullcontext(
+        SimpleNamespace(write=write, flush=lambda: None)))
     monkeypatch.setattr(drive.time, "perf_counter", lambda: now[0])
     found = PROBES["SSD-06"](free_room(monkeypatch, usable))
     assert f"of {rounds} rounds" in found.real.coverage
@@ -274,7 +273,7 @@ def test_a_server_that_does_not_start_is_no_verdict():
 
 
 def test_a_card_that_says_no_halfway_gets_its_memory_back():
-    from karoptimus.adapters.linux.cells import SLAB, Cells
+    from karoptimus.adapters.shared.cells import SLAB, Cells
     given, back = [], []
 
     def buffer(size):
@@ -306,9 +305,9 @@ def test_the_part_with_errors_is_named():
 # ---- The past ----
 
 def test_a_kernel_that_gets_ready_for_errors_reports_none():
-    assert readings.count_errors(["RAS: Correctable Errors collector initialized."]) == (0, 0)
-    assert readings.count_errors(["pcieport 0000:00:1c.0: AER: enabled with IRQ 122"]) == (0, 0)
-    assert readings.count_errors(["mce: [Hardware Error]: Machine check events logged"]) == (1, 0)
+    assert logs.count_errors(["RAS: Correctable Errors collector initialized."]) == (0, 0)
+    assert logs.count_errors(["pcieport 0000:00:1c.0: AER: enabled with IRQ 122"]) == (0, 0)
+    assert logs.count_errors(["mce: [Hardware Error]: Machine check events logged"]) == (1, 0)
 
 
 def test_a_frozen_run_is_seen_by_the_next_one(tmp_path):
@@ -380,18 +379,16 @@ def test_the_helper_only_reads():
 
 
 def test_a_crew_brings_its_errors_home():
-    import os
-
-    from karoptimus.adapters.linux.crew import Crew
-    if not hasattr(os, "sched_setaffinity"):
-        return      # only Linux ties a thread to a core
+    from karoptimus.adapters.here import system
+    from karoptimus.adapters.shared.crew import Crew
+    core = min(system.cores())
 
     def broken(_: int) -> None:
         raise ValueError("no")
-    with pytest.raises(RuntimeError, match="broke off"), Crew([min(os.sched_getaffinity(0))], broken) as crew:
+    with pytest.raises(RuntimeError, match="broke off"), Crew([core], broken) as crew:
         crew.work_for(1, lambda: None)
 
     def stop() -> None:
         raise Stopped("too hot")
-    with pytest.raises(Stopped), Crew([min(os.sched_getaffinity(0))], lambda _: None) as crew:
+    with pytest.raises(Stopped), Crew([core], lambda _: None) as crew:
         crew.work_for(1, stop)

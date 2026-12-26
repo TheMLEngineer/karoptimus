@@ -77,10 +77,9 @@ def _born_on_windows(pid: int) -> str | None:
 
 def held_gb(pid: int) -> float | None:
     """What the driver says this process holds on the card. None: nobody here can tell."""
-    from karoptimus.adapters.linux.nvidia import NoNvidia, Nvidia
-    try:
-        card = Nvidia()
-    except NoNvidia:
+    from karoptimus.adapters import here
+    card = here.card()
+    if card is None:
         return None
     try:
         return card.programs().get(pid, 0.0)

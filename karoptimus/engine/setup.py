@@ -71,6 +71,7 @@ class Tried:
     gates: list[Gate] = field(default_factory=list)
     tok_s: float | None = None
     forecast_tok_s: float | None = None
+    point: dict | None = None       # the measured speed, for the history
 
     @property
     def failed(self) -> Gate | None:
@@ -136,6 +137,7 @@ def try_it(name: str, trial: Trial, machine: roofline.Machine) -> Tried:
     speed, load = trial.speed()
     plan = roofline.forecast(machine, load)
     done.tok_s, done.forecast_tok_s = round(speed, 1), round(plan.forecast_tok_s, 1)
+    done.point = load.point(name, speed, machine.gb_s)
     done.gates.append(Gate(3, "AI-01", speed >= LEAST_OF_FORECAST * plan.forecast_tok_s,
                            f"{speed:.1f} tokens/s, {speed / plan.forecast_tok_s:.2f} of the forecast"))
     if done.gates[-1].passed:

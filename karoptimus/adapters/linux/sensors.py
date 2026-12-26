@@ -11,6 +11,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from karoptimus.adapters.linux.files import number, text, why_missing
+from karoptimus.adapters.shared.nvidia import NoNvidia, Nvidia
 from karoptimus.engine.room import room
 from karoptimus.engine.telemetry import Look, Source
 from karoptimus.engine.watchdog import Reading
@@ -120,6 +121,17 @@ class Sensors:
         known = [state for state in states if state is not None]
         return any(state == 1 for state in known) if known else None
 
+    def battery_wh(self) -> tuple[float, float] | None:
+        """What a full battery holds now, and what it held when it was new."""
+        full, design = (number(self.battery / name, 1e6) for name in ("energy_full", "energy_full_design"))
+        if full is None or not design:      # some batteries count charge instead of energy
+            volts = number(self.battery / "voltage_min_design", 1e6)
+            full, design = (number(self.battery / name, 1e6) for name in ("charge_full", "charge_full_design"))
+            if full is None or not design or not volts:
+                return None
+            full, design = full * volts, design * volts
+        return full, design
+
     def lid_closed(self) -> bool | None:
         states = [text(file) or "" for file in (self.proc / "acpi/button/lid").glob("*/state")]
         return any("closed" in state for state in states) if states else None
@@ -191,15 +203,32 @@ def link_errors(device: Path) -> dict[str, int]:
     return found
 
 
-def card_source(nvidia, sys_folder: Path = Path("/sys")) -> Source:
+GENERATIONS = {"2.5": 1, "5.0": 2, "8.0": 3, "16.0": 4, "32.0": 5, "64.0": 6}
+
+
+def link_limits(device: Path) -> tuple[int, int]:
+    """Lanes and generation that both ends can do. The weaker end sets the limit."""
+    ends = [end for end in (device.resolve(), device.resolve().parent) if (end / "max_link_width").exists()]
+    lanes = min(int(text(end / "max_link_width")) for end in ends)
+    return lanes, min(GENERATIONS[text(end / "max_link_speed").split()[0]] for end in ends)
+
+
+def find_card() -> Nvidia | None:
+    try:
+        return Nvidia()
+    except NoNvidia:
+        return None
+
+
+def card_source(card, sys_folder: Path = Path("/sys")) -> Source:
     """The NVIDIA card. A card that has switched itself off is left asleep: asking would wake it up."""
-    device = sys_folder / "bus/pci/devices" / nvidia.pci_address()
-    limits = nvidia.heat_limits()
+    device = sys_folder / "bus/pci/devices" / card.pci_address()
+    limits = card.heat_limits()
 
     def ask() -> Look:
         if text(device / "power/runtime_status") == "suspended":
             return Look()
-        values, missing = nvidia.look()
+        values, missing = card.look()
         errors = link_errors(device)
         missing |= {name: "NO_SENSOR" for name in ("aer_correctable", "aer_uncorrectable") if name not in errors}
         return Look(values | errors, missing, (Reading("gpu0", temp_c=values.get("temp_c"), temp_limit_c=limits.stop_c,

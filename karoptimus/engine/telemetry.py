@@ -54,7 +54,9 @@ class Sidecar:
     """One thread, one beat. An error inside ends the run and never goes unnoticed."""
 
     def __init__(self, recorder, watchdog: Watchdog, sources: Iterable[Source], period_s: float,
-                 clock: Callable[[], float] = time.monotonic):
+                 clock: Callable[[], float] = time.monotonic,
+                 show: Callable[[str, dict], None] = lambda device, values: None):
+        self._show = show       # somebody who only looks on, such as a window
         self._recorder, self._watchdog, self._sources = recorder, watchdog, list(sources)
         self.period_s, self._clock = period_s, clock
         self._fresh = {source.name: Freshness() for source in self._sources}
@@ -83,6 +85,7 @@ class Sidecar:
             self._recorder.sample(self.test_id, **line, **({"missing": look.missing} if look.missing else {}))
             with self._lock:
                 self._kept[source.device].append((now, look.values))
+            self._show(source.device, look.values)
         self._watchdog.look()
 
     def _beat(self) -> None:

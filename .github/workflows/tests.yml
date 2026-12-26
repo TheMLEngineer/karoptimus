@@ -3,7 +3,7 @@ name: tests
 # Only texts that no test reads are left out. spec/MASTER_SPEC_MATRIX.md is a contract, so it must start the tests.
 on:
   push:
-    branches: [main, milestone-2, milestone-3]
+    branches: [main, milestone-2, milestone-3, milestone-4, milestone-5]
     paths-ignore: ['README.md', 'STATE.md', 'ROADMAP.md', 'docs/**', 'app_flet/README.md', 'web/README.md']
   pull_request:
     paths-ignore: ['README.md', 'STATE.md', 'ROADMAP.md', 'docs/**', 'app_flet/README.md', 'web/README.md']
@@ -28,6 +28,101 @@ jobs:
       - run: python -m pip install -e ".[dev]"
       - run: ruff check .
       - run: pytest -q
+      - run: python tools/sabotage.py --fits
       - run: karoptimus verify-detector
       - run: karoptimus demo --out demo.zip
       - run: karoptimus replay demo.zip
+
+  # The adapters on real machines. They have no graphics card for us, so those tests say NOT_CHECKED there.
+  # Each machine keeps the bundle of its run for the job below.
+  this_machine:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, extra: linux}
+          - {os: windows-latest, extra: windows}
+          - {os: macos-15, extra: macos}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -e ".[dev,${{ matrix.extra }}]"
+      - run: pytest -m live -s -q --basetemp=live
+      # Also after a red test: its bundle is still evidence, and the job stays red.
+      - run: karoptimus run --level l1 --bundle ${{ matrix.extra }}.zip
+        if: ${{ !cancelled() }}
+      - run: karoptimus replay ${{ matrix.extra }}.zip
+        if: ${{ !cancelled() }}
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: bundle-${{ matrix.extra }}
+          path: ${{ matrix.extra }}.zip
+          retention-days: 14
+      # A quick check never fills 1 MB, so this made-up one brings a gzip from the zlib of this Linux.
+      - run: python tools/large_bundle.py gzip_bundle.zip
+        if: ${{ !cancelled() && matrix.extra == 'linux' }}
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && matrix.extra == 'linux' }}
+        with:
+          name: bundle-gzip
+          path: gzip_bundle.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  # The files that a release would hold, installed into a fresh environment on each system.
+  packages:
+    uses: ./.github/workflows/packages.yml
+
+  # Every bundle on every system. A bundle that is missing makes this red, because then nothing is proven.
+  same_everywhere:
+    needs: this_machine
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - run: python -m pip install -e .
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: bundle-*
+          path: bundles
+      - run: python -c "import shutil; shutil.copy('tests/fixtures/rtx4090_pulse.zip', 'bundles')"
+      # Also one changed bit in each file of the large one: exit code 4, every time.
+      - run: >-
+          python tools/replay_all.py bundles --expect linux windows macos gzip_bundle rtx4090_pulse
+          --tamper gzip_bundle --answers ${{ matrix.os }}.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: answers-${{ matrix.os }}
+          path: ${{ matrix.os }}.json
+          if-no-files-found: error
+          retention-days: 14
+
+  # Three systems, five bundles, one SHA-256 for each verdict.
+  one_answer:
+    needs: same_everywhere
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - run: python -m pip install -e .
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: answers-*
+          path: answers
+      - run: python tools/replay_all.py answers --agree 3

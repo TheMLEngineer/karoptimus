@@ -36,3 +36,16 @@ python tools/measure_model.py mine.zip qwen3-14b-q4_k_m --context 512 4096
 ```
 
 **What this doesn't show.** It's one card, one model family and one engine (llama.cpp through Vulkan). On a processor without a card, or with a chat that spills out of the graphics memory, the shares are others.
+
+### Follow-up on the evening of the same day: a measured share instead of the usual one
+
+The review board decided that a second model of a middle size may replace the usual 80%. `karoptimus setup` measured Qwen3 4B (2.5 GB): 155.9 tokens per second with a short chat. The next quick check worked out this machine's own share from it, 92.3%, and `match` then said 49 tokens per second for Qwen3 14B instead of 43. After that, Qwen3 14B was measured once more.
+
+| Room for the chat | Tokens in the chat | Forecast in the morning | Forecast now | Measured now | Measured / forecast now |
+| --- | --- | --- | --- | --- | --- |
+| 512 | 256 | 44.8 | 51.3 | **54.0** | 1.05 |
+| 512 | 384 | 44.6 | 51.2 | **53.8** | 1.05 |
+| 4,096 | 2,048 | 43.0 | 49.3 | **52.0** | 1.06 |
+| 4,096 | 3,968 | 41.3 | 47.4 | **50.3** | 1.06 |
+
+The model writes 5 to 6% faster than forecast now, not 21 to 23%. The forecast is still on the careful side. The new forecast rests only on the 0.5 GB and the 2.5 GB model. The 14B model isn't part of it, but its speed was known from the morning, so this checks the method on one machine and isn't a blind test.

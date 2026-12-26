@@ -2,9 +2,11 @@
 
 **A computer can count wrong without telling anybody. A tool that looks for that can be broken too, and then it says "all fine" forever.** KarOptimus proves its own detector first, in every run: it plants four faults, and if it misses one, it gives no verdict. Only then does it test the machine, say which AI model fits, and forecast how fast that model will write. Everything goes into one file, and anybody can judge that file again and must reach the same verdict, byte by byte.
 
-It runs on your own machine, needs no root and uploads nothing. Today it tests real machines with Linux and an NVIDIA card. License: Apache-2.0.
+It runs on your own machine with Linux, Windows or macOS, on the command line or in a window. It needs no root and uploads nothing. License: Apache-2.0.
 
-[Sample report from a real run](docs/sample_rtx4090_report.html) · [Case study: is the speed forecast true?](docs/case-studies.md) · [Every module explained](docs/EXPLAIN.md) · [The spec](spec/MASTER_SPEC_MATRIX.md) · [What is proven, with commands](STATE.md)
+**How real is that?** The numbers below come from one laptop with Linux and an RTX 4090. Windows and macOS ran only on GitHub's virtual machines, without a graphics card or with a small one. No real PC with Windows and no real Mac has been tested yet.
+
+[Install](docs/INSTALL.md) · [Sample report from a real run](docs/sample_rtx4090_report.html) · [Case study: is the speed forecast true?](docs/case-studies.md) · [Every module explained](docs/EXPLAIN.md) · [The spec](spec/MASTER_SPEC_MATRIX.md) · [What is proven, with commands](STATE.md)
 
 ## What was measured
 
@@ -19,6 +21,7 @@ On one laptop: Intel Core i9-14900HX, NVIDIA GeForce RTX 4090 Laptop GPU with 16
 | Link to the card (PCIE-03) | 79% there and 82% back, of 15.75 GB/s |
 | Speed of Qwen3 14B, forecast before the download | 43.0 tokens/s |
 | Speed of Qwen3 14B, measured | 52.2 tokens/s, so the forecast was 21% too careful ([why](docs/case-studies.md)) |
+| The same forecast after Qwen3 4B had run here once | 49.3 tokens/s, and 52.0 measured after it: 5.5% apart |
 | Check at every start (Pulse) | 5.4 s |
 | Karo, the assistant (NIC-05) | 0 connections beyond the machine, and the planted one was seen |
 | Quick run of the 14 most important tests | 13 OK, 1 NOTE: the processor slowed itself down because of heat |
@@ -33,7 +36,7 @@ The sample report is a second quick run, made on December 26 with the finished v
 2. **Measure and judge apart.** The probes only write down raw values. A small judge without any side effect, less than 60 lines at its core, compares them with marks from [one file](karoptimus/registry/tests_catalog.yaml).
 3. **A missing value is never an OK.** Where a machine can't tell, the report says `NOT_CHECKED` with the reason.
 4. **A watchdog looks on** at heat, battery, memory and drive, up to ten times a second. It also stops the run when a sensor falls silent.
-5. **Replay.** The bundle holds the log, the marks and the report. `karoptimus replay` judges again from the log. One changed bit is refused.
+5. **Replay.** The bundle holds the log, the marks and the report. `karoptimus replay` judges again from the log. One changed bit is refused. With every push, GitHub replays the same bundles on Linux, Windows and macOS, among them one packed with gzip, and all three must reach the same SHA-256.
 6. **Forecast.** The speed of a model follows from the memory speed that was measured, the size of the model and the length of the chat.
 7. **Karo** explains the report with a small model in a process of its own. That process ends before every test, so it can't hold memory that is being tested. What stands below its answer comes straight from the report.
 
@@ -44,7 +47,11 @@ The sample report is a second quick run, made on December 26 with the finished v
 
 </details>
 
-## Try it
+## Install
+
+One line with `uvx` runs the quick check and leaves nothing behind. [docs/INSTALL.md](docs/INSTALL.md) has it for all three systems, together with the window, the AI and the SHA-256 of each file.
+
+## Try it from the source
 
 You need Python 3.12 or newer. This part runs on Linux, Windows and macOS. On Windows the folder is `.venv\Scripts` instead of `.venv/bin`.
 
@@ -77,14 +84,17 @@ The demo uses made-up values and marks all of them as SYNTHETIC. `karoptimus lis
 | 2 | the detector missed a planted fault |
 | 3 | stopped by the watchdog |
 | 4 | own error, or a damaged bundle |
+| 130 | stopped by you. Nothing was judged |
 
 ## Test a real machine
 
-This needs Linux. The first line adds the packages for the card and the language model.
+The first line adds the packages for the card and the language model. On Windows or macOS, write `windows` or `macos` instead of `linux`, and on a Mac `metal` instead of `vulkan`. On Windows the programs are in `.venv\Scripts\`, not in `.venv/bin/`.
 
 ```bash
-.venv/bin/pip install -e ".[linux,ai]"
+.venv/bin/pip install --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/vulkan -e ".[linux,ai]"
 ```
+
+Without that address, pip builds an AI engine that uses only the processor.
 
 ```bash
 .venv/bin/karoptimus run --level l1 --download-ref-model --bundle mine.zip
@@ -115,6 +125,18 @@ This needs Linux. The first line adds the packages for the card and the language
 .venv/bin/karoptimus pulse
 ```
 
+The same in a window:
+
+```bash
+.venv/bin/pip install --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/vulkan -e ".[linux,ai,gui]"
+```
+
+```bash
+.venv/bin/karoptimus-gui
+```
+
+![The window with the report of a real run](docs/window.png)
+
 `setup --report mine.zip` tries the model that fits, with four gates. It downloads only with `--download`. For Karo, `--download` fetches Qwen3 4B (2.5 GB), or Qwen3 1.7B (1.3 GB) if less than 6 GB of the card are free.
 
 Your bundle contains no user name, no computer name and no serial number. It does name the programs that hold memory on the card, so have a look before you share it. In the sample report above these names are replaced.
@@ -131,9 +153,11 @@ An OK says that these tests found nothing in this time, and the report says how 
 
 ## What isn't built yet
 
-- The window, and the adapters for Windows, macOS and Android. They're next, see [ROADMAP.md](ROADMAP.md).
-- Cards that aren't from NVIDIA.
-- GPU-05, which needs a program that the engine's Python package doesn't contain. It says `NOT_CHECKED`.
+- The adapter for Android, see [ROADMAP.md](ROADMAP.md).
+- A real PC with Windows and a real Mac. What GitHub's virtual machines can't show is unproven there: heat, battery, fans, drive health and the graphics card.
+- Signed files. The SHA-256 of a release shows that a file arrived whole, not who made it.
+- Cards that aren't from NVIDIA are seen on Windows and macOS, but nobody has tried one. Linux doesn't use them.
+- GPU-05, which needs a program that the engine's Python package doesn't contain. It says `NOT_CHECKED`, and so does AI-07 as long as `llama-server` isn't installed.
 - The website check and signed bundles.
 
 ## Tests
@@ -142,7 +166,7 @@ An OK says that these tests found nothing in this time, and the report says how 
 .venv/bin/pytest -q
 ```
 
-About 1,750 tests run without a graphics card, on Linux, Windows and macOS with Python 3.12 and 3.14, for every change. On a machine with an NVIDIA card, `pytest -m hardware` runs the live tests too, in about 7 minutes. `tools/sabotage.py` breaks a copy of the code in ten places and checks that the tests notice.
+About 1,880 tests run without a graphics card, on Linux, Windows and macOS with Python 3.12 and 3.14, for every change. On a machine with an NVIDIA card, `pytest -m hardware` runs the live tests too, in about 7 minutes. `tools/sabotage.py` breaks a copy of the code in ten places and checks that the tests notice.
 
 ## Who did what
 

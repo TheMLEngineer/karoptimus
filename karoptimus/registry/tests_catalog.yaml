@@ -14,7 +14,7 @@
 # How marks are read: FAIL first, then NOTE. Several rules with the same status mean "any of them".
 # The conditions inside `all` must all be true. OK is what remains, but only if every value a mark needs was measured.
 
-registry_version: "3"
+registry_version: "4"
 
 # The four faults the detector must catch before a run. The clean_ values come from the same check on clean data.
 detector:
@@ -265,10 +265,13 @@ tests:
 - id: COOL-02
   part: Cooling
   name: "Levels off"
-  threshold_text: "OK: < 1 °C and no flag · NOTE: otherwise · FAIL: never"
+  threshold_text: "OK: < 1 °C and no flag · NOTE: otherwise · FAIL: never. Degrees unknown (RUN:LIMITED): OK: never slowed down · NOTE: slowed down"
   platforms: {linux: RUN, windows: "RUN:LIMITED", macos: "RUN:LIMITED", android: "RUN:LIMITED", web: null}
   marks:
     - {status: NOTE, all: [{metric: rise_c, op: ">=", value: 1}]}
+    - {status: NOTE, all: [{metric: throttled, op: "==", value: true}]}
+  limited_without: rise_c    # these marks only count while the degrees are missing
+  limited_marks:
     - {status: NOTE, all: [{metric: throttled, op: "==", value: true}]}
   plant:
     fault_class: READING
@@ -276,6 +279,8 @@ tests:
     metrics:
       - {name: rise_c, value: 6, unit: C}
       - {name: throttled, value: false, unit: bool}
+    limited_metrics:
+      - {name: throttled, value: true, unit: bool}
   suspect: thermal
   blocks_ai: false
   needs_machines: 0
@@ -284,14 +289,20 @@ tests:
 - id: COOL-03
   part: Cooling
   name: "Brakes"
-  threshold_text: "OK: no brake · NOTE: thermal or power brake · FAIL: hardware brake with margin ≥ 15 °C"
+  threshold_text: "OK: no brake · NOTE: thermal or power brake · FAIL: hardware brake with margin ≥ 15 °C. Degrees unknown (RUN:LIMITED): OK: no brake · NOTE: any brake"
   platforms: {linux: RUN, windows: "RUN:LIMITED", macos: "RUN:LIMITED", android: "RUN:LIMITED", web: null}
   marks:
     - {status: FAIL, all: [{metric: hw_brake, op: "==", value: true}, {metric: margin_c, op: ">=", value: 15}]}
     - {status: NOTE, all: [{metric: any_brake, op: "==", value: true}]}
+  limited_without: margin_c
+  limited_marks:
+    - {status: NOTE, all: [{metric: any_brake, op: "==", value: true}]}
   plant:
     fault_class: READING
     expect: FAIL
+    limited_expect: NOTE     # without degrees nobody can tell a stuck brake from a hot chip
+    limited_metrics:
+      - {name: any_brake, value: true, unit: bool}
     metrics:
       - {name: hw_brake, value: true, unit: bool}
       - {name: margin_c, value: 23, unit: C}

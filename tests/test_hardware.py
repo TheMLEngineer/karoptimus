@@ -10,14 +10,14 @@ pytestmark = pytest.mark.hardware
 
 @pytest.fixture(scope="module")
 def card():
-    from karoptimus.adapters.linux.card import Card
+    from karoptimus.adapters.shared.card import Card
     made = Card()
     yield made
     made.close()
 
 
 def test_the_card_multiplies_exactly_and_one_flipped_bit_is_seen(card):
-    from karoptimus.adapters.linux.card import LONGEST_S, Product, exact_matrices, freivalds
+    from karoptimus.adapters.shared.card import LONGEST_S, Product, exact_matrices, freivalds
     rng = np.random.default_rng(3)
     a, b = exact_matrices(1024, 16_777_216, rng)
     job = Product(card, a, b)
@@ -30,7 +30,7 @@ def test_the_card_multiplies_exactly_and_one_flipped_bit_is_seen(card):
 
 
 def test_every_nvidia_value_is_there_or_has_a_reason():
-    from karoptimus.adapters.linux.nvidia import Nvidia
+    from karoptimus.adapters.shared.nvidia import Nvidia
     nvidia = Nvidia()
     values, missing = nvidia.look()
     nvidia.close()
@@ -42,8 +42,8 @@ def test_every_nvidia_value_is_there_or_has_a_reason():
 def test_the_real_sensors_feed_the_sidecar_without_a_false_alarm(tmp_path):
     import time
 
-    from karoptimus.adapters.linux.nvidia import Nvidia
     from karoptimus.adapters.linux.sensors import Sensors, card_source
+    from karoptimus.adapters.shared.nvidia import Nvidia
     from karoptimus.engine.recorder import Recorder, read_run
     from karoptimus.engine.telemetry import Sidecar
     from karoptimus.engine.watchdog import Watchdog

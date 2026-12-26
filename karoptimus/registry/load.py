@@ -23,7 +23,7 @@ TEST_KEYS = {"id", "part", "name", "threshold_text", "platforms", "marks", "plan
 # Marks for a run with less evidence, and the values that the plant shows in that mode.
 LIMITED_SETS = {"limited_marks": "limited_metrics", "baseline_marks": "baseline_metrics",
                 "first_day_marks": "first_day_metrics"}
-OPTIONAL_KEYS = {"method_params", "unconfirmed", *LIMITED_SETS}
+OPTIONAL_KEYS = {"method_params", "unconfirmed", "limited_without", *LIMITED_SETS}
 TEST_ID = re.compile(r"(PWR|COOL|CPU|GPU|RAM|VRAM|SSD|PCIE|NIC|SYS|AI|TRAIN|MIX)-0[1-7]")
 METRIC_NAME = re.compile(r"[a-z][a-z0-9_]{0,60}")
 CELL = re.compile(r"RUN|RUN:LIMITED|(NOT_CHECKED|N/A):([A-Z_]+)")
@@ -91,10 +91,15 @@ def _check_test(test: object, codes: dict) -> None:
     _check_marks(where, test["marks"])
     plant = test["plant"]
     wanted = {"fault_class", "expect", "metrics"} | {LIMITED_SETS[name] for name in LIMITED_SETS if name in test}
-    _need(isinstance(plant, dict) and set(plant) - {"marks"} == wanted, f"{where}: plant")
+    _need(isinstance(plant, dict) and set(plant) - {"marks", "limited_expect"} == wanted, f"{where}: plant")
     for name in LIMITED_SETS:
         if name in test:
             _check_marks(f"{where}, {name}", test[name])
+    _need("limited_marks" in test or not {"limited_without", "limited_expect"} & (set(test) | set(plant)),
+          f"{where}: there are no marks for less evidence")
+    _need("limited_without" not in test or test["limited_without"] in {
+        condition["metric"] for mark in test["marks"] for condition in mark["all"]}, f"{where}: limited_without")
+    _need(plant.get("limited_expect", "NOTE") in STATUSES, f"{where}: limited_expect")
     if "marks" in plant:
         _check_marks(f"{where}, plant", plant["marks"])
     _need(plant["fault_class"] in FAULT_CLASSES and plant["expect"] in STATUSES, f"{where}: plant")

@@ -6,15 +6,24 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from karoptimus.adapters.linux import models
-from karoptimus.adapters.linux.bench import MODULES, PROBES, Linux
+from karoptimus.adapters.base import NotChecked
+from karoptimus.adapters.linux import logs
+from karoptimus.adapters.linux.bench import Linux
+from karoptimus.adapters.linux.sensors import link_limits
+from karoptimus.adapters.shared import models
+from karoptimus.adapters.shared.bench import MODULES, PROBES
 from karoptimus.engine import downloader, roofline
 from karoptimus.engine.judge import is_caught, judge_line
 from karoptimus.registry.load import ids_for_level, installed, metric_names
 
 for module in MODULES:
-    __import__(f"karoptimus.adapters.linux.probes.{module}")
-from karoptimus.adapters.linux.probes import graphics, heat, readings  # noqa: E402
+    __import__(f"karoptimus.adapters.shared.probes.{module}")
+from karoptimus.adapters.shared.probes import graphics, heat, host, readings  # noqa: E402
+
+
+def below(value):
+    return np.nextafter(value, -np.inf).item()
+
 
 TESTS = {test["id"]: test for test in installed()["tests"]}
 
@@ -55,14 +64,14 @@ def test_a_hardware_brake_far_from_the_limit_is_a_fail_and_heat_is_a_note():
     ("nvidia 0000:01:00.0: enabling device", (0, 0)),
 ])
 def test_kernel_lines_are_sorted_by_how_bad_they_are(line, expected):
-    assert readings.count_errors([line]) == expected
+    assert logs.count_errors([line]) == expected
 
 
 def test_the_numbers_of_the_drivers_errors_are_kept():
-    assert {48, 58, 62, 64, 74, 79, 80, 94, 95, 109, 119, 120, 140, 154} == readings.HARD_XIDS
+    assert {48, 58, 62, 64, 74, 79, 80, 94, 95, 109, 119, 120, 140, 154} == logs.HARD_XIDS
     log = [f"NVRM: Xid (PCI:0000:01:00): {number}, pid=7, name=x" for number in (79, 13, 79)]
-    assert readings.xids([*log, "usb 1-1: new device"]) == [79, 13, 79]
-    assert readings.name_xids(log)[0]["value"] == "13, 79" and readings.name_xids([]) == []
+    assert logs.xids([*log, "usb 1-1: new device"]) == [79, 13, 79]
+    assert logs.name_xids(log)[0]["value"] == "13, 79" and logs.name_xids([]) == []
     assert "xid_numbers" in metric_names(installed())
 
 
@@ -78,12 +87,12 @@ def test_a_log_that_nobody_may_read_is_not_a_clean_log(monkeypatch, answer, may_
     def run(words, **_):
         code, out, err = answer if "-n" not in words else (0, "a line\n" if may_read else "", "")
         return SimpleNamespace(returncode=code, stdout=out, stderr=err)
-    monkeypatch.setattr(readings.subprocess, "run", run)
+    monkeypatch.setattr(logs.subprocess, "run", run)
     if isinstance(wanted, list):
-        assert readings.journal("-g", "x") == wanted
+        assert logs.journal("-g", "x") == wanted
         return
-    with pytest.raises(readings.NotChecked) as told:
-        readings.journal("-g", "x")
+    with pytest.raises(logs.NotChecked) as told:
+        logs.journal("-g", "x")
     assert told.value.reason_code == wanted
 
 
@@ -111,7 +120,7 @@ def test_the_weaker_end_sets_the_limit_of_the_link(tmp_path):
         end.mkdir(exist_ok=True)
         (end / "max_link_width").write_text(str(lanes))
         (end / "max_link_speed").write_text(speed)
-    assert graphics.link_limits(tmp_path / "card") == (8, 4)
+    assert link_limits(tmp_path / "card") == (8, 4)
 
 
 def test_the_forecast_by_hand():
@@ -162,6 +171,22 @@ def test_a_second_point_turns_a_guess_into_a_measurement():
     assert roofline.refine(start, (small, 500), (chat, 600)) == start       # longer and faster: that point is wrong
 
 
+def test_the_second_model_must_be_large_and_its_share_stays_in_bounds():
+    small, large = roofline.Load(0.4), roofline.Load(5)
+    start = roofline.calibrate(500, 500, small)
+
+    def with_second(load, share):       # a machine whose true share is `share`
+        tok_s = 1000 / (1000 / 500 + 1000 * (load.weights_gb - 0.4) / (share * 500))
+        return roofline.refine(start, (small, 500), (load, tok_s))
+    for true, found in ((0.93, 0.93), (0.98, 0.98), (1.15, 0.98), (0.50, 0.50), (0.30, 0.50)):
+        better = with_second(large, true)
+        assert better.eta_w == pytest.approx(found) and better.eta_kv == pytest.approx(0.8 * found)
+        assert better.t0_ms >= 0
+    assert with_second(roofline.Load(2.0), 0.93).eta_w == pytest.approx(0.93)       # exactly at the limit
+    assert with_second(roofline.Load(below(2.0)), 0.93) == start                    # a smaller one changes nothing
+    assert with_second(large, 5.0) == start                                         # faster than the memory
+
+
 def test_a_machine_that_is_better_than_usual_has_no_negative_overhead():
     machine = roofline.calibrate(110, 500, roofline.Load(4))
     assert machine.t0_ms == 0 and machine.eta_w == pytest.approx(0.88)
@@ -184,7 +209,7 @@ def test_a_forecast_from_nothing_is_refused():
     ("flash_attn = 1", True), ("flash_attn = 0", False), ("", False),
     ("flash_attn = enabled\nllama_init: flash_attn is not compatible with Grok - forcing off", False)])
 def test_flash_attention_is_what_the_engine_says(log, on):
-    from karoptimus.adapters.linux.engine import Engine
+    from karoptimus.adapters.shared.engine import Engine
     engine = object.__new__(Engine)
     engine.log = log
     assert engine.flash_attn == on
@@ -214,6 +239,43 @@ def test_a_rising_or_throttled_curve_is_a_note():
     assert status("COOL-02", heat.levelling({"gpu0": flat, "cpu": rising}, 300)) == "NOTE"
     assert status("COOL-02", heat.levelling({"gpu0": [{"temp_c": 80.0, "throttle": ["THERMAL"]}]}, 300)) == "NOTE"
     assert status("COOL-02", heat.levelling({"gpu0": []}, 300)) == "NOT_CHECKED"
+
+
+def test_without_degrees_every_brake_counts_and_silence_is_no_answer():
+    def throttled(looks):
+        return {one["name"]: one["value"] for one in heat.levelling({"cpu": looks}, 300).metrics}
+    assert throttled([{"throttle": []}]) == {"rise_c": None, "throttled": False}
+    assert throttled([{"throttle": ["OTHER"]}]) == {"rise_c": None, "throttled": True}
+    assert throttled([{"clock_mhz": 3000}]) == {"rise_c": None, "throttled": None}       # nobody was asked
+    told = readings.brakes([({"throttle": ["OTHER"]}, None)], "")
+    assert {one["name"]: one["value"] for one in told.metrics} == {"hw_brake": None, "margin_c": None,
+                                                                  "any_brake": True}
+
+
+# ---- The weakest core ----
+
+@pytest.mark.parametrize("kinds", [{0: "core", 1: "core"}, {0: "fast", 1: "fast", 2: "small", 3: "small", 4: "alone"},
+                                   {number: "core" for number in range(8)}])
+def test_the_weakest_core_is_found_even_among_two(monkeypatch, kinds):
+    """With two cores the median of both held the slow one too: 1.3 became 1.13, below the mark (board, question 7)."""
+    monkeypatch.setattr(host.system, "cores", lambda: kinds)
+    monkeypatch.setattr(host, "pace", lambda cpus, lengths, seconds, stretch: {
+        cpu: SimpleNamespace(ns_per_step=(2.0 if kinds[cpu] == "small" else 1.0) * stretch.get(cpu, 1))
+        for cpu in cpus})
+    bench = SimpleNamespace(lasting=lambda seconds: seconds, run=SimpleNamespace(
+        params=lambda _: {"n_short": 256, "n_long": 1024}, go_on=lambda: None))
+    found = host.weakest_core(bench)
+    planted, real = ({one["name"]: one["value"] for one in part.metrics} for part in (found.plant, found.real))
+    assert planted["slowest_core_ratio"] == 1.3 and planted["core_id"] == 1
+    assert real["slowest_core_ratio"] == 1.0
+    assert status("CPU-05", found.plant) == "NOTE" and status("CPU-05", found.real) == "OK"
+
+
+def test_a_core_without_a_twin_is_not_compared(monkeypatch):
+    monkeypatch.setattr(host.system, "cores", lambda: {0: "fast", 1: "small"})
+    with pytest.raises(NotChecked):
+        host.weakest_core(SimpleNamespace(lasting=float, run=SimpleNamespace(
+            params=lambda _: {"n_short": 256, "n_long": 1024})))
 
 
 def test_one_heat_run_counts_its_time_once():

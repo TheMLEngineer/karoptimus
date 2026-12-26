@@ -3,8 +3,8 @@
 import numpy as np
 import pytest
 
-from karoptimus.adapters.linux.card import exact_matrices, freivalds
 from karoptimus.adapters.linux.files import cpu_list
+from karoptimus.adapters.shared.card import exact_matrices, freivalds
 
 
 @pytest.mark.parametrize("n", [64, 2048])

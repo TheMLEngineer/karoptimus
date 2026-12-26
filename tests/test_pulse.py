@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 from karoptimus.adapters.base import Found, NotChecked, metric
-from karoptimus.adapters.linux.probes import past
+from karoptimus.adapters.shared.probes import past
 from karoptimus.engine import autostart, bundle, pulse, runner
 from karoptimus.engine.history import History
 from tests.test_runner import Machine, count

@@ -13,6 +13,7 @@ from contextlib import closing
 from pathlib import Path
 
 from karoptimus.engine.baseline import baseline_ref
+from karoptimus.engine.roofline import SECOND_MODEL_GB, Load
 
 LOOK_BACK = 1000        # runs that are read. Older ones stay in the file
 PULSE = "PULSE"
@@ -156,6 +157,19 @@ class History:
     def lowest(self, name: str) -> float | None:
         """For values with a floor, such as a fan at rest."""
         return min((run["values"][name] for run in self._full() if name in run["values"]), default=None)
+
+    def other_speed(self, weights_gb: float) -> tuple[Load, float] | None:
+        """What a model of the other class did here: at least 2 GB of weights for a small one, and the other way
+        round. Of several the one furthest away, with the middle of its last three measurements."""
+        points = [run["facts"]["speed"] for run in self._clean() if run["facts"].get("speed")]
+        small = weights_gb < SECOND_MODEL_GB
+        points = [point for point in points if (point["weights_gb"] >= SECOND_MODEL_GB) == small]
+        if not points:
+            return None
+        chosen = (max if small else min)(points, key=lambda point: point["weights_gb"])["weights_gb"]
+        last = [point for point in points if point["weights_gb"] == chosen][-3:]
+        middle = sorted(last, key=lambda point: point["tok_s"])[len(last) // 2]
+        return Load(middle["weights_gb"], middle["kv_gb"], middle["scores_gb"]), middle["tok_s"]
 
     def last_versions(self) -> dict[str, str] | None:
         return next((run["versions"] for run in reversed(self._clean()) if run.get("versions")), None)

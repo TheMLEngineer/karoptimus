@@ -1,4 +1,4 @@
-# State of Milestones 1 to 3
+# State of Milestones 1 to 4
 
 Milestone 1 is closed with step 12. Milestone 2, steps 13 to 18, was built a second time from scratch, on the branch `milestone-2`. The first attempt is kept on the branch `milestone-2-first-attempt`. The order of all steps is in `ROADMAP.md`. Every tick carries one line of proof, taken from a command on December 25 or 26, 2026.
 
@@ -301,10 +301,94 @@ On December 26, 2026, before Milestone 4:
 18. **Karo's model** is Qwen3 4B Instruct 2507 from 6 GB of free card memory on, else Qwen3 1.7B. The reference model stays for the tests only.
 19. **`milestone-3` becomes `main`** after the fixes, the live proof and the checks below, with the tag `v0.3.0-m3`.
 
-## Questions for the board
+## The board's answers of December 26, evening
 
-None are open.
+The three open questions and the forecast are decided, see section 15 of the spec.
+
+- [x] **6, heat without degrees.** COOL-02 and COOL-03 have `limited_marks`: OK if nothing slowed down, NOTE if it did. They only count while the degrees are missing (`limited_without`), so Windows with an NVIDIA card is still judged in full. The old code said "not slowed down" on a Windows PC where nobody had been asked. Now Windows' own counters are asked (`% Performance Limit`, `% Passive Limit`), and silence stays `NO_SENSOR`.
+- [x] **7, CPU-05.** Each core against the median of the others of its kind. With two cores the planted fault now reads 1.30 and not 1.13. A core without a twin isn't compared.
+- [x] **8, writes.** Stays strict. Nothing changed.
+- [x] **9, the forecast.** `karoptimus setup` and AI-01 keep each clean speed in the history. With one model of at least 2 GB, `eta_w` is measured. Here Qwen3 4B gave 0.923 instead of 0.80. `match` then said 49.3 tokens/s for Qwen3 14B with 2,048 tokens in the chat, and 52.0 were measured afterwards: 5.5% apart, before that 21%. See `docs/case-studies.md`.
+- **10, signed bundles:** not before version 1.1.
+
+## Milestone 4: one window, three desktop systems
+
+`milestone-3` is merged into `main` (`9ca1084`, tag `v0.3.0-m3`), and `milestone-4` starts there. That commit was red on GitHub's Windows and macOS in one of 1756 tests: a killed Karo was still taken for a living one for a moment. `4f60a8a` fixes it, and `main` is [green in all six jobs](https://github.com/TheMLEngineer/karoptimus/actions/runs/51929019873). The tag still names `9ca1084`: a published tag isn't moved without Karthikeyan's word. `main` still held the first attempt at Milestone 2, so the merge took the content of `milestone-3` as it was: `git diff 9ca1084 e5675c5` is empty. The tag was first pushed on the old `main` by mistake and moved to the merge a minute later.
+
+### Step 24: the window
+
+- [x] `app_flet/`, one window with five screens for wide and narrow windows, with Flet 1.2.0. `python -m app_flet` opens it. A test reads every file of the core and finds no Flet.
+- [x] Long work is a process of its own: `karoptimus run|pulse|setup|fetch --json --live`. New: the command `fetch`, and exit code 130 for a run that the person stopped.
+- [x] `pytest -q tests/test_gui_state.py tests/test_live.py tests/test_isolation.py`: state, buttons, jobs, mailbox and Cancel without a screen, on all three systems.
+- [x] The real window on this laptop, `python tools/gui_smoke.py out/m3_rtx4090.zip out/gui --real`, exit 0: all five screens drawn; a Pulse in 7 s; Karo with Qwen3 4B names both notes, NIC-05 OK with 0 connections in 76 looks, 4.09 GB on the card and 0.0 GB after "Unload Model"; a quick check cancelled in the middle, gone after 0.3 s without a verdict; 4192 MiB on the card before and after. Again in the size of a phone, `--size 400x800`.
+- The pictures showed a fault that no test had: the Cancel button was missing. Now the script looks for it too.
+- **Not proven:** the window on Windows and macOS. No download of a model was started from the window, only the command behind it is tested.
+- **My choices:** a Pulse doesn't replace a report that is open. Flet fetches its window program from GitHub with the first start; it isn't ours and its SHA-256 isn't checked by us.
+
+### Step 25: Windows
+
+- [x] One body for all systems. `adapters/shared` holds the tests, `adapters/here.py` picks the files of this system, and `adapters/linux` keeps only what is Linux. On this laptop after the split: `pytest -m hardware -q` prints `6 passed`, and a quick check with 14 tests gives no FAIL and replays as `IDENTICAL`.
+- [x] `adapters/windows`: `system.py`, `sensors.py`, `storage.py`, `network.py`, `events.py`, `gpu.py`, through the libraries of Windows with `ctypes`. No WinRing0 and no other driver. `tests/test_windows_adapter.py` feeds it hand-made tables, events and records on every system.
+- [x] `tests/test_this_machine.py`, marker `live`: the same questions to the machine it runs on, and a real run of 34 tests with short times.
+- [x] On this laptop, `pytest -m live -q`: `15 passed`. On GitHub's Windows Server 2025, [Python 3.12](https://github.com/TheMLEngineer/karoptimus/actions/runs/51931921055): `15 passed`; every core pinned and timed (2.445 GHz), direct reads at 0.42 GB/s, a planted connection seen here and in a child, 3 starts found in the event log.
+- [x] There, `karoptimus run --level l1`: 14 tests, 7 with a verdict, all OK, and `replay` prints `IDENTICAL`. The other 7 name their reason: no model, no card, no best day yet.
+- That machine showed a fault that no test here had: the planted slow drive of SSD-04 read at half speed, and on a drive without a rated speed that's still fast enough. It now reads at about 0.10 GB/s, as the catalog says.
+- `python tools/sabotage.py` couldn't start since step 24, because its copy lacked `app_flet/`. Fixed; it prints `10 of 10 noticed` again.
+- **Choices.** The rated speed of the memory comes from the firmware table that WMI reads too. The buffers for direct reads come from `mmap`, which starts at a page like `VirtualAlloc`. Only a graphics card with memory of its own is accepted. A UDP socket that isn't tied to this machine counts as outside.
+- **Not built: the AMD reader through ADLX.** No AMD card is here to prove it. Such a card is seen through Windows' own counters, and temperature and power say `NO_SENSOR`.
+- **Not proven:** a real PC with Windows: an NVIDIA card there, the NVMe record without admin rights, a battery, a fan. GitHub's machine is a virtual one with 2 cores, a SAS drive and an account with admin rights.
+
+### Step 26: macOS
+
+- [x] `adapters/macos`: `system.py`, `sensors.py`, `metal.py`, `storage.py`, `network.py`, `logs.py` and two cooling tests of its own. `tests/test_macos_adapter.py` feeds it hand-made answers on every system. Metal's answer `nil` is caught before anybody asks it anything.
+- [x] First real run, on GitHub's macOS 15.8.3 with an M1 ([run](https://github.com/TheMLEngineer/karoptimus/actions/runs/51934710720)): 14 of 15 live tests passed. Metal gives a chip, and GPU-01 multiplied 12 matrices of 2048 by 2048 on it without a wrong one, longest piece 118 ms. Sockets, the log, direct reads and writes and the crash reports work without root.
+- That run showed three faults, all fixed since. VRAM-01 said "0.84 GB free" after 1.34 GB were really filled: macOS clears its caches meanwhile, so on shared memory only what was written and read back counts now. AI-04 asks the chip's own counter there, and TRAIN-02 no longer looks for a spill that can't happen. SYS-03 claimed "all PCIe counters", which macOS doesn't have: each system now names where it looked.
+- The fifteenth live test expected SSD-03 and SSD-04 to run. This virtual drive tells nothing about its health, so nothing was written to it. The test expects that now, the guard stayed.
+- [x] [Second run](https://github.com/TheMLEngineer/karoptimus/actions/runs/51935777757) with these fixes: VRAM-01 now says OK with 3.4 GB free, and the normal tests pass on Python 3.12 and 3.14. A real quick check there replays as `IDENTICAL`. 14 of 15 live tests passed again. This time RAM-02, RAM-03 and RAM-05 ended as `LOW_MEMORY`: the machine has 7.5 GB, 3.5 of them free, and 2 GB and a tenth always stay free. In the first run they had just enough and were OK. The margin stays, and the live test accepts that answer below 8 GB.
+- [x] [Third run](https://github.com/TheMLEngineer/karoptimus/actions/runs/51938968612): `15 passed` on macOS, on Windows and on Linux, and the normal tests pass in all six jobs. On this laptop with the same code: `pytest -q` prints `1892 passed`, `python tools/sabotage.py` prints `10 of 10 noticed`. `pytest -m hardware -q` printed `6 passed` just before the last changes, which touched only tests and docs.
+- **Not proven:** a real Mac: its heat, battery, fans, drive health and speed, and the AI tests through Metal.
+- [x] SYS-02 also reads `.ips` reports: a `panicString` or Apple's kind 210 counts as a crash of the kernel, whatever the file is called. A short and a full report with the same incident number count once, a report that was cut off still counts, and one that can't be opened is `PRIVILEGE` and never a clean record. Tested with reports written by hand in the shape of Apple Silicon ones. **No real panic report has been read yet.**
+
+### Step 27: packages
+
+Karthikeyan's decision: a wheel and a source package on GitHub, for `uvx` and `pipx`. No PyInstaller, no paid certificate, nothing on PyPI.
+
+- [x] One wheel, 293 KB, holds `karoptimus` and `app_flet`. `karoptimus-gui` opens the window, and without the extra `gui` it says what to install. `tests/test_isolation.py` proves that the core never loads Flet, also with Flet blocked.
+- [x] `python tools/try_install.py out/dist` installs the wheel into a fresh environment, far away from this folder: detector `4 of 4 = VERIFIED`, `demo` and `replay` `IDENTICAL`, no Flet loaded; then with `[linux,gui]`: `karoptimus-gui --help` and `--version` answer.
+- [x] The installed program with the extra `ai`: `karoptimus karo --verify-egress` with Qwen3 4B, exit 0, `NIC-05 OK: no connection beyond this machine in 346 looks, 50 ms apart`.
+- [x] `uvx` with the wheel and the Vulkan index starts, and its engine can use the card. **Without that index, `[ai]` builds an engine that only uses the processor.** The README didn't say so; now it does, and `docs/INSTALL.md` too.
+- [x] `.github/workflows/packages.yml` builds both files and tries them on Linux, Windows and macOS with every push. `release.yml` does the same for a tag and then makes the GitHub Release with `SHA256SUMS.txt`.
+- [x] `packaging/build_flet_desktop.py` shows or runs `flet build` for this system. Optional, not part of any workflow. **It has not built anything here yet.**
+
+### Step 28: the same verdict everywhere
+
+**Built from `ROADMAP.md`, not from the brief.** From there comes "a bundle from one system replays identically on the others". The brief mentions only "the tiny scrubbed CI fixture". These choices are mine and easy to change: the kind of fixture, the tool, and the job.
+
+- [x] `tests/fixtures/rtx4090_pulse.zip`, 137 KB: a real Pulse from this laptop, 4 tests, exactly as the program wrote it. Nothing had to be removed. A test looks for home folders, addresses and serial numbers in it.
+- [x] `tests/test_same_everywhere.py` holds the SHA-256 of its verdict, `46d842f8777fb1dc0733ad9701dc7d8e63c5e4804fdaf1e54831fc25c651bd67`. So every system and every Python version that runs the tests must reach these same bytes. A changed, cut or missing bundle is no proof.
+- [x] `tools/replay_all.py` replays a folder of bundles. The new job `same_everywhere` gives it the fresh bundles of Linux, Windows and macOS, on each of the three.
+- [x] [Green on GitHub](https://github.com/TheMLEngineer/karoptimus/actions/runs/51935777757), on Linux x86_64, Windows AMD64 and macOS arm64: each of the three replays all four bundles as `IDENTICAL`, with the same SHA-256 everywhere: Linux `457d5296…`, macOS `55672537…`, Windows `b8beb581…`, RTX 4090 `46d842f8…`.
+- [x] A bundle with more than 1 MB of telemetry: `python tools/large_bundle.py gzip_bundle.zip` makes one from a fixed seed, 1,268,233 bytes, 94,966 packed. The same bytes each time on one system. All its values are made up and marked as `SYNTHETIC`.
+- [x] `tools/replay_all.py --tamper gzip_bundle` changes one bit in each of its six files and one in the zip's own list. `karoptimus replay` refuses all seven copies with exit code 4.
+- [x] The job `one_answer` compares the SHA-256 of all five verdicts from the three systems.
+- [x] The bundles of milestones 1 to 4, with their older catalogs, still replay as `IDENTICAL` with today's judge.
+
+### Question 14: `llama-server` and `test-backend-ops`. Skipped
+
+Checked on this laptop: `cmake`, `ninja`, `g++` and `clang` are here. The headers of Vulkan, its compiler `glslc` and CUDA's `nvcc` are not. Without them llama.cpp can't be built for the card, and installing them needs root. So, as decided, nothing was built. AI-07 and GPU-05 keep saying `NO_ADAPTER`. The one missing step is `sudo apt install libvulkan-dev glslc spirv-headers`.
+
+### All checks before the merge, December 26, evening
+
+On this laptop with the RTX 4090, at `ae80b6d`:
+
+- [x] `pytest -q`: `1922 passed, 21 deselected`, none skipped, none xfailed. `ruff check .`: clean.
+- [x] `pytest -m hardware -q`: `6 passed` in 6 min 27 s. `pytest -m live -q`: `15 passed` in 3 min 21 s.
+- [x] `karoptimus verify-detector`: `4 of 4 = VERIFIED`. `python tools/extract_spec.py --check`: `same` for all 6 files.
+- [x] `python tools/sabotage.py` stopped at number 2: the answer to question 6 had changed the line of the judge that it breaks. The tool now looks for the new line, and prints `10 of 10 noticed` again. New: `--fits` tells in a second whether all ten places still exist, and GitHub asks that with every push. It isn't a test of the suite, because it would go red with every sabotage and make all of them look noticed.
+- [x] [GitHub](https://github.com/TheMLEngineer/karoptimus/actions/runs/51948478308): the normal tests on three systems with two Pythons, the live tests on three systems, the packages built and tried on three systems.
+
+The tag `v0.3.1-m3` names `4f60a8a`, the green end of Milestone 3. `v0.3.0-m3` stays where it was. The version is 0.4.0 now.
 
 ## What comes next
 
-Milestone 4 in [ROADMAP.md](ROADMAP.md), steps 24 to 28: one window with Flet, Windows and macOS. It hasn't started and waits for a go-ahead.
+Milestone 4 goes into `main` with the tag `v0.4.0-m4` as soon as GitHub is green, and Milestone 5 starts on the branch `milestone-5` with the Android adapter.

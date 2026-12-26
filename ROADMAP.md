@@ -7,8 +7,8 @@ Locked by Karthikeyan Muthu on December 25, 2026. Every session follows this ord
 | M1 The core that decides | 0 to 11, closed by step 12 | see [STATE.md](STATE.md) |
 | M2 A real Linux machine | 12 to 18 | done, see [STATE.md](STATE.md) |
 | M3 An AI proven to fit | 19 to 23 | done on Linux, see [STATE.md](STATE.md) |
-| M4 One window, three desktop systems | 24 to 28 | not started |
-| M5 Android | 29 to 33 | not started |
+| M4 One window, three desktop systems | 24 to 28 | done on Linux and on GitHub's machines, see [STATE.md](STATE.md) |
+| M5 Android | 29 to 33 | steps 29 to 31 come next |
 | M6 Website and release 1.0 | 34 to 37 | not started |
 
 ## M1: the core that decides (steps 0 to 11, and step 12 closes its gaps)
@@ -36,10 +36,10 @@ Core engine in Python, JSON schemas (Draft 2020-12), the catalog of 71 tests, re
 ## M4: one window, three desktop systems (steps 24 to 28)
 
 - **24.** One window with Flet 1.0.
-- **25.** Windows adapter, 71 tests.
-- **26.** macOS adapter, 65 tests, checked on GitHub's machines.
-- **27.** Desktop packages, with a SHA-256 manifest for each release.
-- **28.** Proof that a bundle from one system replays identically on the others.
+- **25.** Windows adapter, 71 tests. Built, see [STATE.md](STATE.md).
+- **26.** macOS adapter, 65 tests, checked on GitHub's machines. Built, see [STATE.md](STATE.md).
+- **27.** Packages for all three systems: one wheel for `uvx` and `pipx`, with a SHA-256 manifest for each release. Done, see [STATE.md](STATE.md).
+- **28.** Proof that a bundle from one system replays identically on the others. Done, see [STATE.md](STATE.md).
 
 ## M5: Android (steps 29 to 33)
 

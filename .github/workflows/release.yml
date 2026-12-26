@@ -1,0 +1,39 @@
+name: release
+
+# A tag such as v0.4.0-m4 becomes a GitHub Release with the wheel, the source package and their SHA-256.
+# Started by hand it does the same without publishing. Nothing goes to PyPI, and no model is in any file.
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  packages:
+    uses: ./.github/workflows/packages.yml
+
+  publish:
+    needs: packages
+    if: ${{ github.ref_type == 'tag' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: packages
+      - run: cd packages && sha256sum --check --strict SHA256SUMS.txt
+      - name: Make the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          printf '%s\n' "Wheel and source package of KarOptimus, for Linux, Windows and macOS." "" \
+            "How to install and how to check the SHA-256: https://github.com/$GITHUB_REPOSITORY/blob/$TAG/docs/INSTALL.md" "" \
+            "No model is inside. Windows and macOS ran only on GitHub's virtual machines so far." > notes.md
+          gh release create "$TAG" packages/*.whl packages/*.tar.gz packages/SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "KarOptimus $TAG" --notes-file notes.md
