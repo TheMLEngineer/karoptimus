@@ -77,6 +77,7 @@ def twins(bench: Bench, steps: int = 200) -> Found:
 def full_house(bench: Bench) -> Found:
     """Predicts from free memory how many samples fit at once. Then all of them go through the net."""
     if not bench.gpu:
+        bench.card()        # says NO_GPU if there's none at all
         raise NotChecked("NO_SENSOR", "the card doesn't tell how much memory is free")
     card, go_on = bench.card(), bench.run.go_on
     net = Net(card, batch=16384)

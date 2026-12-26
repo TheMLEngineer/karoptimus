@@ -21,6 +21,7 @@ GB_S_PER_LANE = {1: 0.25, 2: 0.5, 3: 0.985, 4: 1.969, 5: 3.938}
 def long_hold(bench: Bench) -> Found:
     """The card works all the time, so that its memory stays hot. The plant is a small field that is held as long."""
     if not bench.gpu:
+        bench.card()        # says NO_GPU if there's none at all
         raise NotChecked("NO_SENSOR", "the card doesn't tell how much memory is free")
     card, (free, total), go_on = bench.card(), bench.gpu.memory_gb(), bench.run.go_on
     seconds, size = bench.lasting(240), free - SPARE_GB - 0.8
@@ -60,6 +61,7 @@ def the_cliff(bench: Bench) -> Found:
     It stops shortly before the free memory ends, so that no other program loses its place on the card.
     """
     if not bench.gpu:
+        bench.card()        # says NO_GPU if there's none at all
         raise NotChecked("NO_SENSOR", "the card doesn't tell how much memory is free")
     card, free = bench.card(), bench.gpu.memory_gb()[0]
     scratch, blocks = card.buffer(SLAB), []

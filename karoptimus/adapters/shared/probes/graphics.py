@@ -104,6 +104,7 @@ def room_for_the_model(bench: Bench) -> Found:
 
     On a card that is nearly full it stops before the end, so that no other program runs out of memory."""
     if not bench.gpu:
+        bench.card()        # says NO_GPU if there's none at all
         raise NotChecked("NO_SENSOR", "the card doesn't tell how much memory is free")
     needed, before = needed_gb(bench.header()), bench.gpu.memory_gb()[0]
     others = {pid: gb for pid, gb in bench.gpu.programs().items() if pid != bench.pid}
@@ -135,6 +136,7 @@ def write_read_compare(bench: Bench, seconds: float = 15) -> Found:
 
 def memory_cells(bench: Bench, seconds: float, hold_s: float) -> Found:
     if not bench.gpu:
+        bench.card()        # says NO_GPU if there's none at all
         raise NotChecked("NO_SENSOR", "the card doesn't tell how much memory is free")
     card, (free, total) = bench.card(), bench.gpu.memory_gb()
     size = free - SPARE_GB - 0.5

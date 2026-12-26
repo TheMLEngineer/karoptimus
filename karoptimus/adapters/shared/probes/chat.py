@@ -65,6 +65,7 @@ def fresh_starts(bench: Bench, tokens: int = 128) -> Found:
     """The shared engine stays loaded. Each round loads the model once more beside it, asks, and unloads."""
     bench.engine()
     if not bench.gpu:
+        bench.card()        # says NO_GPU if there's none at all
         raise NotChecked("NO_SENSOR", "the card doesn't tell how much memory is free")
     go_on, rounds = bench.run.go_on, max(4, round(bench.lasting(20)))
 
@@ -101,6 +102,7 @@ def long_chat(bench: Bench) -> Found:
     """The forecast knows only the short chat. The long one then tells how fast the chat memory is really read, and
     the history keeps that for later forecasts."""
     if not bench.gpu:
+        bench.card()        # says NO_GPU if there's none at all
         raise NotChecked("NO_SENSOR", "the card doesn't tell how much memory is free")
     header, go_on = bench.header(), bench.run.go_on
     context = min(16384, header.fact(".context_length"))
