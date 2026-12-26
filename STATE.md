@@ -340,7 +340,7 @@ On December 26, 2026, before Milestone 4:
 - [x] First real run, on GitHub's macOS 15.8.3 with an M1 ([run](https://github.com/TheMLEngineer/karoptimus/actions/runs/51934710720)): 14 of 15 live tests passed. Metal gives a chip, and GPU-01 multiplied 12 matrices of 2048 by 2048 on it without a wrong one, longest piece 118 ms. Sockets, the log, direct reads and writes and the crash reports work without root.
 - That run showed three faults, all fixed since. VRAM-01 said "0.84 GB free" after 1.34 GB were really filled: macOS clears its caches meanwhile, so on shared memory only what was written and read back counts now. AI-04 asks the chip's own counter there, and TRAIN-02 no longer looks for a spill that can't happen. SYS-03 claimed "all PCIe counters", which macOS doesn't have: each system now names where it looked.
 - The fifteenth live test expected SSD-03 and SSD-04 to run. This virtual drive tells nothing about its health, so nothing was written to it. The test expects that now, the guard stayed.
-- [ ] A second run with these fixes: waiting for GitHub.
+- [x] [Second run](https://github.com/TheMLEngineer/karoptimus/actions/runs/51935777757) with these fixes: VRAM-01 now says OK with 3.4 GB free, and the normal tests pass on Python 3.12 and 3.14. A real quick check there replays as `IDENTICAL`. 14 of 15 live tests passed again. This time RAM-02, RAM-03 and RAM-05 ended as `LOW_MEMORY`: the machine has 7.5 GB, 3.5 of them free, and 2 GB and a tenth always stay free. In the first run they had just enough and were OK. The margin stays, and the live test accepts that answer below 8 GB.
 - **Not proven:** a real Mac: its heat, battery, fans, drive health and speed, and the AI tests through Metal.
 - **Built from a brief that breaks off** in the middle of this step, at `ioreg -r -c AppleSmart`. The battery follows the matrix. What the brief says after that point isn't known here.
 
@@ -355,7 +355,7 @@ Not started. `ROADMAP.md` says only "Desktop packages, with a SHA-256 manifest f
 - [x] `tests/fixtures/rtx4090_pulse.zip`, 137 KB: a real Pulse from this laptop, 4 tests, exactly as the program wrote it. Nothing had to be removed. A test looks for home folders, addresses and serial numbers in it.
 - [x] `tests/test_same_everywhere.py` holds the SHA-256 of its verdict, `46d842f8777fb1dc0733ad9701dc7d8e63c5e4804fdaf1e54831fc25c651bd67`. So every system and every Python version that runs the tests must reach these same bytes. A changed, cut or missing bundle is no proof.
 - [x] `tools/replay_all.py` replays a folder of bundles. The new job `same_everywhere` gives it the fresh bundles of Linux, Windows and macOS, on each of the three.
-- [ ] That job green on GitHub: not yet, it needs a macOS machine.
+- [x] [Green on GitHub](https://github.com/TheMLEngineer/karoptimus/actions/runs/51935777757), on Linux x86_64, Windows AMD64 and macOS arm64: each of the three replays all four bundles as `IDENTICAL`, with the same SHA-256 everywhere: Linux `457d5296…`, macOS `55672537…`, Windows `b8beb581…`, RTX 4090 `46d842f8…`.
 
 ## What comes next
 

@@ -155,10 +155,6 @@ def test_the_drive_tells_its_health_or_why_not():
         print(record)
         assert "health_ok" in record or {"critical_warning", "media_errors", "avail_spare"} <= set(record)
     print("bus", storage.bus())
-    if here.NAME == "macos":        # what a virtual drive leaves out can't be read by anybody
-        for part in (storage._about("/"), storage._drive()):
-            print({name: part.get(name) for name in ("BusProtocol", "SMARTStatus", "VirtualOrPhysical", "WholeDisk",
-                                                     "ParentWholeDisk", "SolidState", "Error")}, sorted(part))
 
 
 # ---- System log ----
@@ -269,5 +265,7 @@ def test_a_real_run_without_a_card(tmp_path, monkeypatch):
     silent = {test_id: tests[test_id].get("reason_code") for test_id in MUST_RUN - guarded - (
         set() if PROFILE and MAINS else {"PWR-01"})
               if tests[test_id]["status"] == "NOT_CHECKED"}
+    if here.sensors().memory_gb()[1] < 8:       # 2 GB and a tenth always stay free, and little is left of so few
+        silent = {test_id: why for test_id, why in silent.items() if (test_id[:3], why) != ("RAM", "LOW_MEMORY")}
     assert not silent, silent
 

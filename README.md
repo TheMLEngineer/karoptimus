@@ -145,7 +145,7 @@ An OK says that these tests found nothing in this time, and the report says how 
 ## What isn't built yet
 
 - The adapter for Android, see [ROADMAP.md](ROADMAP.md).
-- Windows and macOS are new. They run on GitHub's machines, which have no graphics card for us. No real PC with Windows and no real Mac has been tested yet.
+- Windows and macOS are new. They run on GitHub's virtual machines, and a bundle from each system replays identically on the others. No real PC with Windows and no real Mac has been tested yet.
 - Cards that aren't from NVIDIA are seen on Windows and macOS, but nobody has tried one. Linux doesn't use them.
 - GPU-05, which needs a program that the engine's Python package doesn't contain. It says `NOT_CHECKED`.
 - The website check and signed bundles.
