@@ -14,12 +14,12 @@ from pathlib import Path
 
 from karoptimus import __version__, sysprobe
 from karoptimus.adapters import mock_replay
-from karoptimus.engine import autostart, bundle, downloader, faults, matcher, pulse, runner, setup
+from karoptimus.engine import autostart, bundle, downloader, faults, gpu_lease, matcher, pulse, runner, setup
 from karoptimus.engine.gguf_meta import read_header
 from karoptimus.engine.history import History, default_path
 from karoptimus.engine.judge import judge
 from karoptimus.engine.recorder import Recorder, utc_now
-from karoptimus.karo import chat, context, egress, tts
+from karoptimus.karo import chat, session, tts
 from karoptimus.registry import load as registry
 from karoptimus.registry.help import installed_help
 from karoptimus.registry.models import installed_models
@@ -302,6 +302,7 @@ def set_up(arguments: argparse.Namespace) -> int:
         raise NotImplementedError("trying a model works on Linux only so far")
     from karoptimus.adapters.linux import models as files
     from karoptimus.adapters.linux.tryit import Guard, loader
+    gpu_lease.evict(_to_stderr)
     with Guard() as guard:
         if arguments.own:
             choices = [setup.Choice(arguments.own.name, loader(arguments.own, guard, arguments.context, kind))]
@@ -327,39 +328,41 @@ def karo(arguments: argparse.Namespace) -> int:
     facts = chat.plain_facts(opened.report, help_codes)
     if arguments.tts_out and arguments.tts in ("none", "spd-say"):
         raise ValueError("--tts-out needs a speech program that writes files: piper-cli, sherpa-cli or espeak-ng")
-    from karoptimus.adapters.linux import models as files
-    from karoptimus.adapters.linux.tryit import Guard, LoadedModel
-    path = arguments.model or files.cached()
-    if path is None:
-        raise FileNotFoundError("no model here. Name one with --model, or run: karoptimus run --download-ref-model")
-    catalog = registry.read_catalog(opened.catalog)
-    with Guard() as guard, egress.watched() as watcher:
-        loaded = LoadedModel(path, guard, context=8192)
-        try:
-            packet = context.packet(opened.report, opened.telemetry, catalog, help_codes,
-                                    lambda text: len(loaded.engine.words(text)))
-            tokens = len(loaded.engine.words(packet))
-            talk = chat.Karo(loaded.engine, packet, facts, guard.go_on)
-            replies = []
-            for question in [arguments.prompt] if arguments.prompt else _questions():
-                live = None if arguments.json else lambda piece: print(piece, end="", flush=True)
-                reply = talk.ask(question, live or (lambda piece: None))
-                watcher.check()
-                spoken = tts.speak(reply.text, arguments.tts, arguments.tts_out)
-                replies.append({"question": question, "answer": reply.text, "speech": spoken.told,
-                                "numbers_in_report": reply.numbers_in_report,
-                                "numbers_not_in_report": reply.numbers_not_in_report,
-                                "not_mentioned": reply.not_mentioned})
-                if not arguments.json:
-                    print("\n" + (reply.warning() or "Every number in this answer stands in the report."))
-        finally:
-            loaded.close()
-    proof = watcher.proof()
-    document = {"model": path.name, "packet_tokens": tokens, "replies": replies, "facts": facts,
-                "egress": proof.document()}
+    path = arguments.model or _karos_model(arguments.download)
+    talk, replies = session.Session(opened, path, watch_me=True), []
+    try:
+        for question in [arguments.prompt] if arguments.prompt else _questions():
+            live = (lambda piece: None) if arguments.json else (lambda piece: print(piece, end="", flush=True))
+            reply = talk.ask(question, live)
+            spoken = tts.speak(reply.text, arguments.tts, arguments.tts_out)
+            replies.append({"question": question, "answer": reply.text, "speech": spoken.told,
+                            "numbers_in_report": reply.numbers_in_report,
+                            "numbers_not_in_report": reply.numbers_not_in_report,
+                            "not_mentioned": reply.not_mentioned})
+            if not arguments.json:
+                print("\n" + (reply.warning() or "Every number in this answer stands in the report."))
+        left = talk.arbiter.unload()
+        proof = talk.proof()
+    finally:
+        talk.close()
+    document = {"model": path.name, "worker": talk.about, "packet_tokens": talk.packet_tokens, "replies": replies,
+                "facts": facts, "egress": proof.document(), "card_gb_after": left}
+    freed = "" if left is None else f"\nKaro's process has ended and holds {left:.0f} MB on the card."
     _say(arguments, "\n".join(["", "Straight from the report:", *[f"- {fact}" for fact in facts], "",
-                               f"NIC-05 {proof.status}: {proof.told}"]), document)
+                               f"NIC-05 {proof.status}: {proof.told}"]) + freed, document)
     return 0 if proof.status == "OK" or (proof.status == "NOT_CHECKED" and not arguments.verify_egress) else 1
+
+
+def _karos_model(download: bool) -> Path:
+    """The file of the model that suits this machine. Fetched only if the person asked for downloads."""
+    from karoptimus.adapters.linux import models as files
+    from karoptimus.adapters.linux.tryit import Guard
+    known = {model["id"]: model for model in installed_models()}
+    gpu_lease.evict(_to_stderr)
+    with Guard() as guard:
+        free_gb = guard.free_gb() if guard.nvidia else None
+        name, path = session.choose(free_gb, lambda name: setup.is_there(files.folder(), known[name]))
+        return path or _getter(known[name], files.folder(), guard, download, lambda path, *_: lambda: path, 0, "")()
 
 
 def _questions():
@@ -473,7 +476,9 @@ def _parser() -> argparse.ArgumentParser:
     talk = command("karo", karo, "ask about a report. Works offline, and proves it")
     talk.add_argument("--report", required=True, help="the bundle of a run, such as run.zip")
     talk.add_argument("--prompt", help="one question. Without it a conversation begins")
-    talk.add_argument("--model", type=Path, help="a GGUF model. Without it the small reference model answers")
+    talk.add_argument("--model", type=Path,
+                      help="a GGUF model. Without it Qwen3 4B answers, or 1.7B below 6 GB of free card memory")
+    talk.add_argument("--download", action="store_true", help="fetch that model if it isn't here yet")
     talk.add_argument("--tts", choices=tts.CHOICES, default="none", help="speech, by a program that you installed")
     talk.add_argument("--tts-out", type=Path, help="write the speech into this .wav file")
     talk.add_argument("--verify-egress", action="store_true", help="exit code 1 if the proof isn't complete")

@@ -55,7 +55,21 @@ class Engine:
                                       offload_kqv=layers != 0, op_offload=layers != 0, flash_attn=True,
                                       type_k=kind, type_v=kind)
         self.log = "".join(_LOG[begin:])
+        self._think_less(llama_cpp)
         self.context = context
+
+    def _think_less(self, llama_cpp) -> None:
+        """Some models write long thoughts before they answer. Their template has a switch for that, but the package
+        doesn't pass it on. So it's set at the top of the template. An answer has a limit, and thoughts fill it."""
+        template = self._llama.metadata.get("tokenizer.chat_template", "")
+        if "enable_thinking" not in template:
+            return
+        llama = self._llama
+        words = {name: llama._model.token_get_text(token) if token != -1 else ""
+                 for name, token in (("eos_token", llama.token_eos()), ("bos_token", llama.token_bos()))}
+        llama.chat_handler = llama_cpp.llama_chat_format.Jinja2ChatFormatter(
+            "{%- set enable_thinking = false -%}" + template, stop_token_ids=[llama.token_eos()], **words
+        ).to_chat_handler()
 
     @property
     def flash_attn(self) -> bool:

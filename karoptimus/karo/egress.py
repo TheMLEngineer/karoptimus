@@ -2,9 +2,11 @@
 
 1. A hook inside Python refuses every connection beyond this machine before it begins, and every program and every
    written file that Karo didn't announce. It can't see what native code does.
-2. A watcher reads the kernel's own tables of connections the whole time, for this program and its children. The kernel
-   sees native code too, but a connection shorter than the pause between two looks can slip through.
-3. Both are tried out first, with a connection that is planted. A watcher that misses it proves nothing.
+2. A watcher reads the kernel's own tables of connections the whole time. Karo's model lives in a process of its own,
+   and the watcher sits outside of it. The kernel sees native code too, but a connection shorter than the pause
+   between two looks can slip through.
+3. Both are tried out first, with a connection that is planted inside the watched process. A watcher that misses it
+   proves nothing.
 """
 
 import contextlib
@@ -120,18 +122,64 @@ def planted_connection() -> Iterator[bool]:
         _State.planting = False
 
 
-def outside_now() -> set[str]:
-    """Connections of this program and its children that go beyond this machine, from the kernel's tables."""
+def refused() -> int:
+    return _State.refused
+
+
+def attempt_is_refused() -> bool:
+    """Tries to leave this machine. True if the hook stops it. It doesn't count as somebody's attempt."""
+    before = _State.refused
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as attempt:
+            attempt.connect(NOWHERE)        # UDP: even if it worked, no packet would leave
+    except ZeroEgressViolationError:
+        _State.refused = before
+        return True
+    return False
+
+
+class ThisProgram:
+    """What the watcher tries itself out on. Karo's worker offers the same three things, done inside the worker."""
+
+    def __init__(self) -> None:
+        self._planted = None
+
+    def plant(self) -> bool:
+        self._planted = planted_connection()
+        return self._planted.__enter__()
+
+    def unplant(self) -> None:
+        self._planted.__exit__(None, None, None)
+
+    def attempt_is_refused(self) -> bool:
+        return attempt_is_refused()
+
+    def refused(self) -> int:
+        return refused()
+
+
+def _outside(pids: set[str]) -> set[str]:
     from karoptimus.adapters.linux.probes import network
-    ours = network.inodes_of("self")
-    for child in children():
-        ours |= network.inodes_of(child)
+    ours = set()
+    for pid in pids:
+        ours |= network.inodes_of(pid)
     return network.going_out(network.sockets(), ours) if ours else set()
 
 
-def children() -> set[str]:
+def outside_now() -> set[str]:
+    """Connections of this program and its children that go beyond this machine, from the kernel's tables."""
+    return _outside({"self"} | children())
+
+
+def outside_of(pid: int, me_too: bool = False) -> set[str]:
+    """The same for Karo's worker and what it started. Speech programs are started here, so they count as well."""
+    found = {str(pid)} | children(pid)
+    return _outside(found | {"self"} | children() if me_too or _State.speaking else found)
+
+
+def children(pid: int | None = None) -> set[str]:
     """All programs that this one started, and theirs."""
-    found, ask = set(), [str(os.getpid())]
+    found, ask = set(), [str(pid or os.getpid())]
     while ask:
         pid = ask.pop()
         with contextlib.suppress(OSError):
@@ -162,8 +210,9 @@ class Proof:
 class Watcher:
     """Looks at the kernel's tables until the block ends."""
 
-    def __init__(self, look: Callable[[], set[str]] = outside_now, every_s: float = LOOK_EVERY_S):
-        self._look, self._every_s = look, every_s
+    def __init__(self, look: Callable[[], set[str]] = outside_now, every_s: float = LOOK_EVERY_S, subject=None):
+        self._look, self._every_s, self._subject = look, every_s, subject or ThisProgram()
+        self.ended = False
         self._stop, self._thread = threading.Event(), threading.Thread(target=self._watch, daemon=True)
         self.seen: set[str] = set()
         self.looks, self.error = 0, None
@@ -173,18 +222,13 @@ class Watcher:
     def try_out(self) -> bool:
         """Plants a connection and an attempt. Both have to be caught, and nothing else may be open."""
         before = self._look()
-        with planted_connection() as planted:
-            caught = len(self._look() - before) == 1 if planted else True
-        refused = _State.refused
+        planted = self._subject.plant()
         try:
-            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as attempt:
-                attempt.connect(NOWHERE)
-        except ZeroEgressViolationError:
-            _State.refused = refused        # it was ours
-        else:
-            caught = False
-        self.plants_caught = caught
-        return caught
+            caught = len(self._look() - before) == 1 if planted else True
+        finally:
+            self._subject.unplant()
+        self.plants_caught = self._subject.attempt_is_refused() and caught
+        return self.plants_caught
 
     def _watch(self) -> None:
         try:
@@ -198,11 +242,12 @@ class Watcher:
 
     def __enter__(self) -> "Watcher":
         self.try_out()
-        self._refused_before = _State.refused
+        self._refused_before = self._subject.refused()
         self._thread.start()
         return self
 
     def __exit__(self, *_: object) -> None:
+        self.ended = True
         self._stop.set()
         self._thread.join(5)
         with contextlib.suppress(Exception):
@@ -214,7 +259,7 @@ class Watcher:
             raise ZeroEgressViolationError(f"{len(self.seen)} connections beyond this machine were open")
 
     def proof(self) -> Proof:
-        refused = _State.refused - self._refused_before
+        refused = self._subject.refused() - self._refused_before
         if self.error or not self.looks:
             return Proof("NOT_CHECKED", None, self.looks, refused, self.plants_caught,
                          f"the watcher broke off: {self.error}")

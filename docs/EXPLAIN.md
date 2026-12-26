@@ -323,9 +323,14 @@ The question had an example with a 0 in it, and the small model copied the 0. Al
 
 **The problem.** A report with 71 tests is honest and hard to read. And a helper that sends it to a server would give away what the machine is.
 
-**How it works.** A small language model runs inside the program. It gets one page of facts from a bundle that was checked first, at most 2,500 tokens, and the question. It has no tools: it can't start a program, write a file or open a connection. Below its answer the program itself prints the verdict and each NOTE with the first step, from fixed texts. That part is always right.
+**How it works.** A small language model runs on your own machine, in a process of its own (`karo/worker.py`). It gets one page of facts from a bundle that was checked first, at most 2,500 tokens, and the question. It has no tools: it can't start a program, write a file or open a connection. Below its answer the program itself prints the verdict and each NOTE with the first step, from fixed texts. That part is always right.
 
-**The decision that matters.** Nobody has to believe that nothing leaves the machine. A hook in Python refuses connections, and beside it a watcher reads the kernel's own list of connections twenty times a second. Before the first word, a connection is planted. If the watcher misses it, there is no OK.
+**Which model?** Qwen3 4B from 6 GB of free card memory on, and Qwen3 1.7B below that or without a card. The tiny reference model stays what it was: a yardstick for the tests. It read reports too poorly.
+
+**Why a process of its own?**
+Because of the tests. A test of the card's memory is worth nothing while a language model lies in it, and a library that says it has freed everything can be wrong. When a process ends, the driver takes back every byte. So `engine/gpu_lease.py` starts the worker with the first question, ends it after five minutes without one, and ends it the hard way before every run. Then it asks the driver whether the memory is really free. The worker's number is in a small file, so a run in another window finds it too.
+
+**The decision that matters.** Nobody has to believe that nothing leaves the machine. Inside the worker, a hook in Python refuses connections. Outside of it, a watcher reads the kernel's own list of the worker's connections twenty times a second. Before the first word, the worker opens a planted connection. If the watcher misses it, there is no OK.
 
 **What it can't catch.** A connection from native code that lives shorter than 50 ms, between two looks. And small models make mistakes. So every number in the answer is looked up in the report, and what isn't there is named. Whether a right number stands in the wrong sentence, the program can't tell.
 

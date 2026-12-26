@@ -24,6 +24,7 @@ RUN_ID = "0b0e7a52-6c1d-4d5e-9a57-3f0d2c9b1a11"
 @pytest.fixture(autouse=True)
 def _stay_inside(tmp_path, monkeypatch):
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    monkeypatch.setenv("KAROPTIMUS_STATE", str(tmp_path / "state"))     # never this machine's own history or lease
 
 
 @pytest.fixture

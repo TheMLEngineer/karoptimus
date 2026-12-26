@@ -26,9 +26,25 @@ models:
   kv_heads: 2
   head_width: 64
   context_length: 32768
-- id: smollm3-3b-q4_k_m
+- id: qwen3-1.7b-q4_k_m
   list: best
   rank: 2
+  parameters_b: 1.7
+  license: Apache-2.0
+  url: https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF/resolve/daeb8e2d528a760970442092f6bf1e55c3b659eb/Qwen3-1.7B-Q4_K_M.gguf
+  sha256: d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5
+  size_bytes: 1282439264
+  weights_gb: 1.282439264
+  read_gb: 1.101457408
+  architecture: qwen3
+  layers: 28
+  heads: 16
+  kv_heads: 8
+  head_width: 128
+  context_length: 40960
+- id: smollm3-3b-q4_k_m
+  list: best
+  rank: 3
   parameters_b: 3
   license: Apache-2.0
   url: https://huggingface.co/ggml-org/SmolLM3-3B-GGUF/resolve/4965cb60b150737b68a0408c36aeefb65078f894/SmolLM3-Q4_K_M.gguf
@@ -44,7 +60,7 @@ models:
   context_length: 65536
 - id: qwen2.5-3b-instruct-q4_k_m
   list: research
-  rank: 3
+  rank: 4
   parameters_b: 3
   license: Qwen Research License
   url: https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/7dabda4d13d513e3e842b20f0d435c732f172cbe/qwen2.5-3b-instruct-q4_k_m.gguf
@@ -60,7 +76,7 @@ models:
   context_length: 32768
 - id: qwen3-4b-q4_k_m
   list: best
-  rank: 4
+  rank: 5
   parameters_b: 4
   license: Apache-2.0
   url: https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/bc640142c66e1fdd12af0bd68f40445458f3869b/Qwen3-4B-Q4_K_M.gguf
@@ -74,9 +90,25 @@ models:
   kv_heads: 8
   head_width: 128
   context_length: 40960
+- id: qwen3-4b-instruct-2507-q4_k_m
+  list: best
+  rank: 6
+  parameters_b: 4
+  license: Apache-2.0
+  url: https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/a06e946bb6b655725eafa393f4a9745d460374c9/Qwen3-4B-Instruct-2507-Q4_K_M.gguf
+  sha256: 3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597
+  size_bytes: 2497281120
+  weights_gb: 2.49728112
+  read_gb: 2.491323904
+  architecture: qwen3
+  layers: 36
+  heads: 32
+  kv_heads: 8
+  head_width: 128
+  context_length: 262144
 - id: mistral-7b-instruct-v0.3-q4_k_m
   list: more
-  rank: 5
+  rank: 7
   parameters_b: 7
   license: Apache-2.0
   url: https://huggingface.co/bartowski/Mistral-7B-Instruct-v0.3-GGUF/resolve/61fd4167fff3ab01ee1cfe0da183fa27a944db48/Mistral-7B-Instruct-v0.3-Q4_K_M.gguf
@@ -92,7 +124,7 @@ models:
   context_length: 32768
 - id: qwen2.5-7b-instruct-q4_k_m
   list: more
-  rank: 6
+  rank: 8
   parameters_b: 7
   license: Apache-2.0
   url: https://huggingface.co/bartowski/Qwen2.5-7B-Instruct-GGUF/resolve/8911e8a47f92bac19d6f5c64a2e2095bd2f7d031/Qwen2.5-7B-Instruct-Q4_K_M.gguf
@@ -108,7 +140,7 @@ models:
   context_length: 32768
 - id: qwen3-8b-q4_k_m
   list: best
-  rank: 7
+  rank: 9
   parameters_b: 8
   license: Apache-2.0
   url: https://huggingface.co/Qwen/Qwen3-8B-GGUF/resolve/7c41481f57cb95916b40956ab2f0b139b296d974/Qwen3-8B-Q4_K_M.gguf
@@ -124,7 +156,7 @@ models:
   context_length: 40960
 - id: qwen3-14b-q4_k_m
   list: best
-  rank: 8
+  rank: 10
   parameters_b: 14
   license: Apache-2.0
   url: https://huggingface.co/Qwen/Qwen3-14B-GGUF/resolve/530227a7d994db8eca5ab5ced2fb692b614357fd/Qwen3-14B-Q4_K_M.gguf
@@ -140,7 +172,7 @@ models:
   context_length: 40960
 - id: qwen3-30b-a3b-q4_k_m
   list: more
-  rank: 9
+  rank: 11
   parameters_b: 30
   license: Apache-2.0
   url: https://huggingface.co/Qwen/Qwen3-30B-A3B-GGUF/resolve/e4d4bafdfb96a411a163846265362aceb0b9c63a/Qwen3-30B-A3B-Q4_K_M.gguf
@@ -158,7 +190,7 @@ models:
   experts_used: 8
 - id: qwen3-32b-q4_k_m
   list: best
-  rank: 10
+  rank: 12
   parameters_b: 32
   license: Apache-2.0
   url: https://huggingface.co/Qwen/Qwen3-32B-GGUF/resolve/938a7432affaec9157f883a87164e2646ae17555/Qwen3-32B-Q4_K_M.gguf

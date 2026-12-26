@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from karoptimus.adapters.base import Found, Measurement, NotChecked, RealMachine, Stopped
-from karoptimus.engine import bundle, faults, pulse
+from karoptimus.engine import bundle, faults, gpu_lease, pulse
 from karoptimus.engine.history import History
 from karoptimus.engine.judge import judge, judge_test
 from karoptimus.engine.recorder import Recorder, read_run
@@ -71,6 +71,7 @@ def run(machine: RealMachine, level: str, part: str | None = None, only: list[st
         model: Path | None = None, download: bool = False, history: History | None = None,
         say: Callable[[str], None] = lambda text: None, page: bool = False,
         plant_all: Callable[[], list[faults.PlantedFault]] = faults.plant_all) -> Finished:
+    gpu_lease.evict(say)        # a language model on the card would falsify every test of it
     begun = time.monotonic()
     catalog, history = registry.installed(), history or History()
     test_ids = machine.order(only or registry.ids_for_level(catalog, level, part, machine.has_graphics()))

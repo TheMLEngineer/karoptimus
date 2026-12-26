@@ -32,7 +32,6 @@ _GENERAL = re.compile(r"\b(summar|health|overview|report|notes?\b|fails?\b|wrong
 
 
 class Speaker(Protocol):
-    def words(self, text: str) -> list[int]: ...
     def answer(self, messages: list[dict], most: int, go_on: Callable[[], None],
                say: Callable[[str], None]) -> tuple[tuple[int, ...], str]: ...
 
@@ -57,7 +56,7 @@ class Reply:
 class Karo:
     def __init__(self, engine: Speaker, packet: str, facts: list[str], go_on: Callable[[], None] = lambda: None):
         """`facts`: the verdict, then each FAIL and NOTE in one line, as `plain_facts` gives them."""
-        self._engine, self._packet, self._facts, self._go_on = engine, packet, facts, go_on
+        self.engine, self._packet, self._facts, self._go_on = engine, packet, facts, go_on
         self._turns: list[dict] = []
 
     def ask(self, question: str, say: Callable[[str], None] = lambda piece: None) -> Reply:
@@ -74,7 +73,7 @@ class Karo:
             question_now = question
         messages = [{"role": "system", "content": RULES.format(packet=self._packet)}, *self._turns,
                     {"role": "user", "content": question_now}]
-        _, text = self._engine.answer(messages, ANSWER_TOKENS, self._go_on, say)
+        _, text = self.engine.answer(messages, ANSWER_TOKENS, self._go_on, say)
         text = text.strip()
         self._turns = [*self._turns, asked, {"role": "assistant", "content": text}][-2 * MOST_TURNS:]
         names = [finding.split(":")[0].split()[-1] for finding in findings] if general else []
