@@ -1,6 +1,7 @@
 """Breaks the code in ten places, one at a time, and shows which test notices.
 
     python tools/sabotage.py            prints the table as Markdown
+    python tools/sabotage.py --fits     only checks that all ten places still exist in the code
 
 It works on a copy in .sabotage, so the real files are never touched. A test suite that stays green here
 proves nothing, and then this script exits with 1.
@@ -21,7 +22,7 @@ PARTS = ("karoptimus", "app_flet", "tests", "tools", "spec", "pyproject.toml")
 SABOTAGES = [
     ("The judge reads `>=` as `>`", "engine/judge.py", '">=": operator.ge', '">=": operator.gt'),
     ("The judge skips the plant check", "engine/judge.py",
-     'if not is_caught(test["plant"].get("marks", marks), test["plant"]["expect"], plant):', "if False:"),
+     'if not is_caught(test["plant"].get("marks", marks), expected(test, chosen), plant):', "if False:"),
     ("A missing value counts as 0", "engine/judge.py",
      'metrics = {metric["name"]: metric["value"] for metric in line["metrics"]}',
      'metrics = {metric["name"]: metric["value"] or 0 for metric in line["metrics"]}'),
@@ -54,7 +55,17 @@ def run_tests() -> tuple[int, list[str]]:
     return answer.returncode, re.findall(r"^(?:FAILED|ERROR) (?:tests/)?(\S+)", answer.stdout, flags=re.M)
 
 
+def fits() -> int:
+    """No test of the suite may do this: it would go red with every sabotage, and then all of them look noticed."""
+    lost = [number for number, (_, file, before, _) in enumerate(SABOTAGES, start=1)
+            if (ROOT / "karoptimus" / file).read_text(encoding="utf-8").count(before) != 1]
+    print(f"{len(SABOTAGES) - len(lost)} of {len(SABOTAGES)} fit the code" + (f", not {lost}" if lost else ""))
+    return 1 if lost else 0
+
+
 def main() -> int:
+    if sys.argv[1:] == ["--fits"]:
+        return fits()
     shutil.rmtree(COPY, ignore_errors=True)
     COPY.mkdir()
     for part in PARTS:
