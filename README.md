@@ -1,0 +1,123 @@
+<p align="center"><a href="https://karoptimus.com/"><img src="assets/k_mark.svg" width="72" height="72" alt="The K of KarOptimus"></a></p>
+
+<h1 align="center">KarOptimus</h1>
+
+<p align="center"><b>Test your machine. Before you trust its AI.</b></p>
+
+<p align="center">It finds out whether your computer calculates right, then runs a private AI on it that stays offline.</p>
+
+<p align="center">
+<a href="https://karoptimus.com/">Live 30s Web Check</a> ·
+<a href="https://github.com/TheMLEngineer/karoptimus/releases/tag/v1.2.0">Download v1.2.0</a> ·
+<a href="https://karoptimus.com/sample-report.html">RTX 4090 Sample Report</a> ·
+<a href="docs/ENGINEERING_NOTES.md">Engineering Notes</a> ·
+<a href="https://karoptimus.com/portfolio/">Portfolio</a>
+</p>
+
+<p align="center"><a href="https://karoptimus.com/sample-report.html"><img src="docs/assets/readme_hero.png" width="100%" alt="Test your machine. Before you trust its AI. Beside it the result of a laptop with an RTX 4090: four rings for compute, memory, thermals and storage, and three measured values, each inside its usual range"></a></p>
+
+## Why it exists
+
+- **The problem.** A chip can count wrong without telling anybody. All you see is an AI that answers badly, or a file that broke.
+- **The insight.** The tool that looks for it can be broken too, and then it says "all fine" forever. A smoke alarm nobody tested proves nothing.
+- **The moat.** KarOptimus plants a fault of its own first and has to catch it. If it misses one, it gives no verdict. And every verdict can be judged again on another system, down to the last byte.
+
+<table>
+<tr>
+<td width="33%" valign="top"><h3>Everyday Certainty</h3>One button, about a minute, one answer in plain words. Every number stands next to what is usual for your chip.</td>
+<td width="33%" valign="top"><h3>1-Click Offline AI Studio</h3><code>Get</code>, then <code>Open</code>: chat, photos, pictures, clips, dictation, your own files. Larger models stay within reach, and <code>Uninstall</code> gives the room back.</td>
+<td width="33%" valign="top"><h3>Karo Visual Teacher</h3>An offline guide that draws your machine and explains your report: calm, direct, or like a coach.</td>
+</tr>
+</table>
+
+<p align="center"><img src="docs/assets/readme_app_preview.png" width="100%" alt="The app with its three spaces: Health after a check, AI Studio with models to get and open, and Karo with the map of the machine"></p>
+
+## Proven on real silicon
+
+<table>
+<tr>
+<td width="33%" align="center"><h3>4 / 4</h3>planted faults caught, before every verdict</td>
+<td width="33%" align="center"><h3>23,275</h3>cases of the AI engine's own exam on the card, all inside its limits (<code>GPU-05</code>)</td>
+<td width="33%" align="center"><h3>5.5%</h3>between the forecast and the real speed of Qwen3 14B</td>
+</tr>
+<tr>
+<td align="center"><h3>6×</h3>slower, once a model spills out of the graphics memory</td>
+<td align="center"><h3>0</h3>connections to the outside by Karo, in 346 looks, one every 50 ms</td>
+<td align="center"><h3>3 → 1</h3>three systems, one SHA-256: Linux, Windows and macOS reach the same verdict</td>
+</tr>
+</table>
+
+Measured in December 2026 on one laptop with an RTX 4090. How, and with which commands: [case studies](docs/case-studies.md).
+
+**How far this goes.** That laptop is **1 of 10** machines that the marks need, so every mark is still a proposal. No broken machine has been tested, only planted faults, and one of the four is simulated. Windows and macOS ran on GitHub's virtual machines. Android is a beta that has only run on emulators, and the closed test on Google Play comes next (API 36, 16 KB verified).
+
+## Get started in 10 seconds
+
+| | Download | Then |
+| --- | --- | --- |
+| **Linux** | [karoptimus-linux-x64.tar.gz](https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.0/karoptimus-linux-x64.tar.gz) | unpack it and run `./install.sh`. The K stands in your apps and in the Ubuntu dock, and `uninstall.sh` takes it away again |
+| **Windows** | [karoptimus-windows-x64.zip](https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.0/karoptimus-windows-x64.zip) | unpack it and open `karoptimus.exe` |
+| **macOS**, Apple Silicon | [karoptimus-macos-arm64.zip](https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.0/karoptimus-macos-arm64.zip) | unpack it and open KarOptimus |
+| **Android** 8 or newer, beta | [karoptimus-android.apk](https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.0/karoptimus-android.apk) | open it on your phone and allow your browser to install apps |
+| **Any browser** | [30-second web check](https://karoptimus.com/) | nothing to install, nothing is uploaded |
+
+No account, no administrator rights. Windows and macOS ask before the first start, because these two apps aren't signed yet: [what to press then](docs/INSTALL.md#the-finished-app).
+
+<details>
+<summary><b>In a terminal, and the checksums</b></summary>
+
+<br>
+
+The 14 most important tests in one line on Linux. It leaves nothing behind ([Windows and macOS](docs/INSTALL.md#one-command)):
+
+```bash
+uvx --from "karoptimus[linux] @ https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.0/karoptimus-1.2.0-py3-none-any.whl" karoptimus run --level l1
+```
+
+Compare your downloads with [SHA256SUMS.txt](https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.0/SHA256SUMS.txt), in the folder where they are:
+
+```bash
+curl -LO https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.0/SHA256SUMS.txt && sha256sum --check --ignore-missing SHA256SUMS.txt
+```
+
+All commands, the levels and the way from the source: [docs/COMMAND_LINE.md](docs/COMMAND_LINE.md).
+
+</details>
+
+## Under the hood
+
+Probes only measure. One small judge without a clock, files or chance compares their values with marks from [one file](karoptimus/registry/tests_catalog.yaml). A watchdog stops the run before heat, battery or storage becomes a problem. What can't be measured says `NOT_CHECKED` with the reason, never `OK`.
+
+<details>
+<summary><b>The whole way, from the choice of a test to the report</b></summary>
+
+<br>
+
+<p align="center"><a href="spec/KarOptimus-flow-chart.png"><img src="spec/KarOptimus-flow-chart.png" width="640" alt="Flow chart of KarOptimus: choose the tests, plant four faults, measure, judge, replay, match an AI"></a></p>
+
+</details>
+
+| Read on | What it holds |
+| --- | --- |
+| [Engineering notes](docs/ENGINEERING_NOTES.md) | why it's built this way, and where the evidence ends. Ten minutes |
+| [Case studies](docs/case-studies.md) | seven measurements with their commands, mistakes included |
+| [Explained from the ground up](docs/EXPLAIN.md) | each module, for somebody who has never seen the code |
+| [The approved spec](spec/MASTER_SPEC_MATRIX.md) | all 71 tests with their marks and planted faults |
+| [Privacy](docs/PRIVACY.md) | what leaves your computer, and when. No report ever does |
+
+## Help calibrate the 10-machine standard
+
+`■□□□□□□□□□` **1 of 10 machines**
+
+If KarOptimus was useful to you, two small things help, and nothing asks for them inside a check:
+
+- **[★ Star this repository](https://github.com/TheMLEngineer/karoptimus)**, so that others find a free and private hardware check.
+- **[Share one report by hand](docs/CONTRIBUTE_REPORT.md).** The app makes a scrubbed file with chip, speeds and temperatures, and you decide whether to attach it. Nothing is ever sent by itself.
+
+<br>
+
+<p align="center"><b>Source-Available · Free for Personal Use (PolyForm-Noncommercial-1.0.0)</b><br>
+Built by <a href="https://karoptimus.com/portfolio/">Karthikeyan Muthu</a></p>
+
+<p align="center"><sub>KarOptimus is a personal, non-commercial research project built in spare time on personal hardware. Every line of code is open to inspect, audit, and run free on personal devices. Commercial use is not granted. <a href="LICENSE">License</a> · <a href="NOTICE">Software by others</a> · <a href="CONTRIBUTING.md">Contributing</a><br>
+Karthikeyan designed it with AI help: the goal, the 71 tests, the planted faults and the marks. Claude, an AI, wrote the code from public sources.</sub></p>

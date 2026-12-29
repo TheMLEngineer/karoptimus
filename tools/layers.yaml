@@ -1,0 +1,166 @@
+# "Every Layer Verified" on the first page of the website: what a test verifies, why somebody should care, and what came
+# out on the RTX 4090 laptop. tools/build_web.py draws it. Each result stands word for word in study 7 of
+# docs/case-studies.md, and tests/test_web.py compares them. status is the verdict of that run, also where it's a NOTE.
+- title: Compute & Math
+  cards:
+    - id: GPU-01
+      title: Every sum comes out right
+      what: The graphics card multiplies large tables, and every result is checked.
+      why: One wrong number can spoil a photo, a saved game or an AI's answer, and no error message appears.
+      result: 0 wrong
+      of: in 42 large products
+    - id: GPU-05
+      title: The AI engine passes its own exam
+      what: Every kind of work that an AI asks of the card, compared with the processor.
+      why: If one kind is off, an AI writes nonsense while everything else looks fine.
+      result: 23,275 of 23,275
+      of: cases inside the engine's limits
+    - id: CPU-01
+      title: No weak core hides
+      what: Each core of the processor solves tasks with known answers.
+      why: One weak core crashes programs seemingly at random. This test names it.
+      result: 0 errors
+      of: on all 24 cores
+    - id: GPU-04
+      title: Steady in stop and go
+      what: The load comes in bursts, as in games and chats.
+      why: A card can be right at an even pace and fail when the load jumps.
+      result: 0 errors
+      of: in 30 bursts of full work
+    - id: MIX-01
+      title: Right with everything at once
+      what: Processor, card, memory and drive work together, and every result is checked.
+      why: Some faults appear only when all parts draw power at the same time.
+      result: 0 errors
+      of: in 15 minutes of full load
+- title: Memory & Speed
+  cards:
+    - id: VRAM-02
+      title: Graphics memory keeps every bit
+      what: The free memory of the card is filled, read back and compared.
+      why: A flipped bit there changes a picture or an answer, and nothing warns you.
+      result: 0 wrong bits
+      of: in 10.5 GB
+    - id: VRAM-04
+      title: Graphics memory at full speed
+      what: How fast the card moves data, compared with what it's rated for.
+      why: This sets how fast an AI can write.
+      result: 516 GB/s
+      of: 90% of its rating
+    - id: RAM-02
+      title: Main memory holds on
+      what: Data rests for four minutes while all cores work, and has to come back unchanged.
+      why: Your open work lives there before it's saved.
+      result: 0 wrong bits
+      of: in 4.3 GB after 4 minutes
+    - id: VRAM-01
+      title: Room for an AI
+      what: How much of the card is really free, and which programs hold the rest.
+      why: An AI that doesn't fit gets up to six times slower.
+      result: 12.3 GB free
+      of: of 17.2 GB
+    - id: VRAM-05
+      title: Usable to the end
+      what: The free memory is filled piece by piece while the speed is watched.
+      why: Data can quietly move to slower memory before the card is full.
+      result: 1% slower
+      of: at most, up to 11.3 GB
+- title: Cooling & Power
+  cards:
+    - id: COOL-01
+      title: Still fast when it's warm
+      what: How much of its first speed the machine keeps under a long load.
+      why: Some laptops are quick for a minute and slow for the rest of the evening.
+      result: 88% kept
+      of: after 15 minutes of full load
+    - id: COOL-03
+      title: How close to the limit
+      what: Did a chip slow itself down for heat, and was an emergency brake stuck?
+      why: A short visit to the limit is normal. A stuck brake keeps a good machine slow.
+      status: NOTE
+      result: 2 °C to spare
+      of: the processor met its heat limit briefly
+    - id: COOL-06
+      title: Fans that answer
+      what: Does every fan start, or speed up, when the machine gets warm?
+      why: A fan that sticks is easy to fix today and expensive later.
+      result: 0 stuck fans
+      of: of 3
+    - id: PWR-02
+      title: The charger keeps up
+      what: Does the battery hold its charge while everything works?
+      why: A weak charger drains the battery although it's plugged in.
+      result: 60% stayed 60%
+      of: in 15 minutes of full load
+    - id: PWR-04
+      title: How worn the battery is
+      what: What a full battery still holds, compared with when it was new.
+      why: The first number to ask for with a used laptop.
+      status: NOTE
+      result: 72% left
+      of: 64.8 of 90 Wh
+- title: Storage & Links
+  cards:
+    - id: SSD-01
+      title: A drive that isn't tired
+      what: "The drive's own record: warnings, errors, spare room and wear."
+      why: It often shows trouble before files get lost.
+      result: 1% worn
+      of: and 0 media errors
+    - id: SSD-03
+      title: What you save is what you get
+      what: Data is written, read back from the drive itself and compared.
+      why: A drive can report success and still hold a wrong byte.
+      result: 0 errors
+      of: in 4.0 GB
+    - id: SSD-04
+      title: Quick to load
+      what: How fast large files are read, old ones as well as new ones.
+      why: This is how long you wait until an AI opens.
+      status: NOTE
+      result: 4.1 GB/s
+      of: for older files, 6.8 for new ones
+    - id: PCIE-01
+      title: The whole road to the card
+      what: Does the card use the full width and speed of its connection while it works?
+      why: A loose card or the wrong slot can halve it, and nothing tells you.
+      result: 8 of 8 lanes
+      of: at generation 4 of 4
+    - id: PCIE-04
+      title: No secret repairs
+      what: Did the connection have to repeat data without telling anybody?
+      why: Quiet repairs can be an early sign of a bad contact.
+      result: 0 repeats
+      of: in 47 GB moved
+- title: Privacy & AI
+  cards:
+    - id: NIC-05
+      title: Nothing leaves
+      what: Does anything leave this computer while the AI answers?
+      why: Private should be something you can check, not something you have to believe.
+      result: 0 connections
+      of: in 346 looks, one every 50 ms
+    - id: NIC-04
+      title: Closed to everybody else
+      what: Can other devices in the network reach the AI on this one?
+      why: In a café you share the network with strangers.
+      result: 0 open doors
+      of: among all AI programs
+    - id: AI-01
+      title: As fast as the hardware allows
+      what: Does an AI answer as fast as this machine's own memory promises?
+      why: If it doesn't, something holds it back, and the test names a suspect.
+      result: 101% of its forecast
+      of: 552 tokens per second
+    - id: AI-02
+      title: Same question, same answer
+      what: The same question 20 times, without chance.
+      why: If the answers drift, something calculates differently each time.
+      result: 20 of 20
+      of: answers equal
+    - id: AI-04
+      title: Everything given back
+      what: Does an AI start equally fast every time, and give its memory back?
+      why: Memory that never comes back slows down the next program.
+      result: 20 of 20
+      of: starts, and all memory came back

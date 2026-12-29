@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'none'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000000">
+<title>KarOptimus: test your machine before you trust its AI</title>
+<meta name="description" content="Find out in 30 seconds whether your device calculates accurately and stays fast when it's warm. In the browser, with nothing uploaded and nothing to fill in.">
+<link rel="canonical" href="https://karoptimus.com/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="KarOptimus">
+<meta property="og:title" content="KarOptimus: test your machine before you trust its AI">
+<meta property="og:description" content="Six real hardware tests in your browser, 71 in the app, and an offline AI that explains the result. Nothing is uploaded.">
+<meta property="og:url" content="https://karoptimus.com/">
+<meta property="og:image" content="https://karoptimus.com/og-card.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="KarOptimus. Test your machine. Before you trust its AI. 71 tests, 4/4 fault-verified, private offline AI, for Linux, Windows and macOS">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="KarOptimus: test your machine before you trust its AI">
+<meta name="twitter:description" content="Six real hardware tests in your browser, 71 in the app, and an offline AI that explains the result. Nothing is uploaded.">
+<meta name="twitter:image" content="https://karoptimus.com/og-card.png">
+<link rel="icon" href="./favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
+<link rel="stylesheet" href="./css/site.css">
+<script type="module" src="./js/check-page.js"></script>
+<script type="module" src="./js/matrix.js"></script>
+<script type="module" src="./js/get.js"></script>
+<script type="module" src="./js/karo.js"></script>
+<script type="module" src="./js/layers.js"></script>
+<script type="module" src="./js/viewer.js"></script>
+</head>
+<body id="top">
+<a class="skip" href="#main">Skip to the content</a>
+<!-- bar -->
+<header class="bar">
+  <nav aria-label="Main">
+    <a class="name" href="#top"><img src="./favicon.svg" alt="" width="26" height="26"> <span>KarOptimus</span></a>
+    <a class="place home" href="#top" aria-current="page">Home</a>
+    <a class="place" href="#how">How it works</a>
+    <a class="place" href="#proof">Proof</a>
+    <a class="place" href="./portfolio/">Portfolio</a>
+    <a class="take" href="#get">Download</a>
+  </nav>
+</header>
+<!-- end bar -->
+<main id="main">
+
+<section class="hero">
+  <p class="product">KarOptimus</p>
+  <h1>Test your machine. Before you trust its AI.</h1>
+  <p class="lead">In 30 seconds you know whether this device calculates accurately and stays fast when it's warm. One tap, and it starts.</p>
+  <div class="actions">
+    <button class="pill large start" id="start" type="button" disabled>Test My Machine</button>
+    <a class="more" href="./sample-report.html">See a real RTX 4090 report</a>
+  </div>
+  <ul class="promises">
+    <li>Runs in your browser</li> <li>Nothing uploaded</li> <li>No account</li> <li>Free for personal use</li>
+  </ul>
+  <noscript><p class="fine">This check needs JavaScript. The app further down doesn't need a browser.</p></noscript>
+</section>
+
+<section class="stage" id="check" tabindex="-1" aria-label="The check of this device">
+  <p class="notice" id="notice" role="status" hidden></p>
+  <div class="module" id="ready">
+    <ol class="steps" aria-label="What happens in these 30 seconds">
+      <li><span>Testing our own alarm</span> <span class="got">3 planted faults</span></li>
+      <li><span>Checking calculation accuracy</span> <span class="got">every single result</span></li>
+      <li><span>Measuring graphics &amp; memory speed</span> <span class="got">in GB/s</span></li>
+      <li><span>Checking heat stability</span> <span class="got">20 s of full work</span></li>
+    </ol>
+  </div>
+  <div class="module" id="module" hidden>
+    <div class="busy" id="live" hidden>
+      <ol class="steps" id="steps"></ol>
+      <p class="hush" id="now" role="status"></p>
+      <progress id="progress" max="100" value="0" aria-label="Progress of the check"></progress>
+      <figure id="curve" hidden>
+        <svg class="curve" viewBox="0 0 720 150" role="img" aria-labelledby="curve-title">
+          <line class="axis" x1="8" y1="146" x2="712" y2="146"></line>
+          <line class="mark" x1="360" y1="14" x2="360" y2="146"></line>
+          <polyline class="line" id="line" points=""></polyline>
+        </svg>
+        <figcaption class="fine"><span id="curve-title"></span> <span id="curve-now"></span></figcaption>
+      </figure>
+      <div class="clock"><span id="clock">0 s</span> <button class="pill quiet" id="stop" type="button">Cancel</button></div>
+    </div>
+    <div class="done" id="report" tabindex="-1" hidden>
+      <div id="verdict"></div>
+      <div class="tiles" id="tiles"></div>
+      <div class="next" id="next"></div>
+      <details class="drawer" id="drawer">
+        <summary>Engineering breakdown &amp; raw JSON</summary>
+        <div id="official"></div>
+        <h3>Planted faults</h3>
+        <p class="fine" id="proof-line"></p>
+        <ul class="faults" id="faults"></ul>
+        <h3>The six tests</h3>
+        <div class="scroll"><table class="tests stack">
+          <thead><tr><th scope="col">Test</th> <th scope="col">Verdict</th> <th scope="col">Result</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table></div>
+        <p class="fine" id="machine"></p>
+        <h3>Which AI would fit</h3>
+        <div id="models"></div>
+        <h3>The files</h3>
+        <p class="fine">Both are made on this device and saved there. <code>web_report.json</code> has the same format as a report of the app.</p>
+        <div class="actions left" id="files"></div>
+        <pre class="raw" id="raw" tabindex="0" aria-label="web_report.json"></pre>
+      </details>
+      <button class="pill quiet start" id="again" type="button">Run the check again</button>
+    </div>
+  </div>
+</section>
+
+<section class="chapter" id="value" aria-labelledby="value-title">
+  <header class="title"><h2 id="value-title">Built for everyday certainty.</h2></header>
+  <div class="three">
+    <article class="card">
+      <h3>Buying a used laptop or GPU?</h3>
+      <p>Open this page on the seller's machine before you pay. In 30 seconds you know whether it calculates correctly and stays fast under load.</p>
+      <div class="actions left">
+        <button class="more start" type="button" disabled>Check it now</button>
+        <button class="copy" id="copy-link" type="button" hidden>Copy the link</button>
+      </div>
+    </article>
+    <article class="card">
+      <h3>Why is it slow today?</h3>
+      <p>Pulse compares today with your machine's best day, in half a minute. It names what changed, such as a new driver, and what to do about it.</p>
+      <a class="more" href="#get">Get Pulse with the app</a>
+    </article>
+    <article class="card">
+      <h3>Private AI. Free forever.</h3>
+      <p>Karo explains your report in plain words, on your own device and without internet. No account, no subscription, and a test that watches it.</p>
+      <a class="more" href="#get">Get Karo with the app</a>
+    </article>
+  </div>
+  <div class="voice" id="karo">
+    <div>
+      <h3>One note. Three voices.</h3>
+      <p>A real RTX 4090 laptop got this note about heat. Karo explained it right there, once in each voice. The facts stay the same.</p>
+      <dl class="facts">
+        <dt>COOL-03, brakes</dt> <dd class="status NOTE">Note</dd>
+        <dt>Processor at its hottest</dt> <dd>98 °C</dd>
+        <dt>Left to its limit</dt> <dd>2 °C</dd>
+        <dt>Karo to the outside</dt> <dd>0 connections</dd>
+      </dl>
+    </div>
+    <div>
+      <div class="tabs" id="karo-tones" role="group" aria-label="Karo's voice" hidden>
+        <button type="button" data-tone="calm" aria-pressed="true">Calm</button>
+        <button type="button" data-tone="direct" aria-pressed="false">Direct</button>
+        <button type="button" data-tone="coach" aria-pressed="false">Coach</button>
+      </div>
+      <p class="asked">My processor reached 98 °C, 2 °C below its limit. Should I worry?</p>
+      <div class="said" id="karo-said" aria-live="polite">
+        <p data-tone="calm" class="now">The processor hit 98°C, which is 2°C below its limit … That’s not a problem, but it’s close, like a car engine warming up in traffic. The note on COOL-03 means the system slowed down slightly due to heat, which is common in thin laptops. You can help by cleaning vents and using a performance profile that’s less demanding. …</p>
+        <p data-tone="direct">98 °C, cause: thermal throttling detected in COOL-03 (brakes), margin_c 2.0 °C. Next step: improve airflow, clean vents, adjust performance profile. …</p>
+        <p data-tone="coach">Imagine a bicycle in a quiet garden, pedaling steadily … the gears shift slightly when the road gets steep … That shift is like the processor slowing down when it feels the heat, not because it’s broken, but because it’s protecting itself. … The first step: open the vents, let air flow through, and check if the workload is still heavy.</p>
+      </div>
+      <p class="fine">Karo's own words, shortened at each “…”. <a href="https://github.com/TheMLEngineer/karoptimus/blob/main/docs/case-studies.md#5-one-note-in-three-voices-december-27-2026">Read the whole answers</a></p>
+    </div>
+  </div>
+  <!-- end karo -->
+  <figure class="drawn">
+    <figcaption>
+      <h3>Karo draws your machine.</h3>
+      <p>From the plug to the answer, with what was measured at each station. This is the map of the <a href="./sample-report.html">RTX 4090 report</a>. In the app Karo also explains it with a comparison from everyday life, tells why something happened, and asks you three questions. No download needed.</p>
+    </figcaption>
+<!-- map -->
+<svg class="map" viewBox="0 0 684 268" role="img" aria-label="System map&#58; Power&#58; plugged in, graphics up to 144 W &#40;OK), then Processor&#58; 98 °C, limit 100 &#40;warm, normal), then System memory&#58; 32.7 GB &#40;not in this run), then PCIe link&#58; 8 lanes, generation 4 &#40;OK), then Graphics card&#58; 17.2 GB at 516 GB&#47;s, 75 °C, limit 87 &#40;OK), then Local AI&#58; Qwen3 14B, about 49 tok&#47;s &#40;OK)."><path d="M207 58L237 58M231 53L237 58L231 63" fill="none" stroke="var(--warning)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M447 58L477 58M471 53L477 58L471 63" fill="none" stroke="var(--muted)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M582 119L582 149M577 143L582 149L587 143" fill="none" stroke="var(--good)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M477 210L447 210M453 205L447 210L453 215" fill="none" stroke="var(--good)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M237 210L207 210M213 205L207 210L213 215" fill="none" stroke="var(--good)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><rect x="2" y="2" width="200" height="112" rx="14" fill="var(--card)" stroke="var(--good)" stroke-width="2"/><g transform="translate(16 15)"><path d="M13 2L5 14H11L9 22L18 9H12Z" fill="var(--good)"/></g><text x="48" y="32" fill="var(--ink)" font-family="system-ui,Roboto,Ubuntu,Segoe UI,sans-serif" font-size="14.5" font-weight="600" text-anchor="start">Power</text> <text x="16" y="59" fill="var(--soft)" font-family="system-ui,Roboto,Ubuntu,Segoe UI,sans-serif" font-size="12.5" font-weight="400" text-anchor="start">plugged in</text> <text x="16" y="77" fill="var(--soft)" font-family="system-ui,Roboto,Ubuntu,Segoe UI,sans-serif" font-size="12.5" font-weight="400" text-anchor="start">graphics up to 144 W</text> <text x="16" y="102" fill="var(--good)" font-family="system-ui,Roboto,Ubuntu,Segoe UI,sans-serif" font-size="12" font-weight="600" text-anchor="start">✓ OK</text> <rect x="242" y="2" width="200" height="112" rx="14" fill="var(--card)" stroke="var(--warning)" stroke-width="2"/><g transform="translate(256 15)"><rect x="6" y="6" width="12" height="12" rx="2" fill="none" stroke="var(--warning)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 2V6M15 2V6M9 18V22M15 18V22M2 9H6M2 15H6M18 9H22M18 15H22" fill="none" stroke="var(--warning)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></g><text x="288" y="32" fill="var(--ink)" font-family="system-ui,Roboto,Ubuntu,Segoe UI,sans-serif" font-size="14.5" font-weight="600" text-anchor="start">Processor</text> <text x="256" y="59" fill="var(--soft)" font-family="system-ui,Roboto,Ubuntu,Segoe UI,sans-serif" font-size="12.5" font-weight="400" text-anchor="start">98 °C, limit 100</text> <text x="256" y="102" fill="var(--warning)" font-family="system-ui,Roboto,Ubuntu,Segoe UI,sans-serif" font-size="12" font-weight="600" text-anchor="start">! warm, normal</text> <rect x="482" y="2" width="200" height="112" rx="14" fill="var(--card)" stroke="var(--muted)" stroke-width="2"/><g transform="translate(496 15)"><rect x="2" y="7" width="20" height="10" rx="2" fill="none" stroke="var(--muted)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 10V14M12 10V14M17 10V14" fill="none" stroke="var(--muted)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></g><text x="528" y="32" fill="var(--ink)" font-family="system-ui,Roboto,Ubuntu,Segoe UI,sans-serif" font-size="14.5" font-weight="600" text-anchor="start">System memory</text> <text x="496" y="59" fill="var(--soft)" font-family="system-ui,Roboto,Ubuntu,Segoe UI,sans-serif" font-size="12.5" font-weight="400" text-anchor="start">32.7 GB</text> <text x="496" y="102" fill="var(--muted)" font-family="system-ui,Roboto,Ubuntu,Segoe UI,sans-serif" font-size="12" font-weight="600" text-anchor="start">– not in this run</text> <rect x="482" y="154" width="200" height="112" rx="14" fill="var(--card)" stroke="var(--good)" stroke-width="2"/><g transform="translate(496 167)"><path d="M3 9H18L14 5M21 15H6L10 19" fill="none" stroke="var(--good)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></g><text x="528" y="184" fill="var(--ink)" font-family="system-ui,Roboto,Ubuntu,Segoe UI,sans-serif" font-size="14.5" font-weight="600" text-anchor="start">PCIe link</text> <text x="496" y="211" fill="var(--soft)" font-family="system-ui,Roboto,Ubuntu,Segoe UI,sans-serif" font-size="12.5" font-weight="400" text-anchor="start">8 lanes, generation 4</text> <text x="496" y="254" fill="var(--good)" font-family="system-ui,Roboto,Ubuntu,Segoe UI,sans-serif" font-size="12" font-weight="600" text-anchor="start">✓ OK</text> <rect x="242" y="154" width="200" height="112" rx="14" fill="var(--card)" stroke="var(--good)" stroke-width="2"/><g transform="translate(256 167)"><rect x="2" y="6" width="20" height="12" rx="2" fill="none" stroke="var(--good)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="8" cy="12" r="2.6" fill="none" stroke="var(--good)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="16" cy="12" r="2.6" fill="none" stroke="var(--good)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></g><text x="288" y="184" fill="var(--ink)" font-family="system-ui,Roboto,Ubuntu,Segoe UI,sans-serif" font-size="14.5" font-weight="600" text-anchor="start">Graphics card</text> <text x="256" y="211" fill="var(--soft)" font-family="system-ui,Roboto,Ubuntu,Segoe UI,sans-serif" font-size="12.5" font-weight="400" text-anchor="start">17.2 GB at 516 GB&#47;s</text> <text x="256" y="229" fill="var(--soft)" font-family="system-ui,Roboto,Ubuntu,Segoe UI,sans-serif" font-size="12.5" font-weight="400" text-anchor="start">75 °C, limit 87</text> <text x="256" y="254" fill="var(--good)" font-family="system-ui,Roboto,Ubuntu,Segoe UI,sans-serif" font-size="12" font-weight="600" text-anchor="start">✓ OK</text> <rect x="2" y="154" width="200" height="112" rx="14" fill="var(--card)" stroke="var(--good)" stroke-width="2"/><g transform="translate(16 167)"><path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5Z" fill="var(--good)"/></g><text x="48" y="184" fill="var(--ink)" font-family="system-ui,Roboto,Ubuntu,Segoe UI,sans-serif" font-size="14.5" font-weight="600" text-anchor="start">Local AI</text> <text x="16" y="211" fill="var(--soft)" font-family="system-ui,Roboto,Ubuntu,Segoe UI,sans-serif" font-size="12.5" font-weight="400" text-anchor="start">Qwen3 14B</text> <text x="16" y="229" fill="var(--soft)" font-family="system-ui,Roboto,Ubuntu,Segoe UI,sans-serif" font-size="12.5" font-weight="400" text-anchor="start">about 49 tok&#47;s</text> <text x="16" y="254" fill="var(--good)" font-family="system-ui,Roboto,Ubuntu,Segoe UI,sans-serif" font-size="12" font-weight="600" text-anchor="start">✓ OK</text> </svg>
+<svg class="map tall" viewBox="0 0 304 826" role="img" aria-label="System map&#58; Power&#58; plugged in, graphics up to 144 W &#40;OK), then Processor&#58; 98 °C, limit 100 &#40;warm, normal), then System memory&#58; 32.7 GB &#40;not in this run), then PCIe link&#58; 8 lanes, generation 4 &#40;OK), then Graphics card&#58; 17.2 GB at 516 GB&#47;s, 75 °C, limit 87 &#40;OK), then Local AI&#58; Qwen3 14B, about 49 tok&#47;s &#40;OK)."><path d="M152 119L152 139M147 133L152 139L157 133" fill="none" stroke="var(--warning)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M152 261L152 281M147 275L152 281L157 275" fill="none" stroke="var(--muted)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M152 403L152 423M147 417L152 423L157 417" fill="none" stroke="var(--good)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M152 545L152 565M147 559L152 565L157 559" fill="none" stroke="var(--good)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M152 687L152 707M147 701L152 707L157 701" fill="none" stroke="var(--good)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><rect x="2" y="2" width="300" height="112" rx="14" fill="var(--card)" stroke="var(--good)" stroke-width="2"/><g transform="translate(16 15)"><path d="M13 2L5 14H11L9 22L18 9H12Z" fill="var(--good)"/></g><text x="48" y="32" fill="var(--ink)" font-family="system-ui,Roboto,Ubuntu,Segoe UI,sans-serif" font-size="14.5" font-weight="600" text-anchor="start">Power</text> <text x="16" y="59" fill="var(--soft)" font-family="system-ui,Roboto,Ubuntu,Segoe UI,sans-serif" font-size="12.5" font-weight="400" text-anchor="start">plugged in</text> <text x="16" y="77" fill="var(--soft)" font-family="system-ui,Roboto,Ubuntu,Segoe UI,sans-serif" font-size="12.5" font-weight="400" text-anchor="start">graphics up to 144 W</text> <text x="16" y="102" fill="var(--good)" font-family="system-ui,Roboto,Ubuntu,Segoe UI,sans-serif" font-size="12" font-weight="600" text-anchor="start">✓ OK</text> <rect x="2" y="144" width="300" height="112" rx="14" fill="var(--card)" stroke="var(--warning)" stroke-width="2"/><g transform="translate(16 157)"><rect x="6" y="6" width="12" height="12" rx="2" fill="none" stroke="var(--warning)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 2V6M15 2V6M9 18V22M15 18V22M2 9H6M2 15H6M18 9H22M18 15H22" fill="none" stroke="var(--warning)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></g><text x="48" y="174" fill="var(--ink)" font-family="system-ui,Roboto,Ubuntu,Segoe UI,sans-serif" font-size="14.5" font-weight="600" text-anchor="start">Processor</text> <text x="16" y="201" fill="var(--soft)" font-family="system-ui,Roboto,Ubuntu,Segoe UI,sans-serif" font-size="12.5" font-weight="400" text-anchor="start">98 °C, limit 100</text> <text x="16" y="244" fill="var(--warning)" font-family="system-ui,Roboto,Ubuntu,Segoe UI,sans-serif" font-size="12" font-weight="600" text-anchor="start">! warm, normal</text> <rect x="2" y="286" width="300" height="112" rx="14" fill="var(--card)" stroke="var(--muted)" stroke-width="2"/><g transform="translate(16 299)"><rect x="2" y="7" width="20" height="10" rx="2" fill="none" stroke="var(--muted)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 10V14M12 10V14M17 10V14" fill="none" stroke="var(--muted)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></g><text x="48" y="316" fill="var(--ink)" font-family="system-ui,Roboto,Ubuntu,Segoe UI,sans-serif" font-size="14.5" font-weight="600" text-anchor="start">System memory</text> <text x="16" y="343" fill="var(--soft)" font-family="system-ui,Roboto,Ubuntu,Segoe UI,sans-serif" font-size="12.5" font-weight="400" text-anchor="start">32.7 GB</text> <text x="16" y="386" fill="var(--muted)" font-family="system-ui,Roboto,Ubuntu,Segoe UI,sans-serif" font-size="12" font-weight="600" text-anchor="start">– not in this run</text> <rect x="2" y="428" width="300" height="112" rx="14" fill="var(--card)" stroke="var(--good)" stroke-width="2"/><g transform="translate(16 441)"><path d="M3 9H18L14 5M21 15H6L10 19" fill="none" stroke="var(--good)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></g><text x="48" y="458" fill="var(--ink)" font-family="system-ui,Roboto,Ubuntu,Segoe UI,sans-serif" font-size="14.5" font-weight="600" text-anchor="start">PCIe link</text> <text x="16" y="485" fill="var(--soft)" font-family="system-ui,Roboto,Ubuntu,Segoe UI,sans-serif" font-size="12.5" font-weight="400" text-anchor="start">8 lanes, generation 4</text> <text x="16" y="528" fill="var(--good)" font-family="system-ui,Roboto,Ubuntu,Segoe UI,sans-serif" font-size="12" font-weight="600" text-anchor="start">✓ OK</text> <rect x="2" y="570" width="300" height="112" rx="14" fill="var(--card)" stroke="var(--good)" stroke-width="2"/><g transform="translate(16 583)"><rect x="2" y="6" width="20" height="12" rx="2" fill="none" stroke="var(--good)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="8" cy="12" r="2.6" fill="none" stroke="var(--good)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="16" cy="12" r="2.6" fill="none" stroke="var(--good)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></g><text x="48" y="600" fill="var(--ink)" font-family="system-ui,Roboto,Ubuntu,Segoe UI,sans-serif" font-size="14.5" font-weight="600" text-anchor="start">Graphics card</text> <text x="16" y="627" fill="var(--soft)" font-family="system-ui,Roboto,Ubuntu,Segoe UI,sans-serif" font-size="12.5" font-weight="400" text-anchor="start">17.2 GB at 516 GB&#47;s</text> <text x="16" y="645" fill="var(--soft)" font-family="system-ui,Roboto,Ubuntu,Segoe UI,sans-serif" font-size="12.5" font-weight="400" text-anchor="start">75 °C, limit 87</text> <text x="16" y="670" fill="var(--good)" font-family="system-ui,Roboto,Ubuntu,Segoe UI,sans-serif" font-size="12" font-weight="600" text-anchor="start">✓ OK</text> <rect x="2" y="712" width="300" height="112" rx="14" fill="var(--card)" stroke="var(--good)" stroke-width="2"/><g transform="translate(16 725)"><path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5Z" fill="var(--good)"/></g><text x="48" y="742" fill="var(--ink)" font-family="system-ui,Roboto,Ubuntu,Segoe UI,sans-serif" font-size="14.5" font-weight="600" text-anchor="start">Local AI</text> <text x="16" y="769" fill="var(--soft)" font-family="system-ui,Roboto,Ubuntu,Segoe UI,sans-serif" font-size="12.5" font-weight="400" text-anchor="start">Qwen3 14B</text> <text x="16" y="787" fill="var(--soft)" font-family="system-ui,Roboto,Ubuntu,Segoe UI,sans-serif" font-size="12.5" font-weight="400" text-anchor="start">about 49 tok&#47;s</text> <text x="16" y="812" fill="var(--good)" font-family="system-ui,Roboto,Ubuntu,Segoe UI,sans-serif" font-size="12" font-weight="600" text-anchor="start">✓ OK</text> </svg>
+<!-- end map -->
+  </figure>
+</section>
+
+<section class="chapter" id="app" aria-labelledby="app-title">
+  <header class="title">
+    <h2 id="app-title">Check it. Get&nbsp;an&nbsp;AI. Ask&nbsp;Karo.</h2>
+    <p>One app with three calm spaces: Health, AI Studio and Karo.</p>
+  </header>
+  <figure class="shot">
+    <img src="./app-health.webp" width="2400" height="1600" loading="lazy" decoding="async" alt="The Health space after a check of an RTX 4090 laptop: the verdict, four rings, and cards for temperature and memory speed with their usual range">
+    <figcaption><strong>Health.</strong> One verdict, four rings, and a card for each number with the range that is usual for your chip. The whole proof is one tap below.</figcaption>
+  </figure>
+  <div class="shots">
+    <figure class="shot">
+      <img src="./app-studio.webp" width="2400" height="1600" loading="lazy" decoding="async" alt="AI Studio: cards of AI models that fit this machine, each with its speed, its memory and one button, Get or Open">
+      <figcaption><strong>AI Studio.</strong> What suits your machine comes first. <em>Get</em> brings the model and the engine that runs it, and compares the SHA-256 of both. No terminal, no account.</figcaption>
+    </figure>
+    <figure class="shot">
+      <img src="./app-chat.webp" width="2400" height="1600" loading="lazy" decoding="async" alt="A chat with Qwen3 14B in a tab of the app: 53 tokens per second, 0 bytes sent online, and a button that frees the graphics memory">
+      <figcaption><strong>Open, and it answers.</strong> Qwen3 14B wrote 55 tokens per second on this laptop, with 0 connections to the outside. Afterwards one button gives all the graphics memory back. <a href="https://github.com/TheMLEngineer/karoptimus/blob/main/docs/case-studies.md#6-from-get-to-the-first-answer-december-28-2026">How that was measured</a></figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="chapter" id="kinds" aria-labelledby="kinds-title">
+  <header class="title">
+    <h2 id="kinds-title">What do you want an AI for?</h2>
+    <p>It all opens in a tab of the app, on your own hardware.</p>
+  </header>
+<!-- kinds -->
+<ul class="kinds">
+<li><svg class="glyph" viewBox="0 0 48 48" aria-hidden="true"><rect x="1" y="1" width="46" height="46" rx="12" fill="#0a0a0c" stroke="#2c2c30"/><path d="M15 12H33A4 4 0 0 1 37 16V26A4 4 0 0 1 33 30H23L16 36V30H15A4 4 0 0 1 11 26V16A4 4 0 0 1 15 12Z" fill="none" stroke="#2997ff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M18 19H30M18 24H26" fill="none" stroke="#2997ff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg> <div><h3>Chat</h3> <p>Ask, write, translate</p></div></li>
+<li><svg class="glyph" viewBox="0 0 48 48" aria-hidden="true"><rect x="1" y="1" width="46" height="46" rx="12" fill="#0a0a0c" stroke="#2c2c30"/><path d="M17 16L9 24L17 32M31 16L39 24L31 32M27 13L21 35" fill="none" stroke="#30d158" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg> <div><h3>Coding</h3> <p>Writes and explains programs</p></div></li>
+<li><svg class="glyph" viewBox="0 0 48 48" aria-hidden="true"><rect x="1" y="1" width="46" height="46" rx="12" fill="#0a0a0c" stroke="#2c2c30"/><path d="M24 12L36 33H12Z" fill="none" stroke="#bf5af2" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 25L18 22.5M30 22.5L41 20M31 25L41 26M32.5 27.5L41 32" fill="none" stroke="#bf5af2" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg> <div><h3>Reasoning</h3> <p>Thinks first, for hard questions</p></div></li>
+<li><svg class="glyph" viewBox="0 0 48 48" aria-hidden="true"><rect x="1" y="1" width="46" height="46" rx="12" fill="#0a0a0c" stroke="#2c2c30"/><circle cx="24" cy="24" r="14" fill="none" stroke="#5ac8fa" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M24 10L31 22M36 17L29.5 29M36 31L22 30.5M24 38L17 26M12 31L18.5 19M12 17L26 17.5" fill="none" stroke="#5ac8fa" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg> <div><h3>Vision</h3> <p>Sees photos and documents</p></div></li>
+<li><svg class="glyph" viewBox="0 0 48 48" aria-hidden="true"><rect x="1" y="1" width="46" height="46" rx="12" fill="#0a0a0c" stroke="#2c2c30"/><rect x="10" y="12" width="28" height="24" rx="4" fill="none" stroke="#ff9f0a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="18" cy="20" r="2.6" fill="#ff9f0a"/><path d="M12 33L21 25L26 29L31 23L37 29" fill="none" stroke="#ff375f" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg> <div><h3>Image creation</h3> <p>Draws what you describe</p></div></li>
+<li><svg class="glyph" viewBox="0 0 48 48" aria-hidden="true"><rect x="1" y="1" width="46" height="46" rx="12" fill="#0a0a0c" stroke="#2c2c30"/><path d="M10 21V27M16 16V32M22 11V37M28 18V30M34 14V34M39 21V27" fill="none" stroke="#ffd60a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg> <div><h3>Voice and music</h3> <p>Speaks, listens, composes</p></div></li>
+<li><svg class="glyph" viewBox="0 0 48 48" aria-hidden="true"><rect x="1" y="1" width="46" height="46" rx="12" fill="#0a0a0c" stroke="#2c2c30"/><rect x="10" y="12" width="28" height="24" rx="4" fill="none" stroke="#ff453a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 12V36M32 12V36M10 20H16M10 28H16M32 20H38M32 28H38" fill="none" stroke="#ff453a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M21.5 19.5L28 24L21.5 28.5Z" fill="#ff453a"/></svg> <div><h3>Video creation</h3> <p>Makes short clips</p></div></li>
+<li><svg class="glyph" viewBox="0 0 48 48" aria-hidden="true"><rect x="1" y="1" width="46" height="46" rx="12" fill="#0a0a0c" stroke="#2c2c30"/><path d="M25 23L14 16M25 23L33 13M25 23L35 31M25 23L17 34" fill="none" stroke="#64d2ff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="14" cy="16" r="3.6" fill="#64d2ff"/><circle cx="33" cy="13" r="3.6" fill="#64d2ff"/><circle cx="35" cy="31" r="3.6" fill="#64d2ff"/><circle cx="17" cy="34" r="3.6" fill="#64d2ff"/><circle cx="25" cy="23" r="3.6" fill="#64d2ff"/></svg> <div><h3>Search your files</h3> <p>Finds texts by their meaning</p></div></li>
+</ul>
+<ul class="free">
+<li><h3>Recommended for your machine</h3> <p>What fits your fast memory comes first. One button, <strong>Get</strong>, and it becomes <strong>Open</strong>.</p></li>
+<li><h3>May run slowly on your machine</h3> <p>Bigger ones stay in sight, with an honest word about their speed. You decide: <strong>Download anyway</strong>.</p></li>
+<li><h3>Gone when you say so</h3> <p><strong>Uninstall</strong> stands beside every model. It frees the graphics memory and gives the room on your drive back.</p></li>
+</ul>
+<p class="note">42 open language models and 8 more for images, sound, video and search, each with its license and SHA-256. 46 of them open in the app, wherever their engine runs. 11 of the language models are Unfiltered · Local-Only: they come without refusals and stay hidden until you switch them on.</p>
+<!-- end kinds -->
+</section>
+
+<section class="chapter" id="how" aria-labelledby="how-title">
+  <header class="title">
+    <h2 id="how-title">A smoke alarm nobody tested proves nothing.</h2>
+    <p>So this one is set off on purpose, every single time.</p>
+  </header>
+  <div class="try">
+    <div>
+      <h3>Break it yourself.</h3>
+      <p>Your browser just multiplied two matrices. Press any number to flip one bit in it, as a faulty chip would.</p>
+      <p class="answer" id="answer" aria-live="polite"><strong>All rows add up.</strong> The check knows neither the right answer nor where you will press.</p>
+    </div>
+    <div class="cells" id="cells" role="group" aria-label="The product, 8 rows and 8 columns. Arrow keys move, Enter flips a bit."></div>
+  </div>
+  <ol class="pillars">
+    <li><span class="count">01</span> <h3>Prove the alarm first</h3> <p>Every test plants a fault of its own. If it misses that fault, it gives no verdict.</p></li>
+    <li><span class="count">02</span> <h3>Measure every layer</h3> <p>Processor, memory, graphics card, drive, cooling, and the AI on top of them. What can't be measured says so and never counts as OK.</p></li>
+    <li><span class="count">03</span> <h3>Replay every byte</h3> <p>A run becomes one file. Anybody can judge it again on another system, and one changed bit is refused.</p></li>
+  </ol>
+</section>
+
+<section class="chapter" id="proof" aria-labelledby="proof-title">
+  <header class="title"><h2 id="proof-title">Proven on real silicon. Replayed byte for byte.</h2></header>
+  <div class="bento">
+    <article class="tile wide">
+      <p class="huge">23,275</p>
+      <h3>GPU operations verified</h3>
+      <p>Every case that the AI engine's own exam can ask of this card, compared with the processor. All of them stayed inside the engine's limits. <span class="id">GPU-05</span></p>
+    </article>
+    <article class="tile">
+      <p class="big ok">4 of 4</p>
+      <h3>faults caught</h3>
+      <p>Three planted for real and one false sensor reading, before each run.</p>
+    </article>
+    <article class="tile">
+      <p class="big">5.5%</p>
+      <h3>off the forecast</h3>
+      <p>Qwen3-14B: 49.3 tokens per second forecast after two smaller models had run, 52.0 measured.</p>
+    </article>
+    <article class="tile wide">
+      <h3>6× slower when an AI spills out of graphics memory</h3>
+      <dl class="bars">
+        <dt>All layers on the card<span class="hush"> — </span></dt> <dd><i class="w100"></i>497 tok/s</dd>
+        <dt>A fifth of them outside<span class="hush"> — </span></dt> <dd><i class="w41"></i>202 tok/s</dd>
+        <dt>All of them outside<span class="hush"> — </span></dt> <dd><i class="w17"></i>83 tok/s</dd>
+      </dl>
+      <p>The same small model, and no error message. KarOptimus says beforehand what fits.</p>
+    </article>
+    <article class="tile half">
+      <p class="big">0 connections</p>
+      <h3>from Karo to the outside</h3>
+      <p>346 looks at the system's own list of connections during one run, one every 50 ms. A planted connection was caught first. <span class="id">NIC-05</span></p>
+    </article>
+    <article class="tile half">
+      <p class="big">3 OSes, 1 hash</p>
+      <h3>the same verdict everywhere</h3>
+      <p>One recorded run, judged again on Linux, Windows and macOS, down to the same SHA-256.</p>
+    </article>
+  </div>
+  <p class="note">All silicon was measured on one RTX 4090 laptop. Windows and macOS ran on GitHub's virtual machines. The marks count as proposals until ten machines have confirmed them. <a href="https://github.com/TheMLEngineer/karoptimus/blob/main/docs/case-studies.md">Read how each number came about</a></p>
+</section>
+
+<section class="chapter" id="layers" aria-labelledby="layers-title">
+  <header class="title">
+    <h2 id="layers-title">Every layer verified.</h2>
+    <p>What a test looks at, why it matters to you, and what a real RTX 4090 laptop answered.</p>
+  </header>
+  <div class="tabs long" id="layer-tabs" role="tablist" aria-labelledby="layers-title" hidden></div>
+<!-- layers -->
+<section class="layer" id="layer-1" data-name="Compute &amp; Math">
+<h3>Compute &amp; Math</h3>
+<ul class="found">
+<li data-test="GPU-01"><h4>Every sum comes out right</h4> <p>The graphics card multiplies large tables, and every result is checked.</p> <p class="why">One wrong number can spoil a photo, a saved game or an AI's answer, and no error message appears.</p> <p class="came"><span class="status OK"><span class="hush">OK</span></span> <strong>0 wrong</strong> <span>in 42 large products</span></p></li>
+<li data-test="GPU-05"><h4>The AI engine passes its own exam</h4> <p>Every kind of work that an AI asks of the card, compared with the processor.</p> <p class="why">If one kind is off, an AI writes nonsense while everything else looks fine.</p> <p class="came"><span class="status OK"><span class="hush">OK</span></span> <strong>23,275 of 23,275</strong> <span>cases inside the engine's limits</span></p></li>
+<li data-test="CPU-01"><h4>No weak core hides</h4> <p>Each core of the processor solves tasks with known answers.</p> <p class="why">One weak core crashes programs seemingly at random. This test names it.</p> <p class="came"><span class="status OK"><span class="hush">OK</span></span> <strong>0 errors</strong> <span>on all 24 cores</span></p></li>
+<li data-test="GPU-04"><h4>Steady in stop and go</h4> <p>The load comes in bursts, as in games and chats.</p> <p class="why">A card can be right at an even pace and fail when the load jumps.</p> <p class="came"><span class="status OK"><span class="hush">OK</span></span> <strong>0 errors</strong> <span>in 30 bursts of full work</span></p></li>
+<li data-test="MIX-01"><h4>Right with everything at once</h4> <p>Processor, card, memory and drive work together, and every result is checked.</p> <p class="why">Some faults appear only when all parts draw power at the same time.</p> <p class="came"><span class="status OK"><span class="hush">OK</span></span> <strong>0 errors</strong> <span>in 15 minutes of full load</span></p></li>
+</ul>
+</section>
+<section class="layer" id="layer-2" data-name="Memory &amp; Speed">
+<h3>Memory &amp; Speed</h3>
+<ul class="found">
+<li data-test="VRAM-02"><h4>Graphics memory keeps every bit</h4> <p>The free memory of the card is filled, read back and compared.</p> <p class="why">A flipped bit there changes a picture or an answer, and nothing warns you.</p> <p class="came"><span class="status OK"><span class="hush">OK</span></span> <strong>0 wrong bits</strong> <span>in 10.5 GB</span></p></li>
+<li data-test="VRAM-04"><h4>Graphics memory at full speed</h4> <p>How fast the card moves data, compared with what it's rated for.</p> <p class="why">This sets how fast an AI can write.</p> <p class="came"><span class="status OK"><span class="hush">OK</span></span> <strong>516 GB/s</strong> <span>90% of its rating</span></p></li>
+<li data-test="RAM-02"><h4>Main memory holds on</h4> <p>Data rests for four minutes while all cores work, and has to come back unchanged.</p> <p class="why">Your open work lives there before it's saved.</p> <p class="came"><span class="status OK"><span class="hush">OK</span></span> <strong>0 wrong bits</strong> <span>in 4.3 GB after 4 minutes</span></p></li>
+<li data-test="VRAM-01"><h4>Room for an AI</h4> <p>How much of the card is really free, and which programs hold the rest.</p> <p class="why">An AI that doesn't fit gets up to six times slower.</p> <p class="came"><span class="status OK"><span class="hush">OK</span></span> <strong>12.3 GB free</strong> <span>of 17.2 GB</span></p></li>
+<li data-test="VRAM-05"><h4>Usable to the end</h4> <p>The free memory is filled piece by piece while the speed is watched.</p> <p class="why">Data can quietly move to slower memory before the card is full.</p> <p class="came"><span class="status OK"><span class="hush">OK</span></span> <strong>1% slower</strong> <span>at most, up to 11.3 GB</span></p></li>
+</ul>
+</section>
+<section class="layer" id="layer-3" data-name="Cooling &amp; Power">
+<h3>Cooling &amp; Power</h3>
+<ul class="found">
+<li data-test="COOL-01"><h4>Still fast when it's warm</h4> <p>How much of its first speed the machine keeps under a long load.</p> <p class="why">Some laptops are quick for a minute and slow for the rest of the evening.</p> <p class="came"><span class="status OK"><span class="hush">OK</span></span> <strong>88% kept</strong> <span>after 15 minutes of full load</span></p></li>
+<li data-test="COOL-03"><h4>How close to the limit</h4> <p>Did a chip slow itself down for heat, and was an emergency brake stuck?</p> <p class="why">A short visit to the limit is normal. A stuck brake keeps a good machine slow.</p> <p class="came"><span class="status NOTE"><span class="hush">Note</span></span> <strong>2 °C to spare</strong> <span>the processor met its heat limit briefly</span></p></li>
+<li data-test="COOL-06"><h4>Fans that answer</h4> <p>Does every fan start, or speed up, when the machine gets warm?</p> <p class="why">A fan that sticks is easy to fix today and expensive later.</p> <p class="came"><span class="status OK"><span class="hush">OK</span></span> <strong>0 stuck fans</strong> <span>of 3</span></p></li>
+<li data-test="PWR-02"><h4>The charger keeps up</h4> <p>Does the battery hold its charge while everything works?</p> <p class="why">A weak charger drains the battery although it's plugged in.</p> <p class="came"><span class="status OK"><span class="hush">OK</span></span> <strong>60% stayed 60%</strong> <span>in 15 minutes of full load</span></p></li>
+<li data-test="PWR-04"><h4>How worn the battery is</h4> <p>What a full battery still holds, compared with when it was new.</p> <p class="why">The first number to ask for with a used laptop.</p> <p class="came"><span class="status NOTE"><span class="hush">Note</span></span> <strong>72% left</strong> <span>64.8 of 90 Wh</span></p></li>
+</ul>
+</section>
+<section class="layer" id="layer-4" data-name="Storage &amp; Links">
+<h3>Storage &amp; Links</h3>
+<ul class="found">
+<li data-test="SSD-01"><h4>A drive that isn't tired</h4> <p>The drive's own record: warnings, errors, spare room and wear.</p> <p class="why">It often shows trouble before files get lost.</p> <p class="came"><span class="status OK"><span class="hush">OK</span></span> <strong>1% worn</strong> <span>and 0 media errors</span></p></li>
+<li data-test="SSD-03"><h4>What you save is what you get</h4> <p>Data is written, read back from the drive itself and compared.</p> <p class="why">A drive can report success and still hold a wrong byte.</p> <p class="came"><span class="status OK"><span class="hush">OK</span></span> <strong>0 errors</strong> <span>in 4.0 GB</span></p></li>
+<li data-test="SSD-04"><h4>Quick to load</h4> <p>How fast large files are read, old ones as well as new ones.</p> <p class="why">This is how long you wait until an AI opens.</p> <p class="came"><span class="status NOTE"><span class="hush">Note</span></span> <strong>4.1 GB/s</strong> <span>for older files, 6.8 for new ones</span></p></li>
+<li data-test="PCIE-01"><h4>The whole road to the card</h4> <p>Does the card use the full width and speed of its connection while it works?</p> <p class="why">A loose card or the wrong slot can halve it, and nothing tells you.</p> <p class="came"><span class="status OK"><span class="hush">OK</span></span> <strong>8 of 8 lanes</strong> <span>at generation 4 of 4</span></p></li>
+<li data-test="PCIE-04"><h4>No secret repairs</h4> <p>Did the connection have to repeat data without telling anybody?</p> <p class="why">Quiet repairs can be an early sign of a bad contact.</p> <p class="came"><span class="status OK"><span class="hush">OK</span></span> <strong>0 repeats</strong> <span>in 47 GB moved</span></p></li>
+</ul>
+</section>
+<section class="layer" id="layer-5" data-name="Privacy &amp; AI">
+<h3>Privacy &amp; AI</h3>
+<ul class="found">
+<li data-test="NIC-05"><h4>Nothing leaves</h4> <p>Does anything leave this computer while the AI answers?</p> <p class="why">Private should be something you can check, not something you have to believe.</p> <p class="came"><span class="status OK"><span class="hush">OK</span></span> <strong>0 connections</strong> <span>in 346 looks, one every 50 ms</span></p></li>
+<li data-test="NIC-04"><h4>Closed to everybody else</h4> <p>Can other devices in the network reach the AI on this one?</p> <p class="why">In a café you share the network with strangers.</p> <p class="came"><span class="status OK"><span class="hush">OK</span></span> <strong>0 open doors</strong> <span>among all AI programs</span></p></li>
+<li data-test="AI-01"><h4>As fast as the hardware allows</h4> <p>Does an AI answer as fast as this machine's own memory promises?</p> <p class="why">If it doesn't, something holds it back, and the test names a suspect.</p> <p class="came"><span class="status OK"><span class="hush">OK</span></span> <strong>101% of its forecast</strong> <span>552 tokens per second</span></p></li>
+<li data-test="AI-02"><h4>Same question, same answer</h4> <p>The same question 20 times, without chance.</p> <p class="why">If the answers drift, something calculates differently each time.</p> <p class="came"><span class="status OK"><span class="hush">OK</span></span> <strong>20 of 20</strong> <span>answers equal</span></p></li>
+<li data-test="AI-04"><h4>Everything given back</h4> <p>Does an AI start equally fast every time, and give its memory back?</p> <p class="why">Memory that never comes back slows down the next program.</p> <p class="came"><span class="status OK"><span class="hush">OK</span></span> <strong>20 of 20</strong> <span>starts, and all memory came back</span></p></li>
+</ul>
+</section>
+<!-- end layers -->
+  <p class="note">Each test has to catch a fault that it planted itself before it may say OK. Three of these results are notes, and they stay in sight too. <a href="https://github.com/TheMLEngineer/karoptimus/blob/main/docs/case-studies.md#7-every-layer-once-december-2026">Where each result comes from</a></p>
+  <details class="drawer all">
+    <summary>Browse all 71 checks</summary>
+<!-- every -->
+<div class="every">
+<section><h4>Power and battery</h4>
+<ul>
+<li><strong>Power source &amp; performance mode</strong> <code class="test-id">PWR-01</code> <span>Is it plugged in, and is power saving off? Speed is judged only then.</span></li>
+<li><strong>Charger keeps up under full load</strong> <code class="test-id">PWR-02</code> <span>Does the battery hold its charge while everything works, plugged in?</span></li>
+<li><strong>Correct math during sudden power jumps</strong> <code class="test-id">PWR-03</code> <span>Are results still right when processor and card switch on and off together?</span></li>
+<li><strong>Battery lifespan &amp; wear</strong> <code class="test-id">PWR-04</code> <span>How much a full battery still holds compared with when it was new.</span></li>
+<li><strong>Correct math when the charger is unplugged</strong> <code class="test-id">PWR-05</code> <span>Are results still right in the moment you pull the plug?</span></li>
+</ul></section>
+<section><h4>Cooling</h4>
+<ul>
+<li><strong>Sustained speed when warm</strong> <code class="test-id">COOL-01</code> <span>How much of its first speed the machine keeps after many minutes of work. Runs in your browser too.</span></li>
+<li><strong>Temperature stability under load</strong> <code class="test-id">COOL-02</code> <span>Does the heat settle at one level, or does it keep climbing?</span></li>
+<li><strong>Heat &amp; emergency speed-limit check</strong> <code class="test-id">COOL-03</code> <span>Did a chip slow itself down for heat or power, and was an emergency brake stuck?</span></li>
+<li><strong>Cooling efficiency (heat per watt)</strong> <code class="test-id">COOL-04</code> <span>How warm the card gets for each watt, compared with its own best day.</span></li>
+<li><strong>Hidden memory hotspot check</strong> <code class="test-id">COOL-05</code> <span>Does the card slow down for heat although its main sensor reads cool?</span></li>
+<li><strong>Cooling fan response</strong> <code class="test-id">COOL-06</code> <span>Does every fan start, or speed up, when the machine gets warm?</span></li>
+</ul></section>
+<section><h4>Processor</h4>
+<ul>
+<li><strong>Every processor core math check</strong> <code class="test-id">CPU-01</code> <span>Each core solves tasks with known answers. One wrong core is named.</span></li>
+<li><strong>Processor AI math accuracy</strong> <code class="test-id">CPU-02</code> <span>The processor multiplies large tables, and every result is checked. Runs in your browser too.</span></li>
+<li><strong>Data hand-over between processor cores</strong> <code class="test-id">CPU-03</code> <span>Blocks of data go from core to core and have to arrive unchanged.</span></li>
+<li><strong>Real processor speed under full load</strong> <code class="test-id">CPU-04</code> <span>The true speed of the cores while all of them work, measured and not just read.</span></li>
+<li><strong>Slowest processor core check</strong> <code class="test-id">CPU-05</code> <span>Is one core clearly slower than the others of its kind?</span></li>
+<li><strong>Processor stop-and-go math check</strong> <code class="test-id">CPU-06</code> <span>Are results still right when the load starts and stops every second?</span></li>
+</ul></section>
+<section><h4>Graphics compute</h4>
+<ul>
+<li><strong>Graphics math accuracy (silent error check)</strong> <code class="test-id">GPU-01</code> <span>The card multiplies large tables, and wrong results that nobody would notice are caught. Runs in your browser too.</span></li>
+<li><strong>Graphics AI math accuracy (16-bit numbers)</strong> <code class="test-id">GPU-02</code> <span>The same check with the short numbers that many AIs use to run faster.</span></li>
+<li><strong>Graphics curve math accuracy</strong> <code class="test-id">GPU-03</code> <span>Are the curves that an AI needs in every step calculated closely enough?</span></li>
+<li><strong>Graphics stability under load bursts</strong> <code class="test-id">GPU-04</code> <span>Does the card stay right and connected when the load comes in bursts?</span></li>
+<li><strong>Full AI engine graphics verification</strong> <code class="test-id">GPU-05</code> <span>The AI engine runs its own exam on the card and compares it with the processor.</span></li>
+</ul></section>
+<section><h4>Memory</h4>
+<ul>
+<li><strong>System memory bit-error scan</strong> <code class="test-id">RAM-01</code> <span>Free memory is filled, read back and compared, bit by bit. Runs in your browser too.</span></li>
+<li><strong>System memory holds data for minutes</strong> <code class="test-id">RAM-02</code> <span>Does memory still hold the same data after four minutes under load?</span></li>
+<li><strong>System memory under heavy traffic</strong> <code class="test-id">RAM-03</code> <span>Does data stay right while all cores copy at the same time?</span></li>
+<li><strong>System memory speed</strong> <code class="test-id">RAM-04</code> <span>How fast main memory moves data, compared with what it is rated for.</span></li>
+<li><strong>Free system memory check</strong> <code class="test-id">RAM-05</code> <span>Is there enough free memory, without the slow detour over the drive?</span></li>
+</ul></section>
+<section><h4>Graphics memory</h4>
+<ul>
+<li><strong>Free graphics memory check</strong> <code class="test-id">VRAM-01</code> <span>Is there enough free memory on the card for an AI, and which programs hold the rest?</span></li>
+<li><strong>Graphics memory bit-error scan</strong> <code class="test-id">VRAM-02</code> <span>The card's free memory is filled, read back and compared, bit by bit.</span></li>
+<li><strong>Graphics memory holds data while hot</strong> <code class="test-id">VRAM-03</code> <span>Does the card's memory still hold the same data after four hot minutes?</span></li>
+<li><strong>Graphics memory speed</strong> <code class="test-id">VRAM-04</code> <span>How fast the card's memory moves data. This sets how fast an AI can answer. Runs in your browser too.</span></li>
+<li><strong>Usable graphics memory before it slows down</strong> <code class="test-id">VRAM-05</code> <span>Can all of the free memory be used, or does the card slow down before it is full?</span></li>
+</ul></section>
+<section><h4>SSD</h4>
+<ul>
+<li><strong>Drive health &amp; lifespan (SMART)</strong> <code class="test-id">SSD-01</code> <span>The drive's own record: warnings, errors, spare room and wear.</span></li>
+<li><strong>AI model files undamaged</strong> <code class="test-id">SSD-02</code> <span>Are the AI files on this drive exactly the ones that were published?</span></li>
+<li><strong>Drive write &amp; verify integrity</strong> <code class="test-id">SSD-03</code> <span>Data is written, read back from the drive itself and compared.</span></li>
+<li><strong>Drive speed when loading an AI model</strong> <code class="test-id">SSD-04</code> <span>How fast large files are read, and whether old files read as fast as new ones.</span></li>
+<li><strong>Drive response time when busy</strong> <code class="test-id">SSD-05</code> <span>How long the slowest small reads take while many arrive at once.</span></li>
+<li><strong>Drive speed during very long writes</strong> <code class="test-id">SSD-06</code> <span>What speed is left when the drive's fast part is full. Runs only if you allow it.</span></li>
+</ul></section>
+<section><h4>Links</h4>
+<ul>
+<li><strong>Graphics card connection speed (PCIe)</strong> <code class="test-id">PCIE-01</code> <span>Does the card use the full width and speed of its connection while it works?</span></li>
+<li><strong>Data to the graphics card and back</strong> <code class="test-id">PCIE-02</code> <span>Data goes to the card and back, and has to return unchanged.</span></li>
+<li><strong>Copy speed to and from the graphics card</strong> <code class="test-id">PCIE-03</code> <span>How fast data really moves to the card and back, each way alone.</span></li>
+<li><strong>Hidden connection repairs (PCIe)</strong> <code class="test-id">PCIE-04</code> <span>Did the connection have to repair or repeat data without telling anybody?</span></li>
+<li><strong>Data path from drive to graphics card</strong> <code class="test-id">PCIE-05</code> <span>Does a file arrive on the card exactly as it lies on the drive?</span></li>
+</ul></section>
+<section><h4>Network</h4>
+<ul>
+<li><strong>Downloaded file matches the original</strong> <code class="test-id">NIC-01</code> <span>Is a downloaded file exactly the one that was published?</span></li>
+<li><strong>Interrupted download resumes correctly</strong> <code class="test-id">NIC-02</code> <span>A download is cut off on purpose, goes on, and has to end up the same.</span></li>
+<li><strong>Home network stability</strong> <code class="test-id">NIC-03</code> <span>How many short messages to your own router get lost.</span></li>
+<li><strong>AI programs closed to other devices</strong> <code class="test-id">NIC-04</code> <span>Can other devices in the network reach the AI programs on this one?</span></li>
+<li><strong>Zero hidden network connections check</strong> <code class="test-id">NIC-05</code> <span>Does anything leave this computer while the AI answers?</span></li>
+</ul></section>
+<section><h4>System and drivers</h4>
+<ul>
+<li><strong>AI running fully on graphics card</strong> <code class="test-id">SYS-01</code> <span>Does the whole AI run on the right chip, or does a part of it fall back to the processor?</span></li>
+<li><strong>Crashes in the last 30 days</strong> <code class="test-id">SYS-02</code> <span>Hardware errors and hard restarts that the system has on record.</span></li>
+<li><strong>Hardware error log check</strong> <code class="test-id">SYS-03</code> <span>Did the system write down new hardware errors during this check?</span></li>
+<li><strong>Graphics driver restarts during the check</strong> <code class="test-id">SYS-04</code> <span>Did the graphics driver crash and start again while the tests ran?</span></li>
+<li><strong>Clean starts after sleep &amp; restart</strong> <code class="test-id">SYS-05</code> <span>Does the machine come back as well as on its best day, start after start?</span></li>
+<li><strong>Driver changes &amp; system clock check</strong> <code class="test-id">SYS-06</code> <span>What changed since the last clean check, and is the clock right?</span></li>
+</ul></section>
+<section><h4>AI answers</h4>
+<ul>
+<li><strong>AI answer speed vs. hardware potential</strong> <code class="test-id">AI-01</code> <span>Does an AI answer as fast as this machine's own memory speed promises? Runs in your browser too.</span></li>
+<li><strong>AI answer consistency (zero randomness)</strong> <code class="test-id">AI-02</code> <span>The same question 20 times, without chance. Every answer has to be the same.</span></li>
+<li><strong>AI answer correctness (card vs. processor)</strong> <code class="test-id">AI-03</code> <span>Do card and processor expect the same next words?</span></li>
+<li><strong>AI fresh-start speed &amp; memory release</strong> <code class="test-id">AI-04</code> <span>Does an AI start equally fast every time, and give its memory back?</span></li>
+<li><strong>AI speed in long chats</strong> <code class="test-id">AI-05</code> <span>Does the AI stay fast when a conversation gets long?</span></li>
+<li><strong>Longest pause while AI answers</strong> <code class="test-id">AI-06</code> <span>Does the answer flow, or does it stop in the middle?</span></li>
+<li><strong>Multi-user AI speed (4 chats at once)</strong> <code class="test-id">AI-07</code> <span>Do four conversations at the same time all get complete answers?</span></li>
+</ul></section>
+<section><h4>Training</h4>
+<ul>
+<li><strong>AI training resumes without a difference</strong> <code class="test-id">TRAIN-01</code> <span>Training is stopped, saved and continued, and has to end up exactly the same.</span></li>
+<li><strong>Largest AI training batch that fits</strong> <code class="test-id">TRAIN-02</code> <span>How much can be trained at once before the card's memory is full?</span></li>
+<li><strong>AI training stability over time</strong> <code class="test-id">TRAIN-03</code> <span>Does training run for minutes without broken numbers, slowing down or eating memory?</span></li>
+<li><strong>AI training accuracy with 16-bit numbers</strong> <code class="test-id">TRAIN-04</code> <span>Does training with short, fast numbers still go in the right direction?</span></li>
+<li><strong>Drive keeps up with AI training</strong> <code class="test-id">TRAIN-05</code> <span>Does training wait for the drive to deliver its data?</span></li>
+</ul></section>
+<section><h4>Everything at once</h4>
+<ul>
+<li><strong>All parts correct under full load together</strong> <code class="test-id">MIX-01</code> <span>Processor, card, memory and drive work at once, and every result is checked.</span></li>
+<li><strong>AI answers while you use the computer</strong> <code class="test-id">MIX-02</code> <span>Does the AI stay right and smooth while something else runs?</span></li>
+<li><strong>Quick recheck right after heavy load</strong> <code class="test-id">MIX-03</code> <span>The short checks again while the machine is still hot.</span></li>
+<li><strong>Check finished without a crash</strong> <code class="test-id">MIX-04</code> <span>Did the whole check run to its end?</span></li>
+<li><strong>Overnight 8-hour stability check</strong> <code class="test-id">MIX-05</code> <span>One long load over a night, for errors that come only now and then.</span></li>
+</ul></section>
+</div>
+<!-- end every -->
+  </details>
+</section>
+
+<section class="chapter" id="get" aria-labelledby="get-title">
+  <header class="title">
+    <h2 id="get-title">All 71 tests. And Karo.</h2>
+    <p>The app reads the real sensors, finds the AI that fits, and explains the result offline. Free for personal use.</p>
+  </header>
+  <div class="module get">
+    <div class="tabs" id="tabs" role="tablist" aria-label="Your system" hidden></div>
+    <div class="panel" id="get-linux" data-system="Linux">
+      <div class="offer">
+        <a class="pill large" href="https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.0/karoptimus-linux-x64.tar.gz">Download KarOptimus for Linux</a>
+        <p class="fine">For 64-bit PCs. No account, no administrator rights.</p>
+        <div class="command terminal"><details><summary>For engineers: run in terminal</summary> <pre><code>uvx --from "karoptimus[linux] @ https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.0/karoptimus-1.2.0-py3-none-any.whl" karoptimus run --level l1</code></pre></details></div>
+      </div>
+      <dl class="life">
+        <div><dt>Install</dt> <dd>Unpack it and run <code>./install.sh</code> in its folder. The K moves into your apps and into the Ubuntu dock.</dd></div>
+        <div><dt>Or only try it</dt> <dd>Start <code>karoptimus</code> in the unpacked folder. That works without installing.</dd></div>
+        <div><dt>Remove</dt> <dd><code>~/.local/opt/karoptimus/uninstall.sh</code> takes the app away again. Your reports and AI models stay until you delete them, and it tells you where they are.</dd></div>
+      </dl>
+      <details><summary>Compare the checksum</summary> <p>In the folder of your download. It has to say <strong>OK</strong>:</p> <div class="command"><pre><code>curl -LO https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.0/SHA256SUMS.txt &amp;&amp; sha256sum --check --ignore-missing SHA256SUMS.txt</code></pre></div></details>
+      <details><summary>uv, and the app as a Python package</summary> <p>uv runs the line for engineers. If you don't have it yet:</p> <div class="command"><pre><code>curl -LsSf https://astral.sh/uv/install.sh | sh</code></pre></div> <p>This keeps the commands, the window and Karo's engine:</p> <div class="command"><pre><code>uv tool install --index https://abetlen.github.io/llama-cpp-python/whl/vulkan "karoptimus[linux,gui,ai] @ https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.0/karoptimus-1.2.0-py3-none-any.whl"</code></pre></div></details>
+    </div>
+    <div class="panel" id="get-windows" data-system="Windows">
+      <div class="offer">
+        <a class="pill large" href="https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.0/karoptimus-windows-x64.zip">Download KarOptimus for Windows</a>
+        <p class="fine">For 64-bit PCs. No account, no administrator rights.</p>
+        <div class="command terminal"><details><summary>For engineers: run in terminal</summary> <pre><code>uvx --from "karoptimus[windows] @ https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.0/karoptimus-1.2.0-py3-none-any.whl" karoptimus run --level l1</code></pre></details></div>
+      </div>
+      <dl class="life">
+        <div><dt>Install</dt> <dd>Unpack it wherever you like and open <code>karoptimus.exe</code>. That's all.</dd></div>
+        <div><dt>The first start</dt> <dd>The app isn't signed yet, so Windows asks once. If the checksum is right, choose <strong>More info</strong> and <strong>Run anyway</strong>.</dd></div>
+        <div><dt>Remove</dt> <dd>Delete the folder. Your reports and AI models lie in your home folder, in <code>.local\state\karoptimus</code> and <code>.cache\karoptimus</code>.</dd></div>
+      </dl>
+      <details><summary>Compare the checksum</summary> <p>In PowerShell, in the folder of your download. It has to say <strong>True</strong>:</p> <div class="command"><pre><code>Invoke-WebRequest https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.0/SHA256SUMS.txt -OutFile SHA256SUMS.txt -UseBasicParsing; (Get-FileHash karoptimus-windows-x64.zip).Hash -in (-split (Get-Content SHA256SUMS.txt -Raw))</code></pre></div></details>
+      <details><summary>uv, and the app as a Python package</summary> <p>uv runs the line for engineers. If you don't have it yet, do this in PowerShell, then close PowerShell and open it again:</p> <div class="command"><pre><code>winget install --id=astral-sh.uv -e</code></pre></div> <p>This keeps the commands, the window and Karo's engine:</p> <div class="command"><pre><code>uv tool install --index https://abetlen.github.io/llama-cpp-python/whl/vulkan "karoptimus[windows,gui,ai] @ https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.0/karoptimus-1.2.0-py3-none-any.whl"</code></pre></div></details>
+    </div>
+    <div class="panel" id="get-macos" data-system="macOS">
+      <div class="offer">
+        <a class="pill large" href="https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.0/karoptimus-macos-arm64.zip">Download KarOptimus for macOS</a>
+        <p class="fine">For Macs with Apple Silicon. No account, no administrator rights.</p>
+        <div class="command terminal"><details><summary>For engineers: run in terminal</summary> <pre><code>uvx --from "karoptimus[macos] @ https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.0/karoptimus-1.2.0-py3-none-any.whl" karoptimus run --level l1</code></pre></details></div>
+      </div>
+      <dl class="life">
+        <div><dt>Install</dt> <dd>Unpack it and move KarOptimus into your Applications.</dd></div>
+        <div><dt>The first start</dt> <dd>The app isn't signed yet, so macOS stops it once. If the checksum is right, open <strong>System Settings</strong>, <strong>Privacy &amp; Security</strong>, and choose <strong>Open Anyway</strong>.</dd></div>
+        <div><dt>Remove</dt> <dd>Move it to the Trash. Your reports and AI models lie in your home folder, in <code>.local/state/karoptimus</code> and <code>.cache/karoptimus</code>.</dd></div>
+      </dl>
+      <details><summary>Compare the checksum</summary> <p>In the folder of your download. It has to say <strong>OK</strong>:</p> <div class="command"><pre><code>curl -LO https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.0/SHA256SUMS.txt &amp;&amp; shasum -a 256 --check --ignore-missing SHA256SUMS.txt</code></pre></div></details>
+      <details><summary>uv, and the app as a Python package</summary> <p>uv runs the line for engineers. If you don't have it yet:</p> <div class="command"><pre><code>curl -LsSf https://astral.sh/uv/install.sh | sh</code></pre></div> <p>This keeps the commands, the window and Karo's engine:</p> <div class="command"><pre><code>uv tool install --index https://abetlen.github.io/llama-cpp-python/whl/metal "karoptimus[macos,gui,ai] @ https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.0/karoptimus-1.2.0-py3-none-any.whl"</code></pre></div></details>
+    </div>
+    <div class="panel" id="get-android" data-system="Android" data-state="Beta">
+      <div class="offer">
+        <a class="pill large" href="https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.0/karoptimus-android.apk">Download KarOptimus for Android</a>
+        <p class="fine">For phones and tablets with Android 8 or newer. No account.</p>
+        <div class="scan"><svg viewBox="0 0 37 37" role="img" aria-label="A code for your phone's camera. It opens karoptimus.com"><path stroke="#000" d="M4 4.5h7m2 0h1m1 0h1m2 0h2m2 0h1m3 0h7m-29 1h1m5 0h1m1 0h2m2 0h1m3 0h1m3 0h1m1 0h1m5 0h1m-29 1h1m1 0h3m1 0h1m1 0h1m1 0h1m1 0h3m4 0h2m1 0h1m1 0h3m1 0h1m-29 1h1m1 0h3m1 0h1m2 0h1m4 0h2m1 0h1m2 0h1m1 0h1m1 0h3m1 0h1m-29 1h1m1 0h3m1 0h1m2 0h2m2 0h1m2 0h2m1 0h1m2 0h1m1 0h3m1 0h1m-29 1h1m5 0h1m3 0h1m1 0h5m2 0h2m1 0h1m5 0h1m-29 1h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7m-16 1h1m1 0h3m2 0h1m-20 1h3m1 0h2m3 0h1m2 0h1m1 0h2m2 0h2m5 0h2m-27 1h5m1 0h2m2 0h2m1 0h1m1 0h7m1 0h1m3 0h1m-27 1h1m2 0h5m1 0h2m1 0h2m2 0h1m3 0h1m2 0h1m1 0h1m-27 1h1m1 0h1m7 0h1m1 0h3m2 0h3m2 0h3m2 0h1m-29 1h1m1 0h1m3 0h8m1 0h1m1 0h1m3 0h1m1 0h1m2 0h3m-28 1h3m5 0h3m1 0h1m2 0h1m1 0h2m2 0h2m1 0h4m-28 1h4m1 0h6m1 0h2m1 0h6m1 0h3m1 0h2m-29 1h2m1 0h1m1 0h1m1 0h1m1 0h1m2 0h1m1 0h2m1 0h3m2 0h1m1 0h2m-25 1h1m2 0h1m1 0h1m1 0h2m2 0h1m1 0h7m2 0h3m1 0h1m-25 1h1m1 0h1m1 0h1m3 0h4m1 0h1m3 0h1m2 0h1m2 0h1m-27 1h1m2 0h1m2 0h1m3 0h3m1 0h3m1 0h1m1 0h1m1 0h2m2 0h1m-25 1h1m2 0h1m1 0h2m2 0h2m4 0h1m1 0h1m1 0h2m1 0h5m-28 1h1m2 0h1m1 0h3m2 0h1m1 0h1m2 0h11m-19 1h1m1 0h2m4 0h1m3 0h1m3 0h2m2 0h1m-29 1h7m6 0h1m2 0h2m1 0h2m1 0h1m1 0h1m1 0h2m-28 1h1m5 0h1m1 0h3m5 0h1m1 0h1m1 0h1m3 0h1m2 0h2m-29 1h1m1 0h3m1 0h1m3 0h1m1 0h1m5 0h1m1 0h7m1 0h1m-29 1h1m1 0h3m1 0h1m1 0h1m2 0h1m2 0h1m1 0h4m4 0h1m1 0h2m-28 1h1m1 0h3m1 0h1m1 0h5m1 0h3m1 0h1m1 0h1m2 0h1m2 0h1m1 0h1m-29 1h1m5 0h1m1 0h4m1 0h1m2 0h1m1 0h1m1 0h2m2 0h2m1 0h1m-28 1h7m2 0h1m1 0h1m3 0h1m2 0h6m3 0h1"/></svg> <p>On a computer? Point your phone's camera here.</p></div>
+      </div>
+      <dl class="life">
+        <div><dt>Install</dt> <dd>Open the file on your phone. Android asks once whether your browser may install apps. Allow it, tap <strong>Install</strong>, and take the permission back afterwards if you like.</dd></div>
+        <div><dt>What you get</dt> <dd>39 of the 71 tests fit into a phone. The others name their reason. Karo and small AI models answer on the phone itself.</dd></div>
+        <div><dt>How far it is</dt> <dd>A beta. So far it has run on emulators, and a real phone comes next. The closed test on Google Play comes after that (API 36 · 16 KB verified).</dd></div>
+        <div><dt>Remove</dt> <dd>Hold the K and choose <strong>Uninstall</strong>. Reports and AI models go with it.</dd></div>
+      </dl>
+      <details><summary>Compare the checksum</summary> <p>On a computer, in the folder of your download. It has to say <strong>OK</strong>:</p> <div class="command"><pre><code>curl -LO https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.0/SHA256SUMS.txt &amp;&amp; sha256sum --check --ignore-missing SHA256SUMS.txt</code></pre></div></details>
+    </div>
+    <p class="freedom">AI models come and go with one button each: <strong>Get</strong>, <strong>Open</strong>, <strong>Uninstall</strong>. Too big for your card? You can still <strong>Download anyway</strong>.</p>
+    <p class="fine">Version 1.2.0. <a href="https://github.com/TheMLEngineer/karoptimus/releases/tag/v1.2.0">All files of the release</a>, with <a href="https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.0/SHA256SUMS.txt">SHA256SUMS.txt</a></p>
+  </div>
+  <details class="drawer own">
+    <summary>Open a report that you already have</summary>
+    <p class="fine"><label for="file">Choose web_report.json from this check, or report.json out of a bundle of the app. It's read on this page and goes nowhere.</label></p>
+    <input type="file" id="file" accept=".json,application/json">
+    <div id="own" aria-live="polite"></div>
+  </details>
+  <aside class="calibrate" id="calibrate" aria-label="Help calibrate the standard">
+    <div>
+      <h3>Help calibrate the 10-machine standard.</h3>
+      <p>One machine has set the marks so far. Ten make them fair for everybody. It's your choice, and nothing is ever sent for you: you look at the report, and you attach it yourself.</p>
+    </div>
+    <div class="ten">
+      <p><strong>1 of 10</strong> machines calibrated</p>
+      <progress max="10" value="1" aria-label="1 of 10 machines calibrated"></progress>
+    </div>
+    <div class="actions left">
+      <a class="pill quiet" href="https://github.com/TheMLEngineer/karoptimus">★ Star KarOptimus on GitHub</a>
+      <a class="pill quiet" href="https://github.com/TheMLEngineer/karoptimus/issues/new?template=hardware_report.md">Share a scrubbed PC report ›</a>
+    </div>
+    <p class="fine">A star helps others find free, private hardware checks. A report comes out of the app without the names of your programs. <a href="https://github.com/TheMLEngineer/karoptimus/blob/main/docs/CONTRIBUTE_REPORT.md">What is in it</a></p>
+  </aside>
+  <nav class="shelf" aria-label="For engineers">
+    <a href="./sample-report.html">RTX 4090 report</a>
+    <a href="./KarOptimus-flow-chart.png">Flow chart</a>
+    <a href="https://github.com/TheMLEngineer/karoptimus/blob/main/docs/ENGINEERING_NOTES.md">Engineering notes</a>
+    <a href="https://github.com/TheMLEngineer/karoptimus">Source on GitHub</a>
+  </nav>
+</section>
+</main>
+<!-- foot -->
+<footer class="foot">
+  <p><strong>Source-Available · Free for Personal Use (<a href="https://github.com/TheMLEngineer/karoptimus/blob/main/LICENSE">PolyForm-Noncommercial-1.0.0</a>).</strong> Every line of code is open to inspect, audit, and run free on personal devices. Commercial use is not granted.</p>
+  <p>This site sets no cookies, counts no visitors and loads nothing from other servers. The app makes one small request by default: it asks Cloudflare and Google for the time, to see whether your clock is right. <code>--offline</code> switches that off.</p>
+  <p class="links"><a href="./privacy.html">Privacy</a> <a href="mailto:privacy@karoptimus.com">privacy@karoptimus.com</a> <a href="mailto:hello@karoptimus.com">hello@karoptimus.com</a> <a href="https://github.com/TheMLEngineer/karoptimus/issues/new?template=bug_report.md">Report a problem</a> <a href="./portfolio/">Portfolio ›</a></p>
+  <p>Built by Karthikeyan Muthu</p>
+</footer>
+<!-- end foot -->
+</body>
+</html>

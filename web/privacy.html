@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000000">
+<title>Privacy policy of KarOptimus</title>
+<meta name="description" content="No accounts, no ads, no analytics. Every connection that KarOptimus makes, with its purpose and its server.">
+<link rel="canonical" href="https://karoptimus.com/privacy.html">
+<meta property="og:title" content="Privacy policy of KarOptimus">
+<meta property="og:description" content="No accounts, no ads, no analytics. Every connection that KarOptimus makes, with its purpose and its server.">
+<meta property="og:url" content="https://karoptimus.com/privacy.html">
+<meta property="og:image" content="https://karoptimus.com/og-card.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="KarOptimus. Test your machine. Before you trust its AI. 71 tests, 4/4 fault-verified, private offline AI, for Linux, Windows and macOS">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://karoptimus.com/og-card.png">
+<link rel="icon" href="./favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
+<link rel="stylesheet" href="./css/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<!-- bar -->
+<header class="bar">
+  <nav aria-label="Main">
+    <a class="name" href="./"><img src="./favicon.svg" alt="" width="26" height="26"> <span>KarOptimus</span></a>
+    <a class="place home" href="./">Home</a>
+    <a class="place" href="./#how">How it works</a>
+    <a class="place" href="./#proof">Proof</a>
+    <a class="place" href="./portfolio/">Portfolio</a>
+    <a class="take" href="./#get">Download</a>
+  </nav>
+</header>
+<!-- end bar -->
+<main id="main">
+<article class="text">
+<!-- back -->
+<p class="back"><a href="./">← Back to KarOptimus</a></p>
+<!-- end back -->
+<!-- docs/PRIVACY.md -->
+<h1>Privacy policy of KarOptimus</h1>
+<p>In force from December 29, 2026. It covers the KarOptimus app for Android, Linux, Windows and macOS (package <code>com.karoptimus.app</code> on Google Play), its command line, and the browser check on karoptimus.com. The same text is at <a href="https://karoptimus.com/privacy.html">karoptimus.com/privacy.html</a>.</p>
+<p><strong>In short: KarOptimus has no accounts, no ads and no analytics. No report and no measurement is ever sent to us or to anybody else by the program. What it measures stays on your device until you delete it or share it yourself.</strong></p>
+<p>KarOptimus is a source-available project by Karthikeyan Muthu, free for personal use. "We" means this project. It runs no server of its own.</p>
+<h2>What stays on your device</h2>
+<div class="scroll"><table class="stack">
+<thead><tr><th scope="col">What</th> <th scope="col">Why</th> <th scope="col">Where it can go</th></tr></thead>
+<tbody>
+<tr><td data-label="What">Reports and their raw values: names of the processor and the graphics card, size of the memory, versions of drivers and system, temperatures, speeds</td> <td data-label="Why">to show you the result and to judge it again later</td> <td data-label="Where it can go">nowhere, unless you save or share a report yourself</td></tr>
+<tr><td data-label="What">A history of earlier runs</td> <td data-label="Why">to compare today with your device's best day</td> <td data-label="Where it can go">nowhere</td></tr>
+<tr><td data-label="What">A random number for this installation</td> <td data-label="Why">to tell your own runs from others in the history. It's made on your device and says nothing about you</td> <td data-label="Where it can go">it's inside a report that you share</td></tr>
+<tr><td data-label="What">Names of programs that hold much memory</td> <td data-label="Why">to tell you what to close</td> <td data-label="Where it can go">they're inside a report that you share. <code>--no-program-names</code> leaves them out</td></tr>
+<tr><td data-label="What">Questions to the assistant Karo and its answers</td> <td data-label="Why">Karo is a language model that runs on your own device</td> <td data-label="Where it can go">nowhere</td></tr>
+<tr><td data-label="What">What you do in AI Studio: chats, photos, recordings and texts that you open, pictures and clips that you make</td> <td data-label="Why">the models there run on your own computer too. Chats and texts are gone when you close their tab. Pictures and clips lie in the folder of the app for 7 days, and longer only if you save them</td> <td data-label="Where it can go">nowhere, unless you save or share something yourself</td></tr>
+</tbody></table></div>
+<p>A report never holds your name, your user name, the name of your computer, a serial number, a location or a list of your files.</p>
+<h2>Which connections the program makes</h2>
+<p>Whoever answers a connection sees the internet address of your line, as with every website. We never see it. The program sends no report, no measurement and no identifier with any of them.</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th scope="col">When</th> <th scope="col">What</th> <th scope="col">To whom</th> <th scope="col">How to avoid it</th></tr></thead>
+<tbody>
+<tr><td data-label="When"><strong>On by default</strong>, in every check that includes SYS-06</td> <td data-label="What">A request (<code>HEAD</code>) without content. Only the date in the answer is used, to see whether your clock is wrong</td> <td data-label="To whom"><code>www.cloudflare.com</code> and <code>www.google.com</code></td> <td data-label="How to avoid it"><code>--offline</code>, or the switch "Offline mode" in the app</td></tr>
+<tr><td data-label="When">Only if you start the tests of the network or the long check</td> <td data-label="What">A public file, the source code of NumPy 2.0.0, is loaded and its checksum compared (NIC-01, NIC-02)</td> <td data-label="To whom"><code>pypi.org</code> and <code>files.pythonhosted.org</code></td> <td data-label="How to avoid it">don't start these tests, or use offline mode</td></tr>
+<tr><td data-label="When">Only if you start the tests of the network or the long check</td> <td data-label="What">Small echo requests to your own router (NIC-03)</td> <td data-label="To whom">your router, at home</td> <td data-label="How to avoid it">don't start these tests, or use offline mode</td></tr>
+<tr><td data-label="When">Only if you start the tests of the network or the long check</td> <td data-label="What">One connection that is opened and closed again without content. It's a planted fault: the program must notice its own connection (NIC-05)</td> <td data-label="To whom"><code>www.cloudflare.com</code></td> <td data-label="How to avoid it">don't start these tests, or use offline mode. There the fault is planted without a packet</td></tr>
+<tr><td data-label="When">Only after you tap <code>Get</code>, or type that you want a model</td> <td data-label="What">The files of the model. Their SHA-256 is compared before they're used</td> <td data-label="To whom"><code>huggingface.co</code> and its storage servers</td> <td data-label="How to avoid it">don't download a model</td></tr>
+<tr><td data-label="When">Only on a PC, with the first <code>Get</code> of a model for pictures, clips or recordings</td> <td data-label="What">The engine that runs it: stable-diffusion.cpp or whisper.cpp, an exact release whose SHA-256 is compared</td> <td data-label="To whom"><code>github.com</code> and its storage servers</td> <td data-label="How to avoid it">don't get such a model</td></tr>
+<tr><td data-label="When">Only on a PC, when the window is opened for the first time</td> <td data-label="What">Flet, the toolkit of the window, loads its own window program once</td> <td data-label="To whom"><code>github.com</code></td> <td data-label="How to avoid it">use the command line, which needs no window</td></tr>
+</tbody></table></div>
+<p>Some buttons open a page in your own browser: how to share a report, the form for one, "Report a problem" or the page of the project at <code>github.com</code>, or this policy at <code>karoptimus.com</code>. Your browser asks for that page, and the program adds nothing about you or your device to the address.</p>
+<p>Installing or updating the program is a download too, from Google Play or GitHub. If you install Karo's engine with the command that the window or the guide shows, your installer also asks <code>abetlen.github.io</code>, the package index of llama-cpp-python. The program itself never does. Their own rules apply there.</p>
+<p>Offline mode closes the program's network completely. Karo, the assistant, has none at any time, and neither has a model in AI Studio: the test NIC-05 counts the connections that they open, and the right number is 0.</p>
+<h2>Checks that start by themselves</h2>
+<p>They're off. If you switch one on, in the settings or with <code>karoptimus schedule</code>, the system of your PC starts it, and it makes the same connections as a check that you start yourself. Offline mode counts for it too. Its result stays in a log and a report on your device, and a notification is shown by your own desktop. Switching it off takes the entry in your system away again.</p>
+<h2>Details for a problem</h2>
+<p>"Copy diagnostic details" puts a few lines on your clipboard: the version, your system, the last error, and the place in our code. Names, paths, addresses and serial numbers are taken out first. Nothing is sent. You decide whether you paste them anywhere.</p>
+<h2>The browser check on karoptimus.com</h2>
+<p>The check runs inside your browser. The page forbids itself every connection by a rule that your browser enforces (<code>connect-src 'none'</code>), so it can't send a result. It sets no cookies, stores nothing between two visits, uses no analytics and loads nothing from other servers. <code>web_report.json</code> is made on your device, and only if you save it does it become a file.</p>
+<p>The website is served by GitHub Pages. Like every web server, GitHub sees your internet address when a page is loaded, and <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">its privacy statement</a> applies to that. We get no visitor statistics from it.</p>
+<h2>The Android app and its permissions</h2>
+<div class="scroll"><table class="stack">
+<thead><tr><th scope="col">Permission</th> <th scope="col">Used for</th></tr></thead>
+<tbody>
+<tr><td data-label="Permission"><code>INTERNET</code></td> <td data-label="Used for">the connections in the table above, and nothing else</td></tr>
+<tr><td data-label="Permission"><code>ACCESS_NETWORK_STATE</code></td> <td data-label="Used for">to see whether a large download would run over Wi-Fi or cost you money</td></tr>
+<tr><td data-label="Permission"><code>FOREGROUND_SERVICE</code>, <code>FOREGROUND_SERVICE_DATA_SYNC</code></td> <td data-label="Used for">to let a download that you started go on while you use another app</td></tr>
+</tbody></table></div>
+<p>The app asks for no access to your location, contacts, camera, microphone, photos, files or phone number, and it doesn't read an advertising ID. For the data safety form of Google Play this means: no data collected and no data shared.</p>
+<h2>Sharing is up to you</h2>
+<p><code>Share Scrubbed Report (By Hand)</code> saves a file on your computer without the names of your programs, and opens a form at GitHub in your browser. The file isn't attached. Whether you drag it into the form is up to you.</p>
+<p>If you give a report to somebody, they can read what is in it. <a href="https://github.com/TheMLEngineer/karoptimus/blob/main/docs/CONTRIBUTE_REPORT.md">How to share a report</a> shows how to look into it first. A report that you post in our public issue tracker is public. If you want it removed, delete it there or ask us to.</p>
+<h2>How long, and how to delete</h2>
+<p>Everything stays until you delete it. On Android, uninstalling the app deletes all its reports, its history and its models, and the app has switched off that Android copies them into a backup. On a PC, uninstalling the program leaves these two folders, which you can delete at any time. On Linux, <code>uninstall.sh</code> also takes away the entry and the icons that the app put into <code>.local/share</code> in your home folder, and with <code>--everything</code> these two folders too:</p>
+<ul>
+<li>reports, history and settings: <code>.local/state/karoptimus</code> in your home folder</li>
+<li>models and engines: <code>.cache/karoptimus</code> in your home folder</li>
+</ul>
+<p>There is nothing for us to delete, because we have nothing.</p>
+<h2>Children</h2>
+<p>KarOptimus is a tool for testing hardware. It isn't made for children, and it collects no data from anybody, whatever their age.</p>
+<h2>Changes and questions</h2>
+<p>If this text changes, the new version is published here with its date, and <a href="https://github.com/TheMLEngineer/karoptimus/commits/main/docs/PRIVACY.md">the history of this file</a> shows every change. Questions about privacy: write to <a href="mailto:privacy@karoptimus.com">privacy@karoptimus.com</a>, or open an issue at <a href="https://github.com/TheMLEngineer/karoptimus/issues">github.com/TheMLEngineer/karoptimus/issues</a>. Please write no personal data into an issue, because everybody can read it.</p>
+<!-- end docs/PRIVACY.md -->
+</article>
+</main>
+<!-- foot -->
+<footer class="foot">
+  <p><strong>Source-Available · Free for Personal Use (<a href="https://github.com/TheMLEngineer/karoptimus/blob/main/LICENSE">PolyForm-Noncommercial-1.0.0</a>).</strong> Every line of code is open to inspect, audit, and run free on personal devices. Commercial use is not granted.</p>
+  <p>This site sets no cookies, counts no visitors and loads nothing from other servers. The app makes one small request by default: it asks Cloudflare and Google for the time, to see whether your clock is right. <code>--offline</code> switches that off.</p>
+  <p class="links"><a href="./">← Back to KarOptimus</a> <a href="./privacy.html">Privacy</a> <a href="mailto:privacy@karoptimus.com">privacy@karoptimus.com</a> <a href="mailto:hello@karoptimus.com">hello@karoptimus.com</a> <a href="https://github.com/TheMLEngineer/karoptimus/issues/new?template=bug_report.md">Report a problem</a> <a href="./portfolio/">Portfolio ›</a></p>
+  <p>Built by Karthikeyan Muthu</p>
+</footer>
+<!-- end foot -->
+</body>
+</html>

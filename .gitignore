@@ -1,0 +1,21 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_tmp/
+.pytest_cache/
+.ruff_cache/
+.sabotage/
+*.sqlite3
+*.sqlite3-*
+demo.zip
+out/
+.local_tools/
+
+# The app for Android, and never ever its key
+*.apk
+*.aab
+*.jks
+*.keystore

@@ -1,0 +1,183 @@
+"""What the window shows, without a window. No line in here knows Flet, so all of it can be tested alone."""
+
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from karoptimus.engine import glance, overview, reference
+from karoptimus.engine.bundle import Replay
+from karoptimus.engine.glance import Glance
+from karoptimus.engine.matcher import Match
+from karoptimus.engine.scheduler import Settings
+from karoptimus.karo.teacher import Lesson
+
+SPACES = ("health", "studio", "karo")
+DISCOVER, MINE = "discover", "mine"         # the two first tabs of AI Studio. The others have the names of models
+ALL = "all"
+
+
+@dataclass(frozen=True)
+class Level:
+    key: str
+    name: str
+    title: str
+    time: str
+    told: str
+    warning: str | None = None
+    longest_h: float = 1.0      # after this something hangs, and the window ends it
+
+
+LEVELS = (
+    Level("l1", "L1_SMOKE", "Quick Check", "~3 min", "Is this computer all right, and which AI fits?"),
+    Level("l2", "L2_PART", "Check One Part", "1–20 min", "The fan, the memory or the drive alone", longest_h=3),
+    Level("l3", "L3_SOAK", "Deep Heat Check", "2 hrs", "Finds what only shows when it's hot",
+          "This takes up to 2 hours. The machine gets hot and loud and isn't usable for other work. Save your files, "
+          "plug in the charger and keep the vents free.", 5),
+    Level("l4", "L4_BURN_IN", "Overnight Check", "8 hrs", "For a computer that crashes now and then",
+          "This takes 8 hours under full load. The machine gets hot and loud. Save your files, plug in the charger, "
+          "keep the vents free, and don't put it on a bed or a sofa.", 12),
+)
+# What the ring says while a test runs. Nobody has to know the name of a test for it.
+DOING = {"PWR": "Checking power…", "COOL": "Checking the cooling…", "CPU": "Checking the processor…",
+         "GPU": "Checking the graphics chip…", "RAM": "Checking the memory…", "VRAM": "Checking graphics memory…",
+         "SSD": "Checking the drive…", "PCIE": "Checking the graphics link…", "NIC": "Checking the network…",
+         "SYS": "Checking the system…", "AI": "Checking AI answers…", "TRAIN": "Checking AI training…",
+         "MIX": "Checking everything at once…"}
+DOING_ONE = {"VRAM-04": "Checking graphics speed…", "RAM-04": "Checking memory speed…",
+             "SSD-05": "Checking drive speed…", "AI-01": "Checking AI speed…", "CPU-04": "Checking processor speed…"}
+
+
+@dataclass
+class Working:
+    """The check that runs now."""
+    kind: str                       # run or pulse
+    title: str
+    number: int = 0                 # of the job. Letters of an older one are ignored
+    level: str | None = None
+    place: int = 0                  # tests that are done
+    of: int = 0
+    test_id: str | None = None
+    test: str = ""                  # its name for people
+    said: str = "Starting"
+    asked: str = ""                 # what the running test tells the person, such as "Please pull the plug"
+    detector: tuple[int, int] | None = None
+    machine: dict = field(default_factory=dict)         # its names and limits, for the safe zones
+    readings: dict = field(default_factory=dict)        # device: values
+    measured: dict[str, Glance] = field(default_factory=dict)       # what a finished test found
+    cancelling: bool = False
+    left: bool = False              # stopped, because the app of a phone left the screen
+    until: float = float("inf")     # on the monotonic clock. After it something hangs
+    late: bool = False
+
+    @property
+    def share(self) -> float | None:
+        return self.place / self.of if self.of else None
+
+    @property
+    def step(self) -> str:
+        """One plain sentence about right now."""
+        if self.cancelling:
+            return "Stopping…"
+        if not self.test_id:
+            return "Getting ready…"
+        return DOING_ONE.get(self.test_id) or DOING.get(self.test_id.split("-")[0], "Checking…")
+
+    def zones(self) -> list[Glance]:
+        """The heat right now on its safe zone, and each speed that was just measured."""
+        found = [card for device in ("cpu", "gpu0", "ssd0")
+                 if (card := glance.live(self.machine, device, "temp_c",
+                                         self.readings.get(device, {}).get("temp_c")))]
+        return found + list(self.measured.values())
+
+
+@dataclass
+class Line:
+    """One line of the conversation with Karo."""
+    who: str                        # you, karo or note
+    text: str
+    warning: str | None = None
+    lesson: Lesson | None = None    # what Karo teaches without a model: a map, cards or questions
+    chosen: dict[int, int] = field(default_factory=dict)        # question of the quiz: the answer that was tapped
+
+
+@dataclass
+class State:
+    known: dict[str, dict] = field(default_factory=dict)        # test: its name and its part, from the catalog
+    space: str = "health"
+    showing: bool = False                       # the Health space shows the open report and not its first screen
+    studio: str = DISCOVER                      # the tab of AI Studio
+    working: Working | None = None
+    offline: bool = False                       # not one packet may leave this machine
+    light: bool = False                         # dark is the normal look
+    then_studio: bool = False                   # "see what fits" goes on by itself after the quick check
+    message: str = ""                           # one line for the person, such as an error
+    opened: Replay | None = None
+    bundle: Path | None = None
+    mine: Replay | None = None                  # the last report of this very machine. AI Studio rests on it
+    only_status: str = ALL
+    words: str = ""
+    match: Match | None = None
+    unfiltered: bool = False                    # models without refusals. Off until somebody asks, then it stays
+    kind: str = ALL                             # which kind of AI Discover shows
+    more: bool = False                          # Discover shows all cards and not only the first ones
+    pulse: dict | None = None
+    chat: list[Line] = field(default_factory=list)
+    asking: bool = False
+    egress: dict | None = None
+    karo_gb: float | None = 0.0                 # None: nobody can tell
+    karo_loaded: bool = False
+    voice: bool = False
+    tone: str = "calm"                          # how Karo talks, one of karo/persona.py
+    trouble: str = ""                           # the diagnostic details of an error that nobody expected
+    first_time: bool = False                    # no run has ever ended here
+    asks: bool = True                           # may the card about sharing and stars still come?
+    shared: str = ""                            # where the report for sharing lies, in words
+    first_answer: str = ""                      # the model that gave the first quick answer on this machine
+    schedule: Settings = Settings()             # the checks that run by themselves
+    schedule_log: list[dict] = field(default_factory=list)
+    scheduling: bool = False                    # the system is being told about a new choice
+    hide_programs: bool = True                  # an exported report says "a program" and no name
+
+    @property
+    def report(self) -> dict | None:
+        return self.opened.report if self.opened else None
+
+    @property
+    def view(self) -> str:
+        """Which of its three faces the Health space shows."""
+        return "live" if self.working else "result" if self.showing and self.opened else "idle"
+
+    @property
+    def is_mine(self) -> bool:
+        """The open report is about this machine, and not about the one of a friend."""
+        return self.opened is not None and self.opened is self.mine
+
+    def headline(self) -> str:
+        """The verdict in the words of everyday. The strict line, with how much and how long, stands below it."""
+        return reference.banner(self.report)[0]
+
+    def calm(self) -> str:
+        """One sentence for the usual case that a chip met its heat limit, and nothing for every other case."""
+        return reference.banner(self.report)[1]
+
+    def rings(self) -> list[overview.Ring]:
+        return overview.rings(self.report) if self.report else []
+
+    def cards(self) -> list[Glance]:
+        return glance.of_report(self.report, self.opened.telemetry) if self.report else []
+
+    def tests(self) -> list[dict]:
+        """The tests of the report that pass the filters, the worst first."""
+        if not self.report:
+            return []
+        order = {"FAIL": 0, "NOTE": 1, "OK": 2, "NOT_CHECKED": 3}
+        wanted = self.words.strip().lower()
+        named = [{"name": test["id"], "part": ""} | self.known.get(test["id"], {}) | test
+                 for test in self.report["tests"]]
+        found = [test for test in named if self.only_status in (ALL, test["status"]) and (not wanted or wanted in
+                 f"{test['id']} {test['name']} {test['part']} {test.get('technical', '')}".lower())]
+        return sorted(found, key=lambda test: order[test["status"]])        # sorted keeps the order inside a status
+
+    def counts(self) -> dict[str, int]:
+        tests = self.report["tests"] if self.report else []
+        return {status: sum(test["status"] == status for test in tests)
+                for status in ("FAIL", "NOTE", "OK", "NOT_CHECKED")}

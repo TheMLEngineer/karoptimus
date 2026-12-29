@@ -1,0 +1,56 @@
+KarOptimus
+Copyright (c) 2026 Karthikeyan Muthu (https://karoptimus.com)
+
+KarOptimus is licensed under PolyForm Noncommercial License 1.0.0 (source-available, free for personal, educational,
+and non-commercial use; all commercial rights reserved by Karthikeyan Muthu).
+
+Every line of code is open to inspect, audit, and run free on personal devices. Commercial use is not granted.
+
+Designed by Karthikeyan Muthu with AI help. The code was written by Claude, an AI made by Anthropic.
+
+
+Software by others
+------------------
+
+KarOptimus builds on the packages below. Each stays under its own license, and nothing here changes that. The Python
+package of KarOptimus contains none of them: your installer fetches them. The desktop programs contain them, each with
+its license text inside its own folder, next to its code.
+
+Package                      License                 Copyright
+numpy                        BSD-3-Clause            2005-2025 NumPy Developers
+jsonschema, referencing,
+  jsonschema-specifications,
+  rpds-py                    MIT                     2013-2023 Julian Berman
+attrs                        MIT                     2015 Hynek Schlawack and the attrs contributors
+PyYAML                       MIT                     2017-2021 Ingy döt Net, 2006-2016 Kirill Simonov
+wgpu                         BSD-2-Clause            2019-2023 Almar Klein, Korijn van Golen
+  with wgpu-native           MIT or Apache-2.0       the gfx-rs developers
+rendercanvas                 BSD-2-Clause            2019-2026 rendercanvas developers
+cffi                         MIT-0                   Armin Rigo, Maciej Fijalkowski and others
+pycparser                    BSD-3-Clause            2008-2027 Eli Bendersky
+nvidia-ml-py                 BSD-3-Clause            NVIDIA Corporation
+httpx, httpcore              BSD-3-Clause            2019-2020 Encode OSS Ltd
+anyio                        MIT                     2018 Alex Grönholm
+h11                          MIT                     2016 Nathaniel J. Smith and other contributors
+idna                         BSD-3-Clause            2013-2026 Kim Davies and contributors
+certifi                      MPL-2.0                 Kenneth Reitz; the list itself comes from Mozilla
+llama-cpp-python             MIT                     2023 Andrei Betlen
+  with llama.cpp and ggml    MIT                     2023-2026 the ggml authors
+diskcache                    Apache-2.0              2016-2022 Grant Jenks
+Jinja2, MarkupSafe           BSD-3-Clause            2007-2010 Pallets
+typing-extensions, CPython   PSF-2.0                 2001-2026 Python Software Foundation
+flet, flet-desktop           Apache-2.0              Appveyor Systems Inc.
+  with Flutter               BSD-3-Clause            2014 The Flutter Authors
+msgpack                      Apache-2.0              2008-2011 INADA Naoki
+oauthlib                     BSD-3-Clause            The OAuthlib Community
+repath                       MIT                     2015 Synacor, Inc.
+six                          MIT                     2010-2024 Benjamin Peterson
+
+No package under the GPL, LGPL or AGPL is imported or bundled. Some tests can call programs that you installed yourself,
+such as smartctl or fio. They run as programs of their own and are never part of KarOptimus.
+
+With the first `Get` of a model for pictures, clips or recordings, the desktop programs fetch a finished program of its
+makers, together with its license text: stable-diffusion.cpp (MIT, 2023 leejet) or whisper.cpp (MIT, 2023-2026 the ggml
+authors). Neither is contained.
+
+No language model is contained. Each one that you download comes from its own publisher, under its own license.

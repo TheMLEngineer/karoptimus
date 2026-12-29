@@ -1,0 +1,91 @@
+name: desktop
+
+# Builds the finished app for Linux, Windows and macOS with `flet build`, unpacks each archive somewhere else, opens its
+# window and lets it run a real quick check there. release.yml puts the same archives into a release.
+# They aren't signed. No model is inside.
+on:
+  workflow_call:
+  workflow_dispatch:
+  push:
+    branches: ['v*-launch']
+    paths: ['app_flet/**', 'karoptimus/**', 'main.py', 'packaging/**', 'pyproject.toml', 'tools/try_desktop.py',
+            '.github/workflows/desktop.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, target: linux, archive: karoptimus-linux-x64.tar.gz}
+          - {os: windows-latest, target: windows, archive: karoptimus-windows-x64.zip}
+          - {os: macos-15, target: macos, archive: karoptimus-macos-arm64.zip}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      PYTHONUTF8: "1"
+      # One of Flet's plugins needs the macOS 26 SDK, and the usual Xcode of this runner is older. Others don't read this.
+      DEVELOPER_DIR: ${{ matrix.target == 'macos' && '/Applications/Xcode_26.3.app/Contents/Developer' || '' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: What a Linux build needs, and a screen for the tryout
+        if: ${{ matrix.target == 'linux' }}
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy clang cmake ninja-build pkg-config lld llvm libgtk-3-dev libvulkan1 xvfb
+      - run: python -m pip install "flet[cli]==1.2.0"
+      # The first build fetches the Flutter version that belongs to this Flet.
+      - run: python packaging/build_flet_desktop.py --build
+      - run: ${{ matrix.target == 'linux' && 'xvfb-run -a ' || '' }}python tools/try_desktop.py out/desktop/${{ matrix.archive }} --keep answers-${{ matrix.target }}.json
+      # The line of docs/INSTALL.md that compares the checksum, without its download: a right list, then a wrong one.
+      - name: The guide's checksum line for PowerShell
+        if: ${{ matrix.target == 'windows' }}
+        shell: powershell
+        run: |
+          cd out/desktop
+          $line = (Select-String -Path ../../docs/INSTALL.md -Pattern '^Invoke-WebRequest .*SHA256SUMS').Line
+          $compare = $line.Substring($line.IndexOf('; ') + 2)
+          $sum = (Get-FileHash karoptimus-windows-x64.zip).Hash.ToLower()
+          Set-Content SHA256SUMS.txt "$('0' * 64)  other.zip`n$sum  karoptimus-windows-x64.zip"
+          if ((Invoke-Expression $compare) -ne $true) { throw "a right checksum was refused" }
+          Set-Content SHA256SUMS.txt "$('0' * 64)  other.zip`n$('1' * 64)  karoptimus-windows-x64.zip"
+          if ((Invoke-Expression $compare) -ne $false) { throw "a wrong checksum was accepted" }
+          Remove-Item SHA256SUMS.txt
+          "The line says True for a right list and False for a wrong one."
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: answers-desktop-${{ matrix.target }}
+          path: answers-${{ matrix.target }}.json
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: desktop-${{ matrix.target }}
+          path: out/desktop/${{ matrix.archive }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  # The Linux app is built on the newest Ubuntu. docs/INSTALL.md says that the one before is enough.
+  older_linux:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@v8
+        with:
+          name: desktop-linux
+          path: out/desktop
+      - run: sudo apt-get update -q && sudo apt-get install -qy libgtk-3-0t64 libegl1 libgles2 libgl1-mesa-dri libvulkan1 xvfb
+      - run: xvfb-run -a python tools/try_desktop.py out/desktop/karoptimus-linux-x64.tar.gz

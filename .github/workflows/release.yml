@@ -1,0 +1,84 @@
+name: release
+
+# A tag such as v1.2.0 becomes a GitHub Release with the finished apps for Linux, Windows and macOS, the wheel, the
+# source package, and one list with the SHA-256 of all five. Started by hand it does the same without publishing.
+# Nothing goes to PyPI, and no model is in any file. The Android app is added by its owner afterwards, because the key that
+# signs it never comes near GitHub: docs/ANDROID_RELEASE.md.
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  packages:
+    uses: ./.github/workflows/packages.yml
+
+  desktop:
+    uses: ./.github/workflows/desktop.yml
+
+  publish:
+    needs: [packages, desktop]
+    if: ${{ github.ref_type == 'tag' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7       # for the notes of this version, docs/releases/
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: packages
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: desktop-*
+          path: apps
+          merge-multiple: true
+      - name: One list for all five files
+        run: |
+          cd packages
+          sha256sum --check --strict SHA256SUMS.txt
+          mv ../apps/karoptimus-linux-x64.tar.gz ../apps/karoptimus-windows-x64.zip ../apps/karoptimus-macos-arm64.zip .
+          sha256sum karoptimus-linux-x64.tar.gz karoptimus-windows-x64.zip karoptimus-macos-arm64.zip >> SHA256SUMS.txt
+          sha256sum --check --strict SHA256SUMS.txt
+          test "$(wc -l < SHA256SUMS.txt)" = 5
+      - name: Make the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" packages/*.whl packages/*.tar.gz packages/*.zip packages/SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "KarOptimus $TAG" --notes-file "docs/releases/$TAG.md"
+
+  # Like somebody who just downloaded the app: the lines of docs/INSTALL.md, word for word, on each system.
+  guide:
+    needs: publish
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, file: karoptimus-linux-x64.tar.gz, line: "sha256sum --check --ignore-missing"}
+          - {os: macos-15, file: karoptimus-macos-arm64.zip, line: "shasum -a 256 --check --ignore-missing"}
+          - {os: windows-latest, file: karoptimus-windows-x64.zip, line: "^Invoke-WebRequest "}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: curl -fsSLO "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/${{ matrix.file }}"
+        shell: bash
+      - if: ${{ runner.os != 'Windows' }}
+        shell: bash
+        run: |
+          line="$(grep -F -- "${{ matrix.line }}" docs/INSTALL.md)"
+          echo "$line"
+          bash -euo pipefail -c "$line" | tee told.txt
+          grep -qx "${{ matrix.file }}: OK" told.txt
+      - if: ${{ runner.os == 'Windows' }}
+        shell: powershell
+        run: |
+          $line = (Select-String -Path docs/INSTALL.md -Pattern '${{ matrix.line }}').Line
+          $line
+          if ((Invoke-Expression $line) -ne $true) { throw "the checksum isn't right" }

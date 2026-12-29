@@ -1,0 +1,1661 @@
+# The registry: every test, every mark and every limit in one file.
+#
+# id, part, name, threshold_text and platforms are copied from the matrix in spec/MASTER_SPEC_MATRIX.md by script.
+# tests/test_catalog.py compares them with the spec, row by row.
+# human_name is what a person reads first, everywhere. plain_what says in one line what the test finds out. Neither
+# judges anything, and both are new in registry 6: the catalog inside an older bundle doesn't have them.
+# marks and plant are written by hand from the texts. A change here changes verdicts, not the code.
+#
+# limited_marks, baseline_marks and first_day_marks replace the marks only if a line declares RUN:LIMITED and says in
+# words what was missing: less evidence, a comparison with this machine's own best day, or its first day without one.
+# Every other line gets the full marks, where a missing value is never an OK.
+#
+# method_params holds the fixed numbers of a method, so that an adapter reads them here and doesn't invent its own.
+# They are plain values, never code, and a test compares them with the matrix.
+#
+# How marks are read: FAIL first, then NOTE. Several rules with the same status mean "any of them".
+# The conditions inside `all` must all be true. OK is what remains, but only if every value a mark needs was measured.
+
+registry_version: "6"
+
+# The four faults the detector must catch before a run. The clean_ values come from the same check on clean data.
+detector:
+  - class: BITFLIP
+    injected_into: data
+    simulated: false
+    expect: FAIL
+    marks:
+      - {status: FAIL, all: [{metric: wrong_products, op: ">=", value: 1}, {metric: clean_wrong_products, op: "==", value: 0}]}
+  - class: STALL
+    injected_into: timing
+    simulated: false
+    expect: FAIL
+    marks:
+      - {status: FAIL, all: [{metric: slowdown, op: ">=", value: 3}, {metric: clean_slowdown, op: "<", value: 3}]}
+  - class: CORRUPT
+    injected_into: data
+    simulated: false
+    expect: FAIL
+    marks:
+      - {status: FAIL, all: [{metric: sha256_equal, op: "==", value: false}, {metric: clean_sha256_equal, op: "==", value: true}]}
+  - class: READING
+    injected_into: sensor_stream
+    simulated: true
+    expect: FAIL
+    marks:
+      - {status: FAIL, all: [{metric: largest_jump_c, op: ">=", value: 20}, {metric: clean_largest_jump_c, op: "<", value: 20}]}
+
+# How many machines have confirmed a mark. Below needs_machines, the judge lowers a FAIL to a NOTE.
+confirmed_machines: {GPU-05: 0, AI-02: 0, AI-03: 0}
+
+# The safety watchdog. It stops the run as soon as one of these limits is crossed.
+watchdog:
+  temp_hold_s: 5             # at or above the chip's own limit for this long, without a break
+  temp_shutdown_margin_c: 2  # this close to the point where the chip switches off, it stops at once
+  battery_min_pct: 50        # below this while not on mains
+  memory_free_min_gb: 1
+  memory_free_min_share: 0.05
+  # Room that this user may still use: max(least, min(share of the drive, most)). Heavy: long runs, and SSD-03's file.
+  drive_light_least_gb: 2
+  drive_light_share: 0.05
+  drive_light_most_gb: 10
+  drive_heavy_least_gb: 8
+  drive_heavy_share: 0.10
+  drive_heavy_most_gb: 20
+  drive_phone_least_gb: 2    # the only one on a phone, at every level
+  drive_files_min: 1000      # new files that still fit. Some file systems don't count them, and then nobody asks
+  max_silence_s: 3           # no reading for this long
+
+# Section 6 of the spec. part_exists: false means the device has no such part ("applicable": false in the report).
+reason_codes:
+  SANDBOX: {part_exists: true, meaning: "the phone's system forbids the reading"}
+  PRIVILEGE: {part_exists: true, meaning: "needs admin or root"}
+  NO_SENSOR: {part_exists: true, meaning: "the system offers no such reading"}
+  NO_ADAPTER: {part_exists: true, meaning: "no adapter shipped for this system yet"}
+  NO_LINK: {part_exists: false, meaning: "no such link in this device"}
+  UNIFIED_MEMORY: {part_exists: false, meaning: "one memory for everything, tested as RAM"}
+  NO_PINNING: {part_exists: false, meaning: "the system can't tie work to one core"}
+  NO_FAN: {part_exists: false, meaning: "no fan"}
+  NO_BATTERY: {part_exists: false, meaning: "no battery, as in a server or desktop"}
+  NO_GPU: {part_exists: false, meaning: "no graphics chip found"}
+  WEAR: {part_exists: true, meaning: "would wear the storage for little gain"}
+  LOW_MEMORY: {part_exists: true, meaning: "too little memory for a fair run"}
+  LOW_STORAGE: {part_exists: true, meaning: "too little free storage for a fair or safe run"}
+  UNATTENDED: {part_exists: true, meaning: "not without somebody watching"}
+  PLANT_MISSED: {part_exists: true, meaning: "the check didn't catch its planted fault"}
+  WATCHDOG_ABORT: {part_exists: true, meaning: "stopped by the safety watchdog"}
+  ON_BATTERY: {part_exists: true, meaning: "speed verdicts wait for mains"}
+  NO_BASELINE: {part_exists: true, meaning: "no best day to compare with yet"}
+  USER_SKIPPED: {part_exists: true, meaning: "skipped by the user"}
+
+# The one line on top, at most 120 characters. {judged}: tests with a verdict. {count}: tests with the worst status, {have}: has or have.
+# {tests} and {were} follow {judged}: 1 test was, 2 tests were.
+lines:
+  synthetic_prefix: "SYNTHETIC: "
+  detector_missed: "The detector missed a planted fault, so this run proves nothing. Fix that first."
+  FAIL: "FAIL in {count} of {judged} {tests}, first in {id}. The report shows the values and the help code."
+  stopped: "The safety watchdog stopped this run. Only {judged} {tests} {were} finished before that."
+  nothing: "No test reached a verdict. The reason codes say why."
+  NOTE: "No FAIL, but {count} of {judged} {tests} {have} a note, first {id}. Time spent checking: {seconds} s."
+  OK: "No fault found by {judged} {tests} in {seconds} s of checking. Rarer faults can still hide."
+
+# Section 2 of the spec. loop_hz: how often the loop asks the sensors. Long runs ask once a second, or the log
+# of a night would grow past every limit.
+levels:
+  L1_SMOKE:
+    time: "3 min"
+    loop_hz: 10
+    tests: [PWR-01, COOL-03, CPU-04, GPU-01, VRAM-01, VRAM-02, VRAM-04, SSD-01, PCIE-01, SYS-01, SYS-03, SYS-06, AI-01, AI-02]
+    without_graphics: {GPU-01: CPU-02, VRAM-01: RAM-05, VRAM-02: RAM-01, VRAM-04: RAM-04}
+  L2_PART: {time: "1 to 20 min", loop_hz: 10, one_part: true}
+  L3_SOAK: {time: "about 2 h", loop_hz: 1, drive_floor: heavy, all_except: [SSD-06, PWR-05, SYS-05, MIX-05]}
+  L4_BURN_IN: {time: "8 h", loop_hz: 1, drive_floor: heavy, tests: [MIX-05]}
+  PULSE: {time: "30 s", loop_hz: 10, tests: [SYS-01, SYS-06, AI-02, AI-01]}
+
+# Values that a report may show but no mark uses.
+shown_metrics: [charger_w, first_10_s_ratio, free_gb, gb_tested, gb_fitted, mb_s, jitter_ms, tok_s, ttft_ms, peak_gb,
+                temp_limit_c, cpu_limit_c, gpu_limit_c, longest_dispatch_ms, filled_gb, chip_in_use, eta, gb_per_token, runs, temp_idle_c, temp_hot_c,
+                power_w, fan, worst_curve, speed_after_ratio, charge_start_pct, p50_ms, p99_gap_s, kv_gb, context_tokens,
+                largest_batch, clean_starts, starts, error_at_h, xid_numbers, rpm_load, rpm_idle,
+                zone_temp_load_c, t0_ms, eta_w, eta_kv, flash_attn, kv_dtype]
+
+# The raw values behind every derived one. A line that holds a derived value must hold these too, so that a reader can
+# calculate it again. If nothing else is said, the derived value is the first one divided by the second.
+raw_inputs:
+  headroom_gb: [free_gb, needed_gb]                       # the one that is a difference
+  wrong_products: [exact_wrong_products, bounded_wrong_products, products_checked]
+  capacity_ratio: [full_charge_wh, design_wh]
+  hot_speed_ratio: [hot_speed, cold_speed]
+  heat_resistance_vs_best: [c_per_w, best_c_per_w]
+  clock_ratio: [effective_ghz, base_ghz]
+  ratio_self: [ns_per_add_ref, ns_per_add_now]
+  slowest_core_ratio: [slowest_core_s, median_core_s]
+  ulp_error_over_limit: [ulp_error, ulp_limit]
+  error_over_limit: [normalized_error, error_limit]
+  bandwidth_ratio: [measured_gb_s, rated_gb_s]
+  bandwidth_vs_baseline: [measured_gb_s, baseline_ref_gb_s]
+  block_slowdown: [slowest_block_ms, usual_block_ms]
+  slowdown_at_share_of_free: [filled_gb, free_gb]
+  old_over_fresh: [old_gb_s, fresh_gb_s]
+  read_vs_baseline: [read_gb_s, baseline_ref_gb_s]
+  p99_vs_baseline: [p99_ms, baseline_ref_ms]
+  round_spread: [round_range_mb_s, round_mean_mb_s]
+  round_trend: [round_drift_mb_s, round_mean_mb_s]
+  lanes_ratio: [lanes_now, lanes_max]
+  gen_ratio: [gen_now, gen_max]
+  to_card_ratio: [to_card_gb_s, link_gb_s]
+  from_card_ratio: [from_card_gb_s, link_gb_s]
+  layers_on_card_ratio: [layers_on_card, layers_total]
+  forecast_ratio: [tok_s, forecast_tok_s]
+  share_of_limit: [tok_s, limit_tok_s]
+  speed_spread: [tok_s_range, tok_s_median]
+  ttft_spread: [ttft_range_ms, ttft_median_ms]
+  kl_separation: [kl_planted, kl_clean]                   # kl_clean counts as 0.000001 at least
+  step_time_drift: [step_change_ms, step_start_ms]
+  mem_growth_ratio: [mem_net_growth_mib, working_set_mib]
+  rel_l2_grad_diff: [grad_diff_l2, grad_ref_l2]
+  step_time_ratio: [staged_step_ms, vram_step_ms]
+
+tests:
+
+- id: PWR-01
+  part: Power and battery
+  name: "Source and mode"
+  human_name: "Power source & performance mode"
+  plain_what: "Is it plugged in, and is power saving off? Speed is judged only then."
+  threshold_text: "OK: on mains, no saver · NOTE: anything else, and speed verdicts wait · FAIL: never"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: RUN, web: null}
+  marks:
+    - {status: NOTE, all: [{metric: on_mains, op: "==", value: false}]}
+    - {status: NOTE, all: [{metric: power_saver, op: "==", value: true}]}
+  plant:
+    fault_class: READING
+    expect: NOTE
+    metrics:
+      - {name: on_mains, value: false, unit: bool}
+      - {name: power_saver, value: true, unit: bool}
+  suspect: load
+  blocks_ai: false
+  needs_machines: 0
+  help_code: KO-PWR-01
+
+- id: PWR-02
+  part: Power and battery
+  name: "Charger keeps up"
+  human_name: "Charger keeps up under full load"
+  plain_what: "Does the battery hold its charge while everything works, plugged in?"
+  threshold_text: "OK: Δ ≥ −1% · NOTE: Δ < −1% · FAIL: never (some gaming laptops drain by design)"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: "RUN:LIMITED", web: null}
+  marks:
+    - {status: NOTE, all: [{metric: charge_change_pct, op: "<", value: -1}]}
+  plant:
+    fault_class: READING
+    expect: NOTE
+    metrics:
+      - {name: charge_change_pct, value: -5, unit: "%"}
+  suspect: load
+  blocks_ai: false
+  needs_machines: 0
+  help_code: KO-PWR-02
+
+- id: PWR-03
+  part: Power and battery
+  name: "Load jumps"
+  human_name: "Correct math during sudden power jumps"
+  plain_what: "Are results still right when processor and card switch on and off together?"
+  threshold_text: "OK: 0 and no reset · FAIL: ≥ 1 mismatch or a reset"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: "NOT_CHECKED:NO_ADAPTER", web: null}
+  marks:
+    - {status: FAIL, all: [{metric: mismatches, op: ">=", value: 1}]}
+    - {status: FAIL, all: [{metric: resets, op: ">=", value: 1}]}
+  plant:
+    fault_class: BITFLIP
+    expect: FAIL
+    metrics:
+      - {name: mismatches, value: 1, unit: count}
+      - {name: resets, value: 0, unit: count}
+  suspect: hardware
+  blocks_ai: true
+  needs_machines: 0
+  help_code: KO-PWR-03
+
+- id: PWR-04
+  part: Power and battery
+  name: "Battery wear"
+  human_name: "Battery lifespan & wear"
+  plain_what: "How much a full battery still holds compared with when it was new."
+  threshold_text: "OK: ≥ 80% · NOTE: < 80% · FAIL: never"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: "NOT_CHECKED:SANDBOX", web: null}
+  marks:
+    - {status: NOTE, all: [{metric: capacity_ratio, op: "<", value: 0.80}]}
+  plant:
+    fault_class: READING
+    expect: NOTE
+    metrics:
+      - {name: capacity_ratio, value: 0.60, unit: ratio}
+  suspect: hardware
+  blocks_ai: false
+  needs_machines: 0
+  help_code: KO-PWR-04
+
+- id: PWR-05
+  part: Power and battery
+  name: "Plug pulled (by hand)"
+  human_name: "Correct math when the charger is unplugged"
+  plain_what: "Are results still right in the moment you pull the plug?"
+  threshold_text: "OK: 0 · FAIL: ≥ 1 mismatch or a reset"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: "RUN:LIMITED", web: null}
+  marks:
+    - {status: FAIL, all: [{metric: mismatches, op: ">=", value: 1}]}
+    - {status: FAIL, all: [{metric: resets, op: ">=", value: 1}]}
+  plant:
+    fault_class: BITFLIP
+    expect: FAIL
+    metrics:
+      - {name: mismatches, value: 1, unit: count}
+      - {name: resets, value: 0, unit: count}
+  suspect: hardware
+  blocks_ai: true
+  needs_machines: 0
+  help_code: KO-PWR-05
+
+- id: COOL-01
+  part: Cooling
+  name: "Speed when hot"
+  human_name: "Sustained speed when warm"
+  plain_what: "How much of its first speed the machine keeps after many minutes of work."
+  threshold_text: "OK: r ≥ 0.80 · NOTE: r < 0.80 · FAIL: never"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: RUN, web: "RUN:LIMITED"}
+  marks:
+    - {status: NOTE, all: [{metric: hot_speed_ratio, op: "<", value: 0.80}]}
+  plant:
+    fault_class: STALL
+    expect: NOTE
+    metrics:
+      - {name: hot_speed_ratio, value: 0.70, unit: ratio}
+  suspect: thermal
+  blocks_ai: false
+  needs_machines: 0
+  help_code: KO-COOL-01
+
+- id: COOL-02
+  part: Cooling
+  name: "Levels off"
+  human_name: "Temperature stability under load"
+  plain_what: "Does the heat settle at one level, or does it keep climbing?"
+  threshold_text: "OK: < 1 °C and no flag · NOTE: otherwise · FAIL: never. Degrees unknown (RUN:LIMITED): OK: never slowed down · NOTE: slowed down"
+  platforms: {linux: RUN, windows: "RUN:LIMITED", macos: "RUN:LIMITED", android: "RUN:LIMITED", web: null}
+  marks:
+    - {status: NOTE, all: [{metric: rise_c, op: ">=", value: 1}]}
+    - {status: NOTE, all: [{metric: throttled, op: "==", value: true}]}
+  limited_without: rise_c    # these marks only count while the degrees are missing
+  limited_marks:
+    - {status: NOTE, all: [{metric: throttled, op: "==", value: true}]}
+  plant:
+    fault_class: READING
+    expect: NOTE
+    metrics:
+      - {name: rise_c, value: 6, unit: C}
+      - {name: throttled, value: false, unit: bool}
+    limited_metrics:
+      - {name: throttled, value: true, unit: bool}
+  suspect: thermal
+  blocks_ai: false
+  needs_machines: 0
+  help_code: KO-COOL-02
+
+- id: COOL-03
+  part: Cooling
+  name: "Brakes"
+  human_name: "Heat & emergency speed-limit check"
+  plain_what: "Did a chip slow itself down for heat or power, and was an emergency brake stuck?"
+  threshold_text: "OK: no brake · NOTE: thermal or power brake · FAIL: hardware brake with margin ≥ 15 °C. Degrees unknown (RUN:LIMITED): OK: no brake · NOTE: any brake"
+  platforms: {linux: RUN, windows: "RUN:LIMITED", macos: "RUN:LIMITED", android: "RUN:LIMITED", web: null}
+  marks:
+    - {status: FAIL, all: [{metric: hw_brake, op: "==", value: true}, {metric: margin_c, op: ">=", value: 15}]}
+    - {status: NOTE, all: [{metric: any_brake, op: "==", value: true}]}
+  limited_without: margin_c
+  limited_marks:
+    - {status: NOTE, all: [{metric: any_brake, op: "==", value: true}]}
+  plant:
+    fault_class: READING
+    expect: FAIL
+    limited_expect: NOTE     # without degrees nobody can tell a stuck brake from a hot chip
+    limited_metrics:
+      - {name: any_brake, value: true, unit: bool}
+    metrics:
+      - {name: hw_brake, value: true, unit: bool}
+      - {name: margin_c, value: 23, unit: C}
+      - {name: any_brake, value: true, unit: bool}
+  suspect: thermal
+  blocks_ai: true
+  needs_machines: 0
+  help_code: KO-COOL-03
+
+- id: COOL-04
+  part: Cooling
+  name: "Degrees per watt"
+  human_name: "Cooling efficiency (heat per watt)"
+  plain_what: "How warm the card gets for each watt, compared with its own best day."
+  threshold_text: "OK: ≤ 1.2 × best day · NOTE: > 1.2 × · FAIL: never"
+  platforms: {linux: RUN, windows: RUN, macos: "NOT_CHECKED:PRIVILEGE", android: "NOT_CHECKED:SANDBOX", web: null}
+  marks:
+    - {status: NOTE, all: [{metric: heat_resistance_vs_best, op: ">", value: 1.2}]}
+  plant:
+    fault_class: READING
+    expect: NOTE
+    metrics:
+      - {name: heat_resistance_vs_best, value: 1.30, unit: ratio}
+  suspect: thermal
+  blocks_ai: false
+  needs_machines: 0
+  help_code: KO-COOL-04
+
+- id: COOL-05
+  part: Cooling
+  name: "Hidden hot spot"
+  human_name: "Hidden memory hotspot check"
+  plain_what: "Does the card slow down for heat although its main sensor reads cool?"
+  threshold_text: "OK: never seen together · NOTE: seen · FAIL: never"
+  platforms: {linux: RUN, windows: RUN, macos: "NOT_CHECKED:NO_SENSOR", android: "NOT_CHECKED:SANDBOX", web: null}
+  marks:
+    - {status: NOTE, all: [{metric: thermal_brake, op: "==", value: true}, {metric: margin_c, op: ">=", value: 15}]}
+  plant:
+    fault_class: READING
+    expect: NOTE
+    metrics:
+      - {name: thermal_brake, value: true, unit: bool}
+      - {name: margin_c, value: 22, unit: C}
+  suspect: thermal
+  blocks_ai: false
+  needs_machines: 0
+  help_code: KO-COOL-05
+
+- id: COOL-06
+  part: Cooling
+  name: "Fans"
+  human_name: "Cooling fan response"
+  plain_what: "Does every fan start, or speed up, when the machine gets warm?"
+  threshold_text: "OK: every fan starts, speeds up by 15% or 300 rpm, already runs near its top, or its zone stays cool · NOTE: one does none of that · FAIL: never"
+  platforms: {linux: RUN, windows: "NOT_CHECKED:NO_SENSOR", macos: "NOT_CHECKED:NO_SENSOR", android: "N/A:NO_FAN", web: null}
+  method_params: {still_max_c: 65, ramp_ratio: 1.15, ramp_rpm: 300, high_rpm: 4000, high_ratio: 0.90, cool_rpm: 2500, cool_max_c: 70}
+  marks:
+    - {status: NOTE, all: [{metric: stuck_fans, op: ">=", value: 1}]}
+  plant:
+    fault_class: READING
+    expect: NOTE
+    metrics:
+      - {name: stuck_fans, value: 1, unit: count}
+  suspect: hardware
+  blocks_ai: false
+  needs_machines: 0
+  help_code: KO-COOL-06
+
+- id: CPU-01
+  part: Processor
+  name: "Same sum on every core"
+  human_name: "Every processor core math check"
+  plain_what: "Each core solves tasks with known answers. One wrong core is named."
+  threshold_text: "OK: 0 · FAIL: ≥ 1, with core id"
+  platforms: {linux: RUN, windows: RUN, macos: "RUN:LIMITED", android: "RUN:LIMITED", web: null}
+  marks:
+    - {status: FAIL, all: [{metric: mismatches, op: ">=", value: 1}]}
+  plant:
+    fault_class: BITFLIP
+    expect: FAIL
+    metrics:
+      - {name: mismatches, value: 1, unit: count}
+      - {name: core_id, value: 3, unit: count}
+  suspect: hardware
+  blocks_ai: true
+  needs_machines: 0
+  help_code: KO-CPU-01
+
+- id: CPU-02
+  part: Processor
+  name: "The AI circuit, checked exactly"
+  human_name: "Processor AI math accuracy"
+  plain_what: "The processor multiplies large tables, and every result is checked."
+  threshold_text: "OK: 0 · FAIL: ≥ 1"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: RUN, web: "RUN:LIMITED"}
+  marks:
+    - {status: FAIL, all: [{metric: mismatches, op: ">=", value: 1}]}
+  plant:
+    fault_class: BITFLIP
+    expect: FAIL
+    metrics:
+      - {name: mismatches, value: 1, unit: count}
+  suspect: hardware
+  blocks_ai: true
+  needs_machines: 0
+  help_code: KO-CPU-02
+
+- id: CPU-03
+  part: Processor
+  name: "Hand-over between cores"
+  human_name: "Data hand-over between processor cores"
+  plain_what: "Blocks of data go from core to core and have to arrive unchanged."
+  threshold_text: "OK: 0 · FAIL: ≥ 1"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: RUN, web: null}
+  marks:
+    - {status: FAIL, all: [{metric: mismatches, op: ">=", value: 1}]}
+  plant:
+    fault_class: CORRUPT
+    expect: FAIL
+    metrics:
+      - {name: mismatches, value: 1, unit: count}
+  suspect: hardware
+  blocks_ai: true
+  needs_machines: 0
+  help_code: KO-CPU-03
+
+- id: CPU-04
+  part: Processor
+  name: "The true clock"
+  human_name: "Real processor speed under full load"
+  plain_what: "The true speed of the cores while all of them work, measured and not just read."
+  threshold_text: "OK: ≥ 1.0 · NOTE: 0.5 to 1.0 · FAIL: < 0.5. Without a calibrated cycles_per_add (RUN:LIMITED): ratio_self against baseline_ref, OK: ≥ 0.80 · NOTE: 0.50 to 0.80 · FAIL: < 0.50; on the first day against one cold core, OK: ≥ 0.40 · NOTE: 0.20 to 0.40 · FAIL: < 0.20"
+  platforms: {linux: RUN, windows: RUN, macos: "RUN:LIMITED", android: "RUN:LIMITED", web: null}
+  method_params: {l1_max_kib: 16, n_short: 256, n_long: 1024}
+  marks:
+    - {status: FAIL, all: [{metric: clock_ratio, op: "<", value: 0.5}]}
+    - {status: NOTE, all: [{metric: clock_ratio, op: "<", value: 1.0}]}
+  baseline_marks:
+    - {status: FAIL, all: [{metric: ratio_self, op: "<", value: 0.50}]}
+    - {status: NOTE, all: [{metric: ratio_self, op: "<", value: 0.80}]}
+  first_day_marks:           # all cores under load against a burst on one cold core: a sound laptop may lose more than half
+    - {status: FAIL, all: [{metric: ratio_self, op: "<", value: 0.20}]}
+    - {status: NOTE, all: [{metric: ratio_self, op: "<", value: 0.40}]}
+  plant:
+    fault_class: STALL
+    expect: FAIL
+    metrics:
+      - {name: clock_ratio, value: 0.12, unit: ratio}
+    baseline_metrics:
+      - {name: ratio_self, value: 0.10, unit: ratio}
+    first_day_metrics:
+      - {name: ratio_self, value: 0.10, unit: ratio}
+  suspect: thermal
+  blocks_ai: true
+  needs_machines: 0
+  help_code: KO-CPU-04
+
+- id: CPU-05
+  part: Processor
+  name: "The weakest core"
+  human_name: "Slowest processor core check"
+  plain_what: "Is one core clearly slower than the others of its kind?"
+  threshold_text: "OK: ≤ 1.15 · NOTE: > 1.15 · FAIL: never"
+  platforms: {linux: RUN, windows: RUN, macos: "N/A:NO_PINNING", android: "RUN:LIMITED", web: null}
+  marks:
+    - {status: NOTE, all: [{metric: slowest_core_ratio, op: ">", value: 1.15}]}
+  plant:
+    fault_class: STALL
+    expect: NOTE
+    metrics:
+      - {name: slowest_core_ratio, value: 1.30, unit: ratio}
+      - {name: core_id, value: 3, unit: count}
+  suspect: hardware
+  blocks_ai: false
+  needs_machines: 0
+  help_code: KO-CPU-05
+
+- id: CPU-06
+  part: Processor
+  name: "Stop and go"
+  human_name: "Processor stop-and-go math check"
+  plain_what: "Are results still right when the load starts and stops every second?"
+  threshold_text: "OK: 0 · FAIL: ≥ 1"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: RUN, web: null}
+  marks:
+    - {status: FAIL, all: [{metric: mismatches, op: ">=", value: 1}]}
+  plant:
+    fault_class: BITFLIP
+    expect: FAIL
+    metrics:
+      - {name: mismatches, value: 1, unit: count}
+  suspect: hardware
+  blocks_ai: true
+  needs_machines: 0
+  help_code: KO-CPU-06
+
+- id: GPU-01
+  part: Graphics compute
+  name: "Checked GEMM"
+  human_name: "Graphics math accuracy (silent error check)"
+  plain_what: "The card multiplies large tables, and wrong results that nobody would notice are caught."
+  threshold_text: "OK: (a) all equal and (b) inside the bound · FAIL: ≥ 1 unequal in (a), or (b) outside. Flips smaller than the bound are invisible in (b); (a) is there for them"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: "NOT_CHECKED:NO_ADAPTER", web: "RUN:LIMITED"}
+  method_params: {exact_max_partial_sum: 16777216, freivalds_rounds: 20, fp32_check_dtype: "float64"}
+  marks:
+    - {status: FAIL, all: [{metric: wrong_products, op: ">=", value: 1}]}
+  plant:
+    fault_class: BITFLIP
+    expect: FAIL
+    metrics:
+      - {name: wrong_products, value: 1, unit: count}
+  suspect: hardware
+  blocks_ai: true
+  needs_machines: 0
+  help_code: KO-GPU-01
+
+- id: GPU-02
+  part: Graphics compute
+  name: "FP16 GEMM"
+  human_name: "Graphics AI math accuracy (16-bit numbers)"
+  plain_what: "The same check with the short numbers that many AIs use to run faster."
+  threshold_text: "OK: 0 · FAIL: ≥ 1"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: "NOT_CHECKED:NO_ADAPTER", web: null}
+  marks:
+    - {status: FAIL, all: [{metric: mismatches, op: ">=", value: 1}]}
+  plant:
+    fault_class: BITFLIP
+    expect: FAIL
+    metrics:
+      - {name: mismatches, value: 1, unit: count}
+  suspect: hardware
+  blocks_ai: true
+  needs_machines: 0
+  help_code: KO-GPU-02
+
+- id: GPU-03
+  part: Graphics compute
+  name: "Curves"
+  human_name: "Graphics curve math accuracy"
+  plain_what: "Are the curves that an AI needs in every step calculated closely enough?"
+  threshold_text: "OK: inside the WGSL accuracy limits · FAIL: outside, or NaN for an input inside the tested range"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: "NOT_CHECKED:NO_ADAPTER", web: null}
+  method_params: {exp_x_min: -10, exp_x_max: 10, exp_ulp_f32: 3, exp_ulp_f16: 1, exp_ulp_per_abs_x: 2, inverse_sqrt_x_min: 0.0001, inverse_sqrt_x_max: 10000, inverse_sqrt_ulp: 2}
+  marks:
+    - {status: FAIL, all: [{metric: ulp_error_over_limit, op: ">", value: 1.0}]}
+    - {status: FAIL, all: [{metric: ulp_error_over_limit, op: "==", value: "NaN"}]}
+  plant:
+    fault_class: BITFLIP
+    expect: FAIL
+    metrics:
+      - {name: ulp_error_over_limit, value: 4.0, unit: ratio}
+  suspect: hardware
+  blocks_ai: true
+  needs_machines: 0
+  help_code: KO-GPU-03
+
+- id: GPU-04
+  part: Graphics compute
+  name: "Pulses"
+  human_name: "Graphics stability under load bursts"
+  plain_what: "Does the card stay right and connected when the load comes in bursts?"
+  threshold_text: "OK: 0 and 0 · FAIL: ≥ 1 of either"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: "NOT_CHECKED:NO_ADAPTER", web: null}
+  marks:
+    - {status: FAIL, all: [{metric: mismatches, op: ">=", value: 1}]}
+    - {status: FAIL, all: [{metric: device_lost, op: ">=", value: 1}]}
+  plant:
+    fault_class: BITFLIP
+    expect: FAIL
+    metrics:
+      - {name: mismatches, value: 1, unit: count}
+      - {name: device_lost, value: 0, unit: count}
+  suspect: hardware
+  blocks_ai: true
+  needs_machines: 0
+  help_code: KO-GPU-04
+
+- id: GPU-05
+  part: Graphics compute
+  name: "The engine's own exam"
+  human_name: "Full AI engine graphics verification"
+  plain_what: "The AI engine runs its own exam on the card and compares it with the processor."
+  threshold_text: "OK: all inside · NOTE: outside, until ten healthy machines confirm the limit · FAIL: only after that"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: "NOT_CHECKED:NO_ADAPTER", web: null}
+  marks:
+    - {status: FAIL, all: [{metric: error_over_limit, op: ">", value: 1.0}]}
+    - {status: FAIL, all: [{metric: error_over_limit, op: "==", value: "NaN"}]}
+  plant:
+    fault_class: BITFLIP
+    expect: NOTE
+    metrics:
+      - {name: error_over_limit, value: 50.0, unit: ratio}
+  suspect: driver
+  blocks_ai: true
+  needs_machines: 10
+  help_code: KO-GPU-05
+
+- id: RAM-01
+  part: Memory
+  name: "Write, read, compare"
+  human_name: "System memory bit-error scan"
+  plain_what: "Free memory is filled, read back and compared, bit by bit."
+  threshold_text: "OK: 0, with GB tested of GB fitted · FAIL: ≥ 1"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: RUN, web: "RUN:LIMITED"}
+  marks:
+    - {status: FAIL, all: [{metric: mismatched_bits, op: ">=", value: 1}]}
+  plant:
+    fault_class: BITFLIP
+    expect: FAIL
+    metrics:
+      - {name: mismatched_bits, value: 1, unit: count}
+  suspect: hardware
+  blocks_ai: true
+  needs_machines: 0
+  help_code: KO-RAM-01
+
+- id: RAM-02
+  part: Memory
+  name: "Long hold"
+  human_name: "System memory holds data for minutes"
+  plain_what: "Does memory still hold the same data after four minutes under load?"
+  threshold_text: "OK: 0 · FAIL: ≥ 1"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: RUN, web: null}
+  marks:
+    - {status: FAIL, all: [{metric: mismatched_bits, op: ">=", value: 1}]}
+  plant:
+    fault_class: BITFLIP
+    expect: FAIL
+    metrics:
+      - {name: mismatched_bits, value: 1, unit: count}
+  suspect: hardware
+  blocks_ai: true
+  needs_machines: 0
+  help_code: KO-RAM-02
+
+- id: RAM-03
+  part: Memory
+  name: "Rush hour"
+  human_name: "System memory under heavy traffic"
+  plain_what: "Does data stay right while all cores copy at the same time?"
+  threshold_text: "OK: 0 · FAIL: ≥ 1"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: RUN, web: null}
+  marks:
+    - {status: FAIL, all: [{metric: mismatches, op: ">=", value: 1}]}
+  plant:
+    fault_class: CORRUPT
+    expect: FAIL
+    metrics:
+      - {name: mismatches, value: 1, unit: count}
+  suspect: hardware
+  blocks_ai: true
+  needs_machines: 0
+  help_code: KO-RAM-03
+
+- id: RAM-04
+  part: Memory
+  name: "STREAM Copy bandwidth"
+  human_name: "System memory speed"
+  plain_what: "How fast main memory moves data, compared with what it is rated for."
+  threshold_text: "OK: ≥ 0.60 · NOTE: < 0.60 · FAIL: never. Rated speed unknown (RUN:LIMITED): against baseline_ref, OK: ≥ 0.85 · NOTE: < 0.85. If the copy doesn't use streaming stores, the bus really moves 24 B per element and the ratio reads a third too low"
+  platforms: {linux: "RUN:LIMITED", windows: RUN, macos: "RUN:LIMITED", android: "RUN:LIMITED", web: null}
+  method_params: {bytes_per_elem: 16, min_llc_multiple: 4, kernel: "copyto_mt"}
+  marks:
+    - {status: NOTE, all: [{metric: bandwidth_ratio, op: "<", value: 0.60}]}
+  baseline_marks:
+    - {status: NOTE, all: [{metric: bandwidth_vs_baseline, op: "<", value: 0.85}]}
+  plant:
+    fault_class: STALL
+    expect: NOTE
+    metrics:
+      - {name: bandwidth_ratio, value: 0.40, unit: ratio}
+    baseline_metrics:
+      - {name: bandwidth_vs_baseline, value: 0.50, unit: ratio}
+  suspect: hardware
+  blocks_ai: false
+  needs_machines: 0
+  help_code: KO-RAM-04
+
+- id: RAM-05
+  part: Memory
+  name: "Room"
+  human_name: "Free system memory check"
+  plain_what: "Is there enough free memory, without the slow detour over the drive?"
+  threshold_text: "OK: no swapping while the model fits on paper · NOTE: swapping · FAIL: never"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: "RUN:LIMITED", web: null}
+  marks:
+    - {status: NOTE, all: [{metric: swap_in_mb_s, op: ">", value: 0}]}
+  plant:
+    fault_class: READING
+    expect: NOTE
+    metrics:
+      - {name: swap_in_mb_s, value: 200, unit: MB/s}
+  suspect: load
+  blocks_ai: false
+  needs_machines: 0
+  help_code: KO-RAM-05
+
+- id: VRAM-01
+  part: Graphics memory
+  name: "Room"
+  human_name: "Free graphics memory check"
+  plain_what: "Is there enough free memory on the card for an AI, and which programs hold the rest?"
+  threshold_text: "OK: fits · NOTE: does not, with the programs named · FAIL: never"
+  platforms: {linux: RUN, windows: RUN, macos: "RUN:LIMITED", android: "N/A:UNIFIED_MEMORY", web: null}
+  marks:
+    - {status: NOTE, all: [{metric: headroom_gb, op: "<", value: 0}]}
+  plant:
+    fault_class: READING
+    expect: NOTE
+    metrics:
+      - {name: headroom_gb, value: -4.4, unit: GB}
+  suspect: load
+  blocks_ai: false
+  needs_machines: 0
+  help_code: KO-VRAM-01
+
+- id: VRAM-02
+  part: Graphics memory
+  name: "Write, read, compare"
+  human_name: "Graphics memory bit-error scan"
+  plain_what: "The card's free memory is filled, read back and compared, bit by bit."
+  threshold_text: "OK: 0, with GB tested of GB fitted · FAIL: ≥ 1"
+  platforms: {linux: RUN, windows: RUN, macos: "RUN:LIMITED", android: "N/A:UNIFIED_MEMORY", web: null}
+  method_params: {slab_mib: 256, max_window_mib: 128, max_dispatch_ms: 250, aim_dispatch_ms: 100}
+  marks:
+    - {status: FAIL, all: [{metric: mismatched_bits, op: ">=", value: 1}]}
+  plant:
+    fault_class: BITFLIP
+    expect: FAIL
+    metrics:
+      - {name: mismatched_bits, value: 1, unit: count}
+  suspect: hardware
+  blocks_ai: true
+  needs_machines: 0
+  help_code: KO-VRAM-02
+
+- id: VRAM-03
+  part: Graphics memory
+  name: "Long hold"
+  human_name: "Graphics memory holds data while hot"
+  plain_what: "Does the card's memory still hold the same data after four hot minutes?"
+  threshold_text: "OK: 0 · FAIL: ≥ 1"
+  platforms: {linux: RUN, windows: RUN, macos: "RUN:LIMITED", android: "N/A:UNIFIED_MEMORY", web: null}
+  method_params: {slab_mib: 256, max_window_mib: 128, max_dispatch_ms: 250, aim_dispatch_ms: 100}
+  marks:
+    - {status: FAIL, all: [{metric: mismatched_bits, op: ">=", value: 1}]}
+  plant:
+    fault_class: BITFLIP
+    expect: FAIL
+    metrics:
+      - {name: mismatched_bits, value: 1, unit: count}
+  suspect: hardware
+  blocks_ai: true
+  needs_machines: 0
+  help_code: KO-VRAM-03
+
+- id: VRAM-04
+  part: Graphics memory
+  name: "Device-to-device bandwidth"
+  human_name: "Graphics memory speed"
+  plain_what: "How fast the card's memory moves data. This sets how fast an AI can answer."
+  threshold_text: "OK: ≥ 0.70 · NOTE: < 0.70 · FAIL: never. Rated speed unknown (RUN:LIMITED): against baseline_ref, OK: ≥ 0.85 · NOTE: < 0.85"
+  platforms: {linux: RUN, windows: RUN, macos: "RUN:LIMITED", android: "N/A:UNIFIED_MEMORY", web: "RUN:LIMITED"}
+  marks:
+    - {status: NOTE, all: [{metric: bandwidth_ratio, op: "<", value: 0.70}]}
+  baseline_marks:
+    - {status: NOTE, all: [{metric: bandwidth_vs_baseline, op: "<", value: 0.85}]}
+  plant:
+    fault_class: STALL
+    expect: NOTE
+    metrics:
+      - {name: bandwidth_ratio, value: 0.43, unit: ratio}
+    baseline_metrics:
+      - {name: bandwidth_vs_baseline, value: 0.50, unit: ratio}
+  suspect: hardware
+  blocks_ai: false
+  needs_machines: 0
+  help_code: KO-VRAM-04
+
+- id: VRAM-05
+  part: Graphics memory
+  name: "The cliff"
+  human_name: "Usable graphics memory before it slows down"
+  plain_what: "Can all of the free memory be used, or does the card slow down before it is full?"
+  threshold_text: "OK: no jump before reported free · NOTE: earlier · FAIL: never"
+  platforms: {linux: RUN, windows: RUN, macos: "RUN:LIMITED", android: "N/A:UNIFIED_MEMORY", web: null}
+  marks:
+    - {status: NOTE, all: [{metric: block_slowdown, op: ">=", value: 3}, {metric: slowdown_at_share_of_free, op: "<", value: 1.0}]}
+  plant:
+    fault_class: STALL
+    expect: NOTE
+    metrics:
+      - {name: block_slowdown, value: 4.0, unit: ratio}
+      - {name: slowdown_at_share_of_free, value: 0.5, unit: ratio}
+  suspect: driver
+  blocks_ai: false
+  needs_machines: 0
+  help_code: KO-VRAM-05
+
+- id: SSD-01
+  part: SSD
+  name: "SMART health record, before any write"
+  human_name: "Drive health & lifespan (SMART)"
+  plain_what: "The drive's own record: warnings, errors, spare room and wear."
+  threshold_text: "OK: 0, 0, spare above the drive's own limit · NOTE: percentage_used ≥ 80 · FAIL: warning ≠ 0, or media_errors > 0. Only 'healthy or not' known (RUN:LIMITED): OK: healthy · FAIL: not healthy. After a FAIL: no more writes"
+  platforms: {linux: RUN, windows: "RUN:LIMITED", macos: "RUN:LIMITED", android: "NOT_CHECKED:SANDBOX", web: null}
+  marks:
+    - {status: FAIL, all: [{metric: critical_warning, op: "!=", value: 0}]}
+    - {status: FAIL, all: [{metric: media_errors, op: ">", value: 0}]}
+    - {status: NOTE, all: [{metric: spare_margin_pct, op: "<=", value: 0}]}
+    - {status: NOTE, all: [{metric: percentage_used, op: ">=", value: 80}]}
+  limited_marks:
+    - {status: FAIL, all: [{metric: health_ok, op: "==", value: false}]}
+  plant:
+    fault_class: READING
+    expect: FAIL
+    metrics:
+      - {name: critical_warning, value: 1, unit: count}
+      - {name: media_errors, value: 0, unit: count}
+      - {name: spare_margin_pct, value: 90, unit: "%"}
+      - {name: percentage_used, value: 3, unit: "%"}
+    limited_metrics:
+      - {name: health_ok, value: false, unit: bool}
+  suspect: hardware
+  blocks_ai: true
+  needs_machines: 0
+  help_code: KO-SSD-01
+
+- id: SSD-02
+  part: SSD
+  name: "Are your models intact?"
+  human_name: "AI model files undamaged"
+  plain_what: "Are the AI files on this drive exactly the ones that were published?"
+  threshold_text: "OK: equal · FAIL: different"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: RUN, web: null}
+  marks:
+    - {status: FAIL, all: [{metric: sha256_equal, op: "==", value: false}]}
+  plant:
+    fault_class: CORRUPT
+    expect: FAIL
+    metrics:
+      - {name: sha256_equal, value: false, unit: bool}
+  suspect: hardware
+  blocks_ai: false
+  needs_machines: 0
+  help_code: KO-SSD-02
+
+- id: SSD-03
+  part: SSD
+  name: "Write, read back, compare"
+  human_name: "Drive write & verify integrity"
+  plain_what: "Data is written, read back from the drive itself and compared."
+  threshold_text: "OK: 0 · FAIL: ≥ 1"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: RUN, web: null}
+  marks:
+    - {status: FAIL, all: [{metric: mismatches, op: ">=", value: 1}]}
+  plant:
+    fault_class: CORRUPT
+    expect: FAIL
+    metrics:
+      - {name: mismatches, value: 1, unit: count}
+  suspect: hardware
+  blocks_ai: true
+  needs_machines: 0
+  help_code: KO-SSD-03
+
+- id: SSD-04
+  part: SSD
+  name: "Loading speed"
+  human_name: "Drive speed when loading an AI model"
+  plain_what: "How fast large files are read, and whether old files read as fast as new ones."
+  threshold_text: "OK: ≥ 1.5 GB/s NVMe, ≥ 0.4 SATA, ratio ≥ 0.8 · NOTE: below · FAIL: never. Phone storage (RUN:LIMITED): OK: ≥ 0.70 × baseline_ref, on the first day ≥ 0.20 GB/s · NOTE: below"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: "RUN:LIMITED", web: null}
+  marks:
+    - {status: NOTE, all: [{metric: bus, op: "!=", value: "sata"}, {metric: read_gb_s, op: "<", value: 1.5}]}
+    - {status: NOTE, all: [{metric: read_gb_s, op: "<", value: 0.4}]}
+    - {status: NOTE, all: [{metric: old_over_fresh, op: "<", value: 0.8}]}
+  baseline_marks:
+    - {status: NOTE, all: [{metric: read_vs_baseline, op: "<", value: 0.70}]}
+  first_day_marks:
+    - {status: NOTE, all: [{metric: read_gb_s, op: "<", value: 0.20}]}
+  plant:
+    fault_class: STALL
+    expect: NOTE
+    metrics:
+      - {name: bus, value: "nvme", unit: text}
+      - {name: read_gb_s, value: 1.4, unit: GB/s}
+      - {name: old_over_fresh, value: 0.5, unit: ratio}
+    baseline_metrics:
+      - {name: read_vs_baseline, value: 0.50, unit: ratio}
+    first_day_metrics:
+      - {name: read_gb_s, value: 0.10, unit: GB/s}
+  suspect: hardware
+  blocks_ai: false
+  needs_machines: 0
+  help_code: KO-SSD-04
+
+- id: SSD-05
+  part: SSD
+  name: "QD32 random reads, P99"
+  human_name: "Drive response time when busy"
+  plain_what: "How long the slowest small reads take while many arrive at once."
+  threshold_text: "OK: ≤ 1 ms · NOTE: > 1 ms · FAIL: never. Phone storage (RUN:LIMITED): OK: ≤ 1.50 × baseline_ref, on the first day ≤ 10.0 ms · NOTE: above"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: "RUN:LIMITED", web: null}
+  marks:
+    - {status: NOTE, all: [{metric: p99_ms, op: ">", value: 1}]}
+  baseline_marks:
+    - {status: NOTE, all: [{metric: p99_vs_baseline, op: ">", value: 1.50}]}
+  first_day_marks:
+    - {status: NOTE, all: [{metric: p99_ms, op: ">", value: 10.0}]}
+  plant:
+    fault_class: STALL
+    expect: NOTE
+    metrics:
+      - {name: p99_ms, value: 5.2, unit: ms}
+    baseline_metrics:
+      - {name: p99_vs_baseline, value: 2.0, unit: ratio}
+    first_day_metrics:
+      - {name: p99_ms, value: 20.4, unit: ms}
+  suspect: hardware
+  blocks_ai: false
+  needs_machines: 0
+  help_code: KO-SSD-05
+
+- id: SSD-06
+  part: SSD
+  name: "After the fast lane (on request)"
+  human_name: "Drive speed during very long writes"
+  plain_what: "What speed is left when the drive's fast part is full. Runs only if you allow it."
+  threshold_text: "OK: steady · NOTE: not steady in the space allowed · FAIL: never"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: "NOT_CHECKED:WEAR", web: null}
+  method_params: {window_rounds: 5, write_share: 0.25, write_most_gb: 64, left_min_gb: 10}
+  marks:
+    - {status: NOTE, all: [{metric: round_spread, op: ">", value: 0.20}]}
+    - {status: NOTE, all: [{metric: round_trend, op: ">", value: 0.10}]}
+  plant:
+    fault_class: STALL
+    expect: NOTE
+    metrics:
+      - {name: round_spread, value: 0.71, unit: ratio}
+      - {name: round_trend, value: 0.86, unit: ratio}
+  suspect: hardware
+  blocks_ai: false
+  needs_machines: 0
+  help_code: KO-SSD-06
+
+- id: PCIE-01
+  part: Links
+  name: "Width and generation under load"
+  human_name: "Graphics card connection speed (PCIe)"
+  plain_what: "Does the card use the full width and speed of its connection while it works?"
+  threshold_text: "OK: both 1.0 · NOTE: below · FAIL: never"
+  platforms: {linux: RUN, windows: RUN, macos: "N/A:NO_LINK", android: "N/A:NO_LINK", web: null}
+  marks:
+    - {status: NOTE, all: [{metric: lanes_ratio, op: "<", value: 1.0}]}
+    - {status: NOTE, all: [{metric: gen_ratio, op: "<", value: 1.0}]}
+  plant:
+    fault_class: READING
+    expect: NOTE
+    metrics:
+      - {name: lanes_ratio, value: 0.5, unit: ratio}
+      - {name: gen_ratio, value: 1.0, unit: ratio}
+  suspect: hardware
+  blocks_ai: false
+  needs_machines: 0
+  help_code: KO-PCIE-01
+
+- id: PCIE-02
+  part: Links
+  name: "Round trip"
+  human_name: "Data to the graphics card and back"
+  plain_what: "Data goes to the card and back, and has to return unchanged."
+  threshold_text: "OK: 0 · FAIL: ≥ 1"
+  platforms: {linux: RUN, windows: RUN, macos: "N/A:NO_LINK", android: "N/A:NO_LINK", web: null}
+  marks:
+    - {status: FAIL, all: [{metric: mismatches, op: ">=", value: 1}]}
+  plant:
+    fault_class: CORRUPT
+    expect: FAIL
+    metrics:
+      - {name: mismatches, value: 1, unit: count}
+  suspect: hardware
+  blocks_ai: true
+  needs_machines: 0
+  help_code: KO-PCIE-02
+
+- id: PCIE-03
+  part: Links
+  name: "H2D / D2H bandwidth"
+  human_name: "Copy speed to and from the graphics card"
+  plain_what: "How fast data really moves to the card and back, each way alone."
+  threshold_text: "OK: ≥ 0.60 · NOTE: < 0.60 · FAIL: never. Through a staging buffer that the processor fills on the clock (RUN:LIMITED): OK: ≥ 0.45 · NOTE: < 0.45"
+  platforms: {linux: RUN, windows: RUN, macos: "N/A:NO_LINK", android: "N/A:NO_LINK", web: null}
+  marks:
+    - {status: NOTE, all: [{metric: to_card_ratio, op: "<", value: 0.60}]}
+    - {status: NOTE, all: [{metric: from_card_ratio, op: "<", value: 0.60}]}
+  limited_marks:             # the processor's own writing is on the clock too
+    - {status: NOTE, all: [{metric: to_card_ratio, op: "<", value: 0.45}]}
+    - {status: NOTE, all: [{metric: from_card_ratio, op: "<", value: 0.45}]}
+  plant:
+    fault_class: STALL
+    expect: NOTE
+    metrics:
+      - {name: to_card_ratio, value: 0.42, unit: ratio}
+      - {name: from_card_ratio, value: 0.41, unit: ratio}
+    limited_metrics:
+      - {name: to_card_ratio, value: 0.32, unit: ratio}
+      - {name: from_card_ratio, value: 0.41, unit: ratio}
+  suspect: hardware
+  blocks_ai: false
+  needs_machines: 0
+  help_code: KO-PCIE-03
+
+- id: PCIE-04
+  part: Links
+  name: "Quiet repairs"
+  human_name: "Hidden connection repairs (PCIe)"
+  plain_what: "Did the connection have to repair or repeat data without telling anybody?"
+  threshold_text: "OK: 0 · NOTE: ≥ 1 repaired · FAIL: ≥ 1 uncorrectable"
+  platforms: {linux: RUN, windows: RUN, macos: "N/A:NO_LINK", android: "N/A:NO_LINK", web: null}
+  marks:
+    - {status: FAIL, all: [{metric: new_aer_uncorrectable, op: ">=", value: 1}]}
+    - {status: NOTE, all: [{metric: new_replays, op: ">=", value: 1}]}
+    - {status: NOTE, all: [{metric: new_aer_correctable, op: ">=", value: 1}]}
+  plant:
+    fault_class: READING
+    expect: NOTE
+    metrics:
+      - {name: new_replays, value: 5, unit: count}
+      - {name: new_aer_correctable, value: 0, unit: count}
+      - {name: new_aer_uncorrectable, value: 0, unit: count}
+  suspect: hardware
+  blocks_ai: true
+  needs_machines: 0
+  help_code: KO-PCIE-04
+
+- id: PCIE-05
+  part: Links
+  name: "Drive to card"
+  human_name: "Data path from drive to graphics card"
+  plain_what: "Does a file arrive on the card exactly as it lies on the drive?"
+  threshold_text: "OK: equal · FAIL: different"
+  platforms: {linux: RUN, windows: RUN, macos: "N/A:NO_LINK", android: "N/A:NO_LINK", web: null}
+  marks:
+    - {status: FAIL, all: [{metric: sha256_equal, op: "==", value: false}]}
+  plant:
+    fault_class: CORRUPT
+    expect: FAIL
+    metrics:
+      - {name: sha256_equal, value: false, unit: bool}
+  suspect: hardware
+  blocks_ai: true
+  needs_machines: 0
+  help_code: KO-PCIE-05
+
+- id: NIC-01
+  part: Network
+  name: "The right file"
+  human_name: "Downloaded file matches the original"
+  plain_what: "Is a downloaded file exactly the one that was published?"
+  threshold_text: "OK: equal · FAIL: different, file deleted"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: RUN, web: null}
+  marks:
+    - {status: FAIL, all: [{metric: sha256_equal, op: "==", value: false}]}
+  plant:
+    fault_class: CORRUPT
+    expect: FAIL
+    metrics:
+      - {name: sha256_equal, value: false, unit: bool}
+  suspect: unknown
+  blocks_ai: false
+  needs_machines: 0
+  help_code: KO-NIC-01
+
+- id: NIC-02
+  part: Network
+  name: "Cut and resume, throughput"
+  human_name: "Interrupted download resumes correctly"
+  plain_what: "A download is cut off on purpose, goes on, and has to end up the same."
+  threshold_text: "OK: equal · FAIL: different"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: RUN, web: null}
+  marks:
+    - {status: FAIL, all: [{metric: sha256_equal, op: "==", value: false}]}
+  plant:
+    fault_class: CORRUPT
+    expect: FAIL
+    metrics:
+      - {name: sha256_equal, value: false, unit: bool}
+  suspect: unknown
+  blocks_ai: false
+  needs_machines: 0
+  help_code: KO-NIC-02
+
+- id: NIC-03
+  part: Network
+  name: "Loss and P99 jitter"
+  human_name: "Home network stability"
+  plain_what: "How many short messages to your own router get lost."
+  threshold_text: "OK: ≤ 1 lost · NOTE: > 1 · FAIL: never. Jitter shown until ten machines set a mark"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: RUN, web: null}
+  marks:
+    - {status: NOTE, all: [{metric: lost_pings, op: ">", value: 1}]}
+  plant:
+    fault_class: READING
+    expect: NOTE
+    metrics:
+      - {name: lost_pings, value: 10, unit: count}
+  suspect: unknown
+  blocks_ai: false
+  needs_machines: 0
+  help_code: KO-NIC-03
+
+- id: NIC-04
+  part: Network
+  name: "Door closed"
+  human_name: "AI programs closed to other devices"
+  plain_what: "Can other devices in the network reach the AI programs on this one?"
+  threshold_text: "OK: local only · NOTE: open. Never leaves the device · FAIL: never"
+  platforms: {linux: RUN, windows: RUN, macos: "RUN:LIMITED", android: "RUN:LIMITED", web: null}
+  marks:
+    - {status: NOTE, all: [{metric: open_listeners, op: ">=", value: 1}]}
+  plant:
+    fault_class: READING
+    expect: NOTE
+    metrics:
+      - {name: open_listeners, value: 1, unit: count}
+  suspect: unknown
+  blocks_ai: false
+  needs_machines: 0
+  help_code: KO-NIC-04
+
+- id: NIC-05
+  part: Network
+  name: "Nothing leaves"
+  human_name: "Zero hidden network connections check"
+  plain_what: "Does anything leave this computer while the AI answers?"
+  threshold_text: "OK: 0 · FAIL: ≥ 1"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: RUN, web: null}
+  marks:
+    - {status: FAIL, all: [{metric: outside_connections, op: ">=", value: 1}]}
+  plant:
+    fault_class: READING
+    expect: FAIL
+    metrics:
+      - {name: outside_connections, value: 1, unit: count}
+  suspect: driver
+  blocks_ai: false
+  needs_machines: 0
+  help_code: KO-NIC-05
+
+- id: SYS-01
+  part: System and drivers
+  name: "The right chip, and all of it"
+  human_name: "AI running fully on graphics card"
+  plain_what: "Does the whole AI run on the right chip, or does a part of it fall back to the processor?"
+  threshold_text: "OK: 1.0 on the chosen chip · FAIL: < 1.0 although VRAM-01 says it fits"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: RUN, web: null}
+  marks:
+    - {status: FAIL, all: [{metric: layers_on_card_ratio, op: "<", value: 1.0}, {metric: vram_says_fits, op: "==", value: true}]}
+    - {status: FAIL, all: [{metric: on_chosen_chip, op: "==", value: false}]}
+    - {status: NOTE, all: [{metric: layers_on_card_ratio, op: "<", value: 1.0}]}
+  plant:
+    fault_class: READING
+    expect: FAIL
+    metrics:
+      - {name: layers_on_card_ratio, value: 0.49, unit: ratio}
+      - {name: vram_says_fits, value: true, unit: bool}
+      - {name: on_chosen_chip, value: true, unit: bool}
+  suspect: driver
+  blocks_ai: false
+  needs_machines: 0
+  help_code: KO-SYS-01
+
+- id: SYS-02
+  part: System and drivers
+  name: "Past crashes"
+  human_name: "Crashes in the last 30 days"
+  plain_what: "Hardware errors and hard restarts that the system has on record."
+  threshold_text: "OK: 0 · NOTE: ≥ 1 · FAIL: never"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: "RUN:LIMITED", web: null}
+  marks:
+    - {status: NOTE, all: [{metric: hardware_errors_30d, op: ">=", value: 1}]}
+    - {status: NOTE, all: [{metric: hard_resets_30d, op: ">=", value: 1}]}
+  plant:
+    fault_class: READING
+    expect: NOTE
+    metrics:
+      - {name: hardware_errors_30d, value: 1, unit: count}
+      - {name: hard_resets_30d, value: 0, unit: count}
+  suspect: driver
+  blocks_ai: false
+  needs_machines: 0
+  help_code: KO-SYS-02
+
+- id: SYS-03
+  part: System and drivers
+  name: "New errors"
+  human_name: "Hardware error log check"
+  plain_what: "Did the system write down new hardware errors during this check?"
+  threshold_text: "OK: 0 · NOTE: corrected ≥ 1 · FAIL: uncorrected ≥ 1"
+  platforms: {linux: RUN, windows: RUN, macos: "RUN:LIMITED", android: "NOT_CHECKED:SANDBOX", web: null}
+  marks:
+    - {status: FAIL, all: [{metric: uncorrected_errors, op: ">=", value: 1}]}
+    - {status: NOTE, all: [{metric: corrected_errors, op: ">=", value: 1}]}
+  plant:
+    fault_class: READING
+    expect: FAIL
+    metrics:
+      - {name: corrected_errors, value: 0, unit: count}
+      - {name: uncorrected_errors, value: 1, unit: count}
+  suspect: driver
+  blocks_ai: true
+  needs_machines: 0
+  help_code: KO-SYS-03
+
+- id: SYS-04
+  part: System and drivers
+  name: "Driver restarts"
+  human_name: "Graphics driver restarts during the check"
+  plain_what: "Did the graphics driver crash and start again while the tests ran?"
+  threshold_text: "OK: 0 · FAIL: ≥ 1"
+  platforms: {linux: RUN, windows: RUN, macos: "RUN:LIMITED", android: "NOT_CHECKED:NO_ADAPTER", web: null}
+  marks:
+    - {status: FAIL, all: [{metric: device_lost, op: ">=", value: 1}]}
+  plant:
+    fault_class: STALL
+    expect: FAIL
+    metrics:
+      - {name: device_lost, value: 1, unit: count}
+  suspect: driver
+  blocks_ai: true
+  needs_machines: 0
+  help_code: KO-SYS-04
+
+- id: SYS-05
+  part: System and drivers
+  name: "After sleep and restart"
+  human_name: "Clean starts after sleep & restart"
+  plain_what: "Does the machine come back as well as on its best day, start after start?"
+  threshold_text: "OK: as on the best day · NOTE: not · FAIL: never"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: RUN, web: null}
+  marks:
+    - {status: NOTE, all: [{metric: unclean_starts, op: ">=", value: 1}]}
+  plant:
+    fault_class: READING
+    expect: NOTE
+    metrics:
+      - {name: unclean_starts, value: 1, unit: count}
+  suspect: driver
+  blocks_ai: false
+  needs_machines: 0
+  help_code: KO-SYS-05
+
+- id: SYS-06
+  part: System and drivers
+  name: "What changed, and clock skew"
+  human_name: "Driver changes & system clock check"
+  plain_what: "What changed since the last clean check, and is the clock right?"
+  threshold_text: "OK: no diff, skew ≤ 60 s · NOTE: any diff or > 60 s · FAIL: never. Offline (RUN:LIMITED): OK: no diff · NOTE: any diff"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: RUN, web: null}
+  marks:
+    - {status: NOTE, all: [{metric: changed_items, op: ">=", value: 1}]}
+    - {status: NOTE, all: [{metric: clock_skew_abs_s, op: ">", value: 60}]}
+  limited_without: clock_skew_abs_s     # only a run with --offline: nobody was asked for the time
+  limited_marks:
+    - {status: NOTE, all: [{metric: changed_items, op: ">=", value: 1}]}
+  plant:
+    fault_class: READING
+    expect: NOTE
+    limited_metrics:
+      - {name: changed_items, value: 1, unit: count}
+      - {name: changed_item, value: "gpu driver", unit: text}
+    metrics:
+      - {name: changed_items, value: 1, unit: count}
+      - {name: clock_skew_abs_s, value: 0.4, unit: s}
+      - {name: changed_item, value: "gpu driver", unit: text}
+  suspect: driver
+  blocks_ai: false
+  needs_machines: 0
+  help_code: KO-SYS-06
+
+- id: AI-01
+  part: AI answers
+  name: "The forecast (calibrated roofline)"
+  human_name: "AI answer speed vs. hardware potential"
+  plain_what: "Does an AI answer as fast as this machine's own memory speed promises?"
+  threshold_text: "OK: ≥ 0.80 · NOTE: < 0.80 · above 1 ÷ η: our own mistake, shown as one · FAIL: never"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: RUN, web: "RUN:LIMITED"}
+  marks:
+    - {status: NOTE, all: [{metric: forecast_ratio, op: "<", value: 0.80}]}
+    - {status: NOTE, all: [{metric: share_of_limit, op: ">", value: 1.0}]}
+  plant:
+    fault_class: STALL
+    expect: NOTE
+    metrics:
+      - {name: forecast_ratio, value: 0.50, unit: ratio}
+      - {name: share_of_limit, value: 0.30, unit: ratio}
+  suspect: driver
+  blocks_ai: false
+  needs_machines: 0
+  help_code: KO-AI-01
+
+- id: AI-02
+  part: AI answers
+  name: "temp=0 determinism"
+  human_name: "AI answer consistency (zero randomness)"
+  plain_what: "The same question 20 times, without chance. Every answer has to be the same."
+  threshold_text: "OK: 1 · NOTE: > 1 · FAIL: > 1 on an engine build and chip where ten healthy machines gave 1"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: RUN, web: null}
+  marks:
+    - {status: FAIL, all: [{metric: distinct_outputs, op: ">", value: 1}]}
+    - {status: NOTE, all: [{metric: distinct_outputs, op: "<", value: 1}]}
+  plant:
+    fault_class: BITFLIP
+    expect: NOTE
+    metrics:
+      - {name: distinct_outputs, value: 2, unit: count}
+  suspect: driver
+  blocks_ai: true
+  needs_machines: 10
+  help_code: KO-AI-02
+
+- id: AI-03
+  part: AI answers
+  name: "The right answer"
+  human_name: "AI answer correctness (card vs. processor)"
+  plain_what: "Do card and processor expect the same next words?"
+  threshold_text: "OK: < 0.10 · FAIL: ≥ 0.10 or NaN. The mark is a proposal: until ten healthy machines confirm it, NOT_CHECKED:NO_BASELINE, with the KL value on record"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: "RUN:LIMITED", web: null}
+  marks:
+    - {status: FAIL, all: [{metric: kl_divergence, op: ">=", value: 0.10}]}
+    - {status: FAIL, all: [{metric: kl_divergence, op: "==", value: "NaN"}]}
+  unconfirmed: NO_BASELINE   # no verdict at all until ten machines have confirmed the mark
+  plant:
+    fault_class: BITFLIP
+    expect: FAIL
+    marks:                   # the plant has marks of its own: it must stand far away from the clean run
+      - {status: FAIL, all: [{metric: kl_planted, op: ">", value: 0.50}, {metric: kl_separation, op: ">", value: 10.0}, {metric: kl_clean, op: "<", value: 0.10}]}
+    metrics:
+      - {name: kl_planted, value: 3.2, unit: nats}
+      - {name: kl_clean, value: 0.004, unit: nats}
+      - {name: kl_separation, value: 800.0, unit: ratio}
+  suspect: driver
+  blocks_ai: true
+  needs_machines: 10
+  help_code: KO-AI-03
+
+- id: AI-04
+  part: AI answers
+  name: "Fresh starts, TTFT"
+  human_name: "AI fresh-start speed & memory release"
+  plain_what: "Does an AI start equally fast every time, and give its memory back?"
+  threshold_text: "OK: ≤ 0.20 and memory back · NOTE: otherwise · FAIL: never"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: RUN, web: null}
+  marks:
+    - {status: NOTE, all: [{metric: speed_spread, op: ">", value: 0.20}]}
+    - {status: NOTE, all: [{metric: ttft_spread, op: ">", value: 0.20}]}
+    - {status: NOTE, all: [{metric: memory_back, op: "==", value: false}]}
+  plant:
+    fault_class: STALL
+    expect: NOTE
+    metrics:
+      - {name: speed_spread, value: 0.05, unit: ratio}
+      - {name: ttft_spread, value: 9.0, unit: ratio}
+      - {name: memory_back, value: true, unit: bool}
+  suspect: driver
+  blocks_ai: false
+  needs_machines: 0
+  help_code: KO-AI-04
+
+- id: AI-05
+  part: AI answers
+  name: "Long chat (KV-cache)"
+  human_name: "AI speed in long chats"
+  plain_what: "Does the AI stay fast when a conversation gets long?"
+  threshold_text: "OK: ≥ 0.80 and still on the card · NOTE: otherwise · FAIL: never"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: "RUN:LIMITED", web: null}
+  marks:
+    - {status: NOTE, all: [{metric: forecast_ratio, op: "<", value: 0.80}]}
+    - {status: NOTE, all: [{metric: on_card, op: "==", value: false}]}
+  plant:
+    fault_class: READING
+    expect: NOTE
+    metrics:
+      - {name: forecast_ratio, value: 0.30, unit: ratio}
+      - {name: on_card, value: false, unit: bool}
+  suspect: load
+  blocks_ai: false
+  needs_machines: 0
+  help_code: KO-AI-05
+
+- id: AI-06
+  part: AI answers
+  name: "ITL, the longest pause"
+  human_name: "Longest pause while AI answers"
+  plain_what: "Does the answer flow, or does it stop in the middle?"
+  threshold_text: "OK: max ≤ 1 s · NOTE: > 1 s · FAIL: never"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: RUN, web: null}
+  marks:
+    - {status: NOTE, all: [{metric: longest_gap_s, op: ">", value: 1}]}
+  plant:
+    fault_class: STALL
+    expect: NOTE
+    metrics:
+      - {name: longest_gap_s, value: 2.0, unit: s}
+  suspect: driver
+  blocks_ai: false
+  needs_machines: 0
+  help_code: KO-AI-06
+
+- id: AI-07
+  part: AI answers
+  name: "Four people at once"
+  human_name: "Multi-user AI speed (4 chats at once)"
+  plain_what: "Do four conversations at the same time all get complete answers?"
+  threshold_text: "OK: 4 of 4 · NOTE: fewer · FAIL: never"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: "NOT_CHECKED:LOW_MEMORY", web: null}
+  marks:
+    - {status: NOTE, all: [{metric: complete_answers, op: "<", value: 4}]}
+  plant:
+    fault_class: STALL
+    expect: NOTE
+    metrics:
+      - {name: complete_answers, value: 3, unit: count}
+  suspect: load
+  blocks_ai: false
+  needs_machines: 0
+  help_code: KO-AI-07
+
+- id: TRAIN-01
+  part: Training
+  name: "Twins, one of them interrupted"
+  human_name: "AI training resumes without a difference"
+  plain_what: "Training is stopped, saved and continued, and has to end up exactly the same."
+  threshold_text: "OK: equal · FAIL: different"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: "NOT_CHECKED:NO_ADAPTER", web: null}
+  marks:
+    - {status: FAIL, all: [{metric: sha256_equal, op: "==", value: false}]}
+  plant:
+    fault_class: BITFLIP
+    expect: FAIL
+    metrics:
+      - {name: sha256_equal, value: false, unit: bool}
+  suspect: hardware
+  blocks_ai: true
+  needs_machines: 0
+  help_code: KO-TRAIN-01
+
+- id: TRAIN-02
+  part: Training
+  name: "Full house"
+  human_name: "Largest AI training batch that fits"
+  plain_what: "How much can be trained at once before the card's memory is full?"
+  threshold_text: "OK: no overflow at the predicted batch · NOTE: overflow · FAIL: never"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: "NOT_CHECKED:NO_ADAPTER", web: null}
+  marks:
+    - {status: NOTE, all: [{metric: overflow, op: "==", value: true}]}
+  plant:
+    fault_class: READING
+    expect: NOTE
+    metrics:
+      - {name: overflow, value: true, unit: bool}
+  suspect: load
+  blocks_ai: false
+  needs_machines: 0
+  help_code: KO-TRAIN-02
+
+- id: TRAIN-03
+  part: Training
+  name: "The long haul, NaN and loss"
+  human_name: "AI training stability over time"
+  plain_what: "Does training run for minutes without broken numbers, slowing down or eating memory?"
+  threshold_text: "OK: 0, ≤ 10%, memory flat · NOTE: otherwise. Memory isn't flat if it grew by more than max(64 MiB, 5% of the working set), or if the slope is > 10 MiB per minute with R² ≥ 0.70 · FAIL: never"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: "NOT_CHECKED:NO_ADAPTER", web: null}
+  marks:
+    - {status: NOTE, all: [{metric: non_finite_values, op: ">=", value: 1}]}
+    - {status: NOTE, all: [{metric: step_time_drift, op: ">", value: 0.10}]}
+    - {status: NOTE, all: [{metric: mem_net_growth_mib, op: ">", value: 64.0}, {metric: mem_growth_ratio, op: ">", value: 0.05}]}
+    - {status: NOTE, all: [{metric: mem_slope_mib_per_min, op: ">", value: 10.0}, {metric: mem_slope_r2, op: ">=", value: 0.70}]}
+  plant:
+    fault_class: CORRUPT
+    expect: NOTE
+    metrics:
+      - {name: non_finite_values, value: 1, unit: count}
+      - {name: step_time_drift, value: 0.02, unit: ratio}
+      - {name: mem_net_growth_mib, value: 12.0, unit: MiB}
+      - {name: mem_growth_ratio, value: 0.006, unit: ratio}
+      - {name: mem_slope_mib_per_min, value: 0.4, unit: MiB/min}
+      - {name: mem_slope_r2, value: 0.1, unit: ratio}
+  suspect: unknown
+  blocks_ai: false
+  needs_machines: 0
+  help_code: KO-TRAIN-03
+
+- id: TRAIN-04
+  part: Training
+  name: "Mixed-precision gradient drift"
+  human_name: "AI training accuracy with 16-bit numbers"
+  plain_what: "Does training with short, fast numbers still go in the right direction?"
+  threshold_text: "OK: ≤ 0.01 and all finite · NOTE: > 0.01, or NaN / Inf · FAIL: never"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: "NOT_CHECKED:NO_ADAPTER", web: null}
+  marks:
+    - {status: NOTE, all: [{metric: rel_l2_grad_diff, op: ">", value: 0.01}]}
+    - {status: NOTE, all: [{metric: rel_l2_grad_diff, op: "==", value: "NaN"}]}
+    - {status: NOTE, all: [{metric: all_finite, op: "==", value: false}]}
+  plant:
+    fault_class: BITFLIP
+    expect: NOTE
+    metrics:
+      - {name: rel_l2_grad_diff, value: 40000.0, unit: ratio}
+      - {name: all_finite, value: true, unit: bool}
+  suspect: hardware
+  blocks_ai: false
+  needs_machines: 0
+  help_code: KO-TRAIN-04
+
+- id: TRAIN-05
+  part: Training
+  name: "Input pipeline starvation"
+  human_name: "Drive keeps up with AI training"
+  plain_what: "Does training wait for the drive to deliver its data?"
+  threshold_text: "OK: ≤ 1.10 · NOTE: > 1.10 · FAIL: never"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: "NOT_CHECKED:NO_ADAPTER", web: null}
+  marks:
+    - {status: NOTE, all: [{metric: step_time_ratio, op: ">", value: 1.10}]}
+  plant:
+    fault_class: STALL
+    expect: NOTE
+    metrics:
+      - {name: step_time_ratio, value: 1.60, unit: ratio}
+  suspect: load
+  blocks_ai: false
+  needs_machines: 0
+  help_code: KO-TRAIN-05
+
+- id: MIX-01
+  part: Everything at once
+  name: "All right, all together"
+  human_name: "All parts correct under full load together"
+  plain_what: "Processor, card, memory and drive work at once, and every result is checked."
+  threshold_text: "OK: 0 · FAIL: ≥ 1, part named"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: "RUN:LIMITED", web: null}
+  marks:
+    - {status: FAIL, all: [{metric: mismatches, op: ">=", value: 1}]}
+  plant:
+    fault_class: BITFLIP
+    expect: FAIL
+    metrics:
+      - {name: mismatches, value: 1, unit: count}
+      - {name: part, value: "Memory", unit: text}
+  suspect: hardware
+  blocks_ai: true
+  needs_machines: 0
+  help_code: KO-MIX-01
+
+- id: MIX-02
+  part: Everything at once
+  name: "Shared use"
+  human_name: "AI answers while you use the computer"
+  plain_what: "Does the AI stay right and smooth while something else runs?"
+  threshold_text: "OK: same and ≤ 2 s · NOTE: otherwise · FAIL: never"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: "NOT_CHECKED:SANDBOX", web: null}
+  marks:
+    - {status: NOTE, all: [{metric: same_tokens, op: "==", value: false}]}
+    - {status: NOTE, all: [{metric: longest_pause_s, op: ">", value: 2}]}
+  plant:
+    fault_class: STALL
+    expect: NOTE
+    metrics:
+      - {name: same_tokens, value: true, unit: bool}
+      - {name: longest_pause_s, value: 3.0, unit: s}
+  suspect: load
+  blocks_ai: false
+  needs_machines: 0
+  help_code: KO-MIX-02
+
+- id: MIX-03
+  part: Everything at once
+  name: "Back down"
+  human_name: "Quick recheck right after heavy load"
+  plain_what: "The short checks again while the machine is still hot."
+  threshold_text: "OK: 0 and ≥ 0.80 · NOTE: slower · FAIL: ≥ 1 mismatch"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: RUN, web: null}
+  marks:
+    - {status: FAIL, all: [{metric: mismatches, op: ">=", value: 1}]}
+    - {status: NOTE, all: [{metric: hot_speed_ratio, op: "<", value: 0.80}]}
+  plant:
+    fault_class: BITFLIP
+    expect: FAIL
+    metrics:
+      - {name: mismatches, value: 1, unit: count}
+      - {name: hot_speed_ratio, value: 0.95, unit: ratio}
+  suspect: hardware
+  blocks_ai: true
+  needs_machines: 0
+  help_code: KO-MIX-03
+
+- id: MIX-04
+  part: Everything at once
+  name: "Still alive"
+  human_name: "Check finished without a crash"
+  plain_what: "Did the whole check run to its end?"
+  threshold_text: "OK: yes · NOTE: no, with the test that was running · FAIL: never"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: RUN, web: null}
+  marks:
+    - {status: NOTE, all: [{metric: ended, op: "==", value: false}]}
+  plant:
+    fault_class: READING
+    expect: NOTE
+    metrics:
+      - {name: ended, value: false, unit: bool}
+      - {name: running_test, value: "GPU-04", unit: text}
+  suspect: unknown
+  blocks_ai: false
+  needs_machines: 0
+  help_code: KO-MIX-04
+
+- id: MIX-05
+  part: Everything at once
+  name: "Night shift (L4 burn-in)"
+  human_name: "Overnight 8-hour stability check"
+  plain_what: "One long load over a night, for errors that come only now and then."
+  threshold_text: "OK: 0 · FAIL: ≥ 1, with time and part"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: "NOT_CHECKED:UNATTENDED", web: null}
+  marks:
+    - {status: FAIL, all: [{metric: errors, op: ">=", value: 1}]}
+  plant:
+    fault_class: BITFLIP
+    expect: FAIL
+    metrics:
+      - {name: errors, value: 1, unit: count}
+      - {name: part, value: "Memory", unit: text}
+  suspect: hardware
+  blocks_ai: true
+  needs_machines: 0
+  help_code: KO-MIX-05
