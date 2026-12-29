@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "karoptimus"
-version = "1.2.0"
+version = "1.2.4"
 description = "Judges hardware measurements against written marks, proves its own detector first, and can replay every verdict"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -44,6 +44,7 @@ product = "KarOptimus"
 company = "Karthikeyan Muthu"
 copyright = "Copyright (C) 2026 Karthikeyan Muthu. PolyForm-Noncommercial-1.0.0"
 bundle_id = "com.karoptimus.app"
+build_number = 2            # one more with every version, or Google Play and Android refuse it as an older app
 
 [tool.flet.app]
 path = "."          # main.py
@@ -69,6 +70,13 @@ packages = false
 dependencies = ["flet==1.2.0", "wgpu>=0.33", "httpx>=0.27", "llama-cpp-python>=0.3.38"]
 target_arch = ["arm64"]
 
+# What macOS shows when somebody presses the microphone for the first time. Nobody is asked before that.
+[tool.flet.macos.info]
+NSMicrophoneUsageDescription = "So you can talk to your AI instead of typing. Your voice is turned into text on this Mac and never leaves it."
+
+[tool.flet.macos.entitlement]
+"com.apple.security.device.audio-input" = true
+
 [tool.flet.macos.cleanup]
 packages = false
 
@@ -78,7 +86,9 @@ min_sdk_version = 26        # Android 8
 target_sdk_version = 36     # Android 16. From here on the system turns and resizes every app on large screens
 target_arch = ["arm64-v8a", "x86_64"]       # phones, and Chromebooks or emulators. There is no 32-bit language model
 # On Android llama.cpp and its Python side come ready-made from pypi.flet.dev, for the processor only.
-dependencies = ["flet==1.2.0", "flet-notifications==1.2.0", "pyjnius>=1.7", "llama-cpp-python>=0.3.37", "httpx>=0.27"]
+# karoptimus-ears is no package of the index: packaging/build_ears.py makes it from the source of whisper.cpp.
+dependencies = ["flet==1.2.0", "flet-notifications==1.2.0", "pyjnius>=1.7", "llama-cpp-python>=0.3.37", "httpx>=0.27",
+                "karoptimus-ears==1.9.6+b5907"]
 
 [tool.flet.android.manifest_application]
 allowBackup = "false"       # reports and history stay on the phone
@@ -89,6 +99,7 @@ allowBackup = "false"       # reports and history stay on the phone
 "android.permission.ACCESS_NETWORK_STATE" = true            # is this Wi-Fi, or does it cost money?
 "android.permission.FOREGROUND_SERVICE" = true              # a download goes on behind other apps
 "android.permission.FOREGROUND_SERVICE_DATA_SYNC" = true
+"android.permission.RECORD_AUDIO" = true                    # asked for when somebody presses the microphone
 "android.permission.POST_NOTIFICATIONS" = false
 "android.permission.VIBRATE" = false
 "android.permission.RECEIVE_BOOT_COMPLETED" = false
@@ -96,6 +107,9 @@ allowBackup = "false"       # reports and history stay on the phone
 "android.permission.USE_FULL_SCREEN_INTENT" = false
 "android.permission.READ_EXTERNAL_STORAGE" = false
 "android.permission.WRITE_EXTERNAL_STORAGE" = false
+
+[tool.flet.android.feature]
+"android.hardware.microphone" = false       # a device without one gets the app too, only without that button
 
 [tool.flet.android.service."com.dexterous.flutterlocalnotifications.ForegroundService"]
 exported = false

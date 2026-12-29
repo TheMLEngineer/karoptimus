@@ -1,17 +1,19 @@
 """Which engine runs a model here, and how it gets onto this machine: exact releases, checked by SHA-256, no root.
 
-Three engines, all under the MIT licence:
+Four engines, all under the MIT licence:
 
 - llama.cpp for chat, code, reasoning, photos and searching texts. It's part of the app, so nothing is fetched for
   it.
 - stable-diffusion.cpp for images and clips.
-- whisper.cpp for recordings.
+- whisper.cpp for recordings, as a program.
+- The library of whisper.cpp for the microphone, see dictation.py. On a phone it's part of the app.
 
-The two others are finished programs of their makers. They come with the first `Get`, into the cache folder of
+The others are finished programs of their makers. They come with the first `Get`, into the cache folder of
 KarOptimus, and each file of them is checked again before every start. A system for which the makers build no program
 that was seen to start gets no `Get`, and nobody is sent to a terminal instead.
 """
 
+import ctypes
 import importlib.util
 import json
 import platform
@@ -20,17 +22,17 @@ import stat
 import tarfile
 import zipfile
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 
-from karoptimus.adapters.shared import models
+from karoptimus.adapters.shared import ears, models
 from karoptimus.engine import atomic, downloader
 from karoptimus.schemas.load import write_json
 
-LLAMA, SD, WHISPER = "llama", "sd", "whisper"
-NAMES = {LLAMA: "llama.cpp", SD: "stable-diffusion.cpp", WHISPER: "whisper.cpp"}
+LLAMA, SD, WHISPER, EARS = "llama", "sd", "whisper", "ears"
+NAMES = {LLAMA: "llama.cpp", SD: "stable-diffusion.cpp", WHISPER: "whisper.cpp", EARS: "whisper.cpp"}
 MODALITIES = {"chat": LLAMA, "code": LLAMA, "reasoning": LLAMA, "vision": LLAMA, "embed": LLAMA, "image": SD,
-              "video": SD, "audio": WHISPER}
+              "video": SD, "audio": WHISPER, "dictate": EARS}
 MANIFEST = "installed.json"
 MOST_UNPACKED = 400_000_000     # bytes. The largest of them is 112 MB
 LICENCES = ("LICENSE", ".txt")
@@ -49,6 +51,7 @@ class Build:
     sha256: str
     program: str
     lowest: tuple[int, int]         # glibc on Linux, the system itself on macOS. (0, 0): every supported Windows
+    inside: str = ""                # the only folder of the archive that counts, and there only `program`
 
     @property
     def order(self) -> downloader.Order:
@@ -76,6 +79,15 @@ BUILDS = {
         WHISPER, "b5907", f"{_WHISPER}/whisper-bin-x64.zip", 9_168_428,
         "ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b", "whisper-cli.exe", (0, 0)),
 }
+BUILDS |= {
+    (EARS, "linux", "x86_64"): replace(BUILDS[WHISPER, "linux", "x86_64"], engine=EARS, program="libwhisper.so.1"),
+    (EARS, "windows", "x86_64"): replace(BUILDS[WHISPER, "windows", "x86_64"], engine=EARS, program="whisper.dll"),
+    # The makers build no program for the Mac, only this library.
+    (EARS, "macos", "arm64"): Build(
+        EARS, "b5907", f"{_WHISPER}/whisper-b5907-xcframework.zip", 67_242_929,
+        "2482ad38f3c8f25a0521d284c9ad3e5838aaa812f57c936f32624b9b7b1bc36c", "whisper", (13, 3),
+        "build-apple/whisper.xcframework/macos-arm64_x86_64/whisper.framework/Versions/A/"),
+}
 LLAMA_ON = {("linux", "x86_64"), ("linux", "arm64"), ("windows", "x86_64"), ("macos", "arm64"),
             ("android", "arm64"), ("android", "x86_64")}
 NOT_ON = {"android": {"vision", "embed"}}       # the engine of the phone app is built without these two parts
@@ -90,7 +102,7 @@ def architecture(machine: str) -> str:
 def runtime_supported(modality: str, os_name: str, arch: str) -> bool:
     """Is there an engine for this on such a system? Only then may anything offer a `Get`."""
     engine, arch = MODALITIES.get(modality), architecture(arch)
-    if engine == LLAMA:
+    if engine == LLAMA or (engine == EARS and os_name == "android"):
         return (os_name, arch) in LLAMA_ON and modality not in NOT_ON.get(os_name, ())
     return (engine, os_name, arch) in BUILDS
 
@@ -119,7 +131,23 @@ def runs_here(modality: str) -> bool:
         return False
     if MODALITIES[modality] == LLAMA:
         return importlib.util.find_spec("llama_cpp") is not None
+    if _in_the_app(MODALITIES[modality]):
+        return _opens(ears.in_the_app())
     return system_version(here.NAME) >= build_for(MODALITIES[modality]).lowest
+
+
+def _in_the_app(engine: str) -> bool:
+    """A phone may not run anything that was fetched, so there the app itself brings this engine."""
+    from karoptimus.adapters import here
+    return engine == EARS and here.NAME == "android"
+
+
+def _opens(library: str) -> bool:
+    try:
+        ctypes.CDLL(library)
+    except OSError:
+        return False
+    return True
 
 
 def modality_of(entry: dict) -> str | None:
@@ -162,15 +190,16 @@ def _wanted(name: str, program: str) -> bool:
     return name == program or name.endswith((".dll", ".dylib", *LICENCES)) or ".so" in name
 
 
-def _files(archive: Path, program: str) -> Iterator[tuple[str, object, str | None]]:
+def _files(archive: Path, program: str, inside: str = "") -> Iterator[tuple[str, object, str | None]]:
     """Name, open file, and for a link the name that it leads to."""
     if zipfile.is_zipfile(archive):
         with zipfile.ZipFile(archive) as opened:
-            entries = [one for one in opened.infolist() if not one.is_dir()]
+            entries = [one for one in opened.infolist() if not one.is_dir() and
+                       (not inside or one.filename == inside + program)]
             if any(stat.S_ISLNK(one.external_attr >> 16) for one in entries):
                 raise NotHere("the archive holds a link")
             _enough(sum(one.file_size for one in entries))
-            names = _flat([one.filename for one in entries])
+            names = {inside + program: program} if inside else _flat([one.filename for one in entries])
             for one in entries:
                 if _wanted(names[one.filename], program):
                     with opened.open(one) as file:
@@ -195,11 +224,11 @@ def _enough(size: int) -> None:
         raise NotHere("the archive unpacks to far more than it should")
 
 
-def unpack(archive: Path, target: Path, program: str) -> dict[str, str]:
+def unpack(archive: Path, target: Path, program: str, inside: str = "") -> dict[str, str]:
     """Writes the wanted files into a new folder. Returns their sums. Nothing of the archive runs meanwhile."""
     target.mkdir(parents=True)
     links = {}
-    for name, file, leads_to in _files(archive, program):
+    for name, file, leads_to in _files(archive, program, inside):
         if leads_to:
             links[name] = leads_to
             continue
@@ -224,7 +253,7 @@ def _told(engine: str) -> dict:
 def installed(engine: str) -> bool:
     """The right release is here. Its files are only checked before a start."""
     build = build_for(engine)
-    return engine == LLAMA or (build is not None and _told(engine).get("sha256") == build.sha256)
+    return engine == LLAMA or _in_the_app(engine) or (build is not None and _told(engine).get("sha256") == build.sha256)
 
 
 def program(engine: str) -> Path:
@@ -255,7 +284,7 @@ def install(engine: str, *, go_on: Callable[[], None] = lambda: None,
     new = where.with_name(f"{engine}.new")
     shutil.rmtree(new, ignore_errors=True)
     try:
-        sums = unpack(archive, new, build.program)
+        sums = unpack(archive, new, build.program, build.inside)
         atomic.write(new / MANIFEST, write_json({"release": build.release, "sha256": build.sha256, "files": sums}))
         remove(engine)
         new.replace(where)

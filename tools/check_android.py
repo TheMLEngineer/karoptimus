@@ -24,7 +24,7 @@ PAGE = 16 * 1024
 PACKAGE, LEAST_SDK, TARGET_SDK = "com.karoptimus.app", 26, 36
 CHIPS = {"arm64-v8a": 183, "x86_64": 62}        # the number of the machine in the ELF header
 PERMISSIONS = {f"android.permission.{name}" for name in (
-    "INTERNET", "ACCESS_NETWORK_STATE", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_DATA_SYNC")}
+    "INTERNET", "ACCESS_NETWORK_STATE", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_DATA_SYNC", "RECORD_AUDIO")}
 OWN = f"{PACKAGE}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"     # AndroidX makes it for the app itself. Nobody is asked
 
 

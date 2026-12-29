@@ -4,12 +4,13 @@
 
 It needs a screen. On a Linux machine without one: xvfb-run -a python tools/try_desktop.py ... The window opens, runs
 the proof of the detector, a made-up run, a real quick check without network and both replays through its own Python,
-loads the AI engine and the way to the graphics card, fetches the engines behind Get and starts them, lets a
-small model answer one question, and closes. On Linux it is installed with install.sh first and started from there, and
-afterwards uninstall.sh has to leave nothing. Exit 0 only if every step did what it should.
+loads the AI engine and the way to the graphics card, fetches the engines behind Get and starts them, writes down a
+known recording, lets a small model answer one question, and closes. On Linux it is installed with install.sh first and
+started from there, and afterwards uninstall.sh has to leave nothing. Exit 0 only if every step did what it should.
 """
 
 import argparse
+import hashlib
 import json
 import os
 import shutil
@@ -18,6 +19,7 @@ import sys
 import tempfile
 import time
 import tomllib
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -30,6 +32,16 @@ PROGRAMS = {"linux": "karoptimus", "win32": "karoptimus.exe", "darwin": "*.app/C
 BESIDE = {"win32": ("vcruntime140.dll", "msvcp140.dll")}        # not every Windows has them
 LONGEST_S = 1200
 NO_LIBRARY = 0xC0000135             # Windows: a library that the program needs isn't here
+# John F. Kennedy in 1961, public domain, 11 seconds. whisper.cpp brings it along for its own tests.
+SPEECH = ("https://raw.githubusercontent.com/ggml-org/whisper.cpp/5eaee0cc9024eb9e9a99469199920c8b7f5cb9ec/samples/"
+          "jfk.wav", "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e")
+
+
+def fetch_speech(file: Path) -> None:
+    with urllib.request.urlopen(SPEECH[0], timeout=60) as answer:
+        sound = answer.read(1_000_000)
+    assert hashlib.sha256(sound).hexdigest() == SPEECH[1], "this isn't the recording that was expected"
+    file.write_bytes(sound)
 
 
 def unpack(archive: Path, folder: Path) -> Path:
@@ -112,6 +124,7 @@ def tell(window: subprocess.Popen) -> None:
 def ask(program: Path, folder: Path) -> dict:
     """Opens the window and waits until it has written its answers and is gone."""
     answers = folder / "answers.json"
+    fetch_speech(answers.with_suffix(".wav"))
     # Nobody else's Python: a build machine names its own one here, and a person's desktop doesn't.
     words = {name: text for name, text in os.environ.items()
              if not name.startswith(("PYTHON", "FLET_")) and name != "LD_LIBRARY_PATH"} | {
@@ -166,6 +179,9 @@ def main(words: list[str] | None = None) -> int:
         assert "error" not in one and (one.get("help", 0) == 0 or no_driver), f"{name}: {one}"
         assert "Failed: " in one["said"] or one["said"].startswith("no build"), f"{name}: {one}"
     assert "Paris" in found["chat"].get("said", ""), found["chat"]
+    heard = found["speech"]
+    assert "what you can do for your country" in heard.get("said", "") and heard["door"] == "OK", heard
+    assert heard["button"] or sys.platform.startswith("linux"), heard       # Linux needs a small program to record
     said = {step["command"].split(" --")[0]: step["said"] for step in found["steps"]}
     assert [step["exit"] for step in found["steps"]] == [0] * len(found["steps"]) and len(said) == 6
     assert said["a timer"].startswith("OFF"), said["a timer"]

@@ -20,7 +20,9 @@ from app_flet.awake import Awake
 from app_flet.control import Busy, Control
 from app_flet.health import Idle, Live, Result
 from app_flet.karo import Karo
-from app_flet.library import title_of
+from app_flet.library import title_of, told_size
+from app_flet.microphone import Microphone
+from app_flet.state import DEVICE
 from app_flet.studio import Studio
 from karoptimus import __version__
 from karoptimus.adapters import here
@@ -120,6 +122,8 @@ class App:
         """The last report of this machine, while the first screen is already there."""
         await self.do(self.control.open_latest)
         await asyncio.to_thread(self.control.desk.tidy)
+        await asyncio.to_thread(self.control.talk.look)
+        self.sync()                     # now the microphone may be there
 
     def fit(self) -> None:
         """The spaces stand at the side of tablets and computers, and at the bottom of phones. Called again whenever
@@ -162,8 +166,10 @@ class App:
         self.sync()
 
     async def key(self, event: ft.KeyboardEvent) -> None:
-        """Ctrl or Cmd with 1, 2 and 3 for the spaces, R for the quick check, O for a report and a comma for the
-        settings. Esc closes a sheet by itself. The settings list them."""
+        """Ctrl or Cmd with 1, 2 and 3 for the spaces, R for the quick check, O for a report, D to speak and a comma for
+        the settings. Esc closes a sheet by itself, and it cancels a recording. The settings list them."""
+        if event.key == "Escape" and not self.sheet:
+            self.control.talk.cancel()
         if not (event.ctrl or event.meta) or event.alt or event.shift or self.sheet:
             return
         if event.key in ("1", "2", "3"):
@@ -172,8 +178,26 @@ class App:
             await self.do(self.control.run, "l1")
         elif event.key.upper() == "O":
             await self.do(self.pick_report)
+        elif event.key.upper() == "D":
+            await self.speak()
         elif event.key in (",", "Comma"):
             self.settings()
+
+    async def speak(self) -> None:
+        """The same as a tap on the microphone, or on its tick."""
+        mic = self.mic()
+        if mic is None:
+            return
+        if mic.open:
+            await mic.done()
+        elif mic.button.visible and not mic.button.disabled:
+            await self.do(mic.tap)
+
+    def mic(self) -> Microphone | None:
+        """The one of the field that stands on the screen."""
+        space = self.control.state.space
+        face = self.faces["studio"].view if space == "studio" else self.faces[space] if space == "karo" else None
+        return getattr(face, "mic", None)
 
     # ---- Sheets ----
 
@@ -263,6 +287,7 @@ class App:
 
     def _sync(self) -> None:
         state = self.control.state
+        self.control.talk.seen(self.control.place)
         face = self.faces[state.view if state.space == "health" else state.space]
         if self.body.content is not face.root:          # a list that got shorter while nobody saw it breaks Flutter's
             self.body.content = face.root               # copy of it, so the face comes back before it changes
@@ -282,7 +307,7 @@ class App:
 
     async def beat(self) -> None:
         while self.open_now:
-            busy = self.control.desk.busy
+            busy = self.control.desk.busy or self.control.talk.phase
             await asyncio.sleep(QUICK_BEAT_S if busy or self.control.state.asking else BEAT_S)
             state = self.control.state
             before = state.karo_gb, state.karo_loaded
@@ -416,8 +441,8 @@ class App:
         freed = await asyncio.to_thread(library.frees, name)
         note = next((f" {one.note}." for one in library.installed(self.control.karo_names())
                      if one.name == name and one.note and not one.begun), "")
-        self.ask_first(f"Remove {title} and free {freed / 1e9:.1f} GB?",
-                       f"All of its files leave this computer.{note} You can get it again at any time.", "Uninstall",
+        self.ask_first(f"Remove {title} and free {told_size(freed)}?",
+                       f"All of its files leave this {DEVICE}.{note} You can get it again at any time.", "Uninstall",
                        action, danger=True)
 
     async def prove(self, file: Path) -> None:

@@ -8,13 +8,14 @@ import flet as ft
 from app_flet import look
 from app_flet.calibration import Calibration
 from app_flet.space import ON_PHONE, Face, missing_card
+from app_flet.state import DEVICE
 from app_flet.studio import ModelCard
 from karoptimus.engine import overview
 
 
 def greeting(hour: int, first_time: bool) -> str:
     if first_time:
-        return "Hi. Let's see how this computer is doing."
+        return f"Hi. Let's see how this {DEVICE} is doing."
     day = "morning" if 5 <= hour < 12 else "afternoon" if 12 <= hour < 18 else "evening"
     return f"Good {day}. Ready when you are."
 

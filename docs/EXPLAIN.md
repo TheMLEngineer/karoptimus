@@ -398,7 +398,7 @@ Only if you ask with `karoptimus pulse install-autostart`. That writes two files
 
 **How it works.** Every long job is the same command line that everybody can type, as a process of its own: `karoptimus run --json --live`. It tells its progress as JSON lines. A thread puts them into a mailbox, and the window looks into it three times a second. The mailbox has a limit. A new reading takes the place of the old one, so a slow window never falls behind, and results are never thrown away.
 
-Five files know no Flet: what the window shows, what the buttons do, how a job is run, which models there are, and what the open ones do. So the tests need no screen.
+Six files know no Flet: what the window shows, what the buttons do, how a job is run, which models there are, what the open ones do, and how somebody is listened to. So the tests need no screen.
 
 **The decision that matters.** Cancel closes the input of the job. The job then ends as with Ctrl-C: it closes the card, deletes its files and gives no verdict. The same thing happens by itself if the window crashes, because the system closes that input. So no load is ever left running without anybody who looks at it.
 
@@ -500,3 +500,20 @@ Because nobody has measured it on your machine. After the first picture the card
 **The decision that matters.** `uninstall.sh` deletes an entry only if it carries our own mark, and an entry that is a link to another place is left alone. A copy that somebody only tries out doesn't take the dock away from the installed one.
 
 **What it can't catch.** A desktop that reads its icons only at login. Then the K appears after the next one.
+
+---
+
+## 27. Talk instead of typing: `runtimes/dictation.py`, `adapters/*/microphone.py` and `app_flet/talk.py`
+
+**The problem.** Typing a long question is work, above all on a phone. But an app with a microphone has to earn trust: when does it listen, where does the sound go, and does it write down things that nobody said?
+
+**How it works.** With the first tap the recording begins, and at the same moment a second process loads the model, so both are ready together. On a phone that's a part of the app itself, because Android lets no app start a program that came later. Each system has a recorder of its own of about 100 lines that delivers the same thing: 16,000 numbers a second. They stay in the memory. With the second tap they go through a pipe to that process, whisper.cpp writes them down there, and the process ends. Its connections are counted all the while, as with Karo.
+
+**The decision that matters.** The words land in the message field and are never sent by themselves. Speech recognition mishears now and then, and the person should see it before an AI answers the wrong question.
+
+**Against words that nobody said.** This kind of model likes to write "Thank you." when it hears only a fan. So a sound that is nearly silent isn't given to it at all, and a small second model has to find a voice first. In silence, a fan, white noise, the hum of the mains and typing on a keyboard, nothing was written down.
+
+**What it can't catch.** Names, technical words and strong accents, and most languages other than English. The model for a slow phone makes more mistakes than the one for a fast PC.
+
+**Why isn't the recording done by a finished package?**
+The usual one brings a sound library that needs a compiler or an installation on some systems. The four systems can record by themselves, so nothing has to be added.

@@ -61,8 +61,9 @@ def test_the_proof_tells_every_answer_and_every_error(tmp_path, monkeypatch):
     assert told["version"] == karoptimus.__version__ and told["packaged"] is False
     # The last one is the command that a timer would start. Without a choice it has nothing to do.
     assert [step["exit"] == 0 for step in told["steps"]] == [True, False, True] and told["steps"][1]["said"]
+    assert told["speech"]["error"].startswith("FileNotFoundError")      # nobody laid a recording beside the file
 
-    def broken():
+    def broken(_):
         raise OSError("no room")
     monkeypatch.setattr(proof, "answers", broken)
     proof.write(tmp_path / "b.json")

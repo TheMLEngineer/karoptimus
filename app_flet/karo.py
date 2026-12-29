@@ -4,8 +4,9 @@ writes, the facts of the report stand below it."""
 import flet as ft
 
 from app_flet import lessons, look
+from app_flet.microphone import Microphone
 from app_flet.space import ON_PHONE, missing_engine
-from app_flet.state import Line
+from app_flet.state import DEVICE, Line
 from app_flet.studio import Action
 from karoptimus.engine.diagnostics import engine_is_here
 from karoptimus.karo import teacher
@@ -31,7 +32,7 @@ class Karo:
                            vertical_alignment=ft.CrossAxisAlignment.CENTER)
         self.none = look.card(
             look.head("Karo explains your health report", 20),
-            look.body("Run a Quick Check first. It takes about 3 minutes. Then ask anything about this computer."),
+            look.body(f"Run a Quick Check first. It takes about 3 minutes. Then ask anything about this {DEVICE}."),
             ft.Row([look.primary("Run Quick Check", does(self.check), height=look.TOUCH)]), spacing=14)
         self.map = ft.Container()
         self.lines = ft.Column([], spacing=12, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
@@ -54,8 +55,9 @@ class Karo:
                                   on_submit=does(self.ask), max_length=2000, counter="")
         self.send = ft.IconButton(ft.Icons.ARROW_UPWARD, tooltip="Send", on_click=does(self.ask), width=look.TOUCH,
                                   height=look.TOUCH, bgcolor=look.ACCENT, icon_color=ft.Colors.ON_PRIMARY)
-        self.foot = ft.Container(ft.Column([self.chips, self.engine, self.get,
-                                            ft.Row([self.words, self.send], spacing=8,
+        self.mic = Microphone(app, self.words, lambda: "karo")
+        self.foot = ft.Container(ft.Column([self.chips, self.engine, self.get, self.mic.card,
+                                            ft.Row([self.words, self.mic.line, self.mic.button, self.send], spacing=8,
                                                    vertical_alignment=ft.CrossAxisAlignment.END)], spacing=12,
                                            tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH),
                                  max_width=look.READ)
@@ -127,8 +129,10 @@ class Karo:
         self.get.visible = ready and here and path is None
         if self.get.visible:
             self._offer(name)
-        self.words.visible = self.send.visible = ready and path is not None
-        self.send.disabled = state.asking or state.working is not None
+        may_ask, free = ready and path is not None, not state.asking and state.working is None
+        self.mic.sync(may_ask, free)
+        self.words.visible = self.send.visible = may_ask and not self.mic.open
+        self.send.disabled = not free
         self._map()
         self._chat()
 

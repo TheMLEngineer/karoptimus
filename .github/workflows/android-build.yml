@@ -26,6 +26,11 @@ jobs:
           distribution: temurin
           java-version: "17"
       - run: python -m pip install "flet[cli]==1.2.0"
+      # Its makers publish the engine for the microphone for computers only. Here it's built from their source.
+      - name: The engine for the microphone
+        run: |
+          python packaging/build_ears.py out/ears
+          echo "PIP_FIND_LINKS=$PWD/out/ears" >> "$GITHUB_ENV"
       # The first build fetches the Flutter version that belongs to this Flet.
       - run: flet build apk --yes --verbose --python-version 3.13 --artifact karoptimus
       - run: flet build aab --yes --verbose --python-version 3.13 --artifact karoptimus

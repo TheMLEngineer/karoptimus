@@ -8,10 +8,12 @@ The app is the window of `app_flet/` with the Android adapter of `karoptimus/ada
 | Oldest Android | 8 (API 26) |
 | Made for | Android 16 (API 36) |
 | Chips | `arm64-v8a` for phones, `x86_64` for Chromebooks and emulators |
-| Permissions | `INTERNET`, `ACCESS_NETWORK_STATE`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC` |
+| Permissions | `INTERNET`, `ACCESS_NETWORK_STATE`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`, and `RECORD_AUDIO`, which Android asks about when somebody taps the microphone |
 | Screen | turns, folds and resizes freely. The menu stands at the bottom on phones, and at the side from 600 dp on |
 
-No language model is in the app. The app downloads one only after a tap, and asks again if the line costs money by the megabyte.
+No model is in the app. The app downloads one only after a tap, and asks again if the line costs money by the megabyte.
+
+The engine that turns speech into text is in the app, because an Android app may not start programs that it has downloaded. [`packaging/build_ears.py`](../packaging/build_ears.py) builds it with Android's NDK from one exact commit of whisper.cpp, compared by its full name, and `flet build` packs it.
 
 ## Build
 
@@ -20,7 +22,7 @@ GitHub does it: [`android-build.yml`](../.github/workflows/android-build.yml) ru
 On your own machine you need Java 17 and about 10 GB of room. The first build asks you to accept Google's licenses and fetches Flutter, Android's tools and the NDK.
 
 ```bash
-uvx --python 3.13 --from "flet[cli]==1.2.0" flet build apk --python-version 3.13 --artifact karoptimus
+python packaging/build_ears.py out/ears && PIP_FIND_LINKS="$PWD/out/ears" uvx --python 3.13 --from "flet[cli]==1.2.0" flet build apk --python-version 3.13 --artifact karoptimus
 ```
 
 ## Check
@@ -29,7 +31,7 @@ uvx --python 3.13 --from "flet[cli]==1.2.0" flet build apk --python-version 3.13
 python tools/check_android.py karoptimus.apk karoptimus.aab --aapt2 "$ANDROID_HOME/build-tools/36.0.0/aapt2"
 ```
 
-It says that every native library is made for memory pages of 16 KB, also those inside zips, that the libraries of the `.apk` begin at multiples of 16 KB, and that the package asks for the four permissions above and for nothing else. For a second opinion on one library:
+It says that every native library is made for memory pages of 16 KB, also those inside zips, that the libraries of the `.apk` begin at multiples of 16 KB, and that the package asks for the five permissions above and for nothing else. For a second opinion on one library:
 
 ```bash
 readelf -lW libpython3.13.so | grep LOAD
@@ -62,7 +64,7 @@ python tools/check_android.py karoptimus-android.apk --aapt2 "$ANDROID_HOME/buil
 GitHub makes the release with the files for the other systems. The Android app follows by hand, with its line in the list of checksums. In the folder of the signed app:
 
 ```bash
-gh release download v1.2.0 --pattern SHA256SUMS.txt && sha256sum karoptimus-android.apk >> SHA256SUMS.txt && gh release upload v1.2.0 karoptimus-android.apk SHA256SUMS.txt --clobber
+gh release download v1.2.4 --pattern SHA256SUMS.txt && sha256sum karoptimus-android.apk >> SHA256SUMS.txt && gh release upload v1.2.4 karoptimus-android.apk SHA256SUMS.txt --clobber
 ```
 
 For Google Play, sign the `.aab` with the same key:
@@ -71,7 +73,7 @@ For Google Play, sign the `.aab` with the same key:
 jarsigner -keystore ~/karoptimus-android-key.jks karoptimus.aab karoptimus
 ```
 
-The number of the build has to grow with every upload to Google Play: `flet build aab --build-number 2`.
+The number of the build has to grow with every upload to Google Play. It's `build_number` in `pyproject.toml`.
 
 When you set up Play App Signing, choose [your own key](https://support.google.com/googleplay/android-developer/answer/9842756) and not one that Google makes. Then the app from the website and the one from Google Play carry the same signature, and each can update the other. With a key of Google's, people would have to remove one before they install the other.
 
@@ -88,14 +90,14 @@ Looked up on December 26, 2026. Google changes these rules, so read the linked p
 Ready:
 
 - [x] The app is made for API 36, which new apps have needed [since August 31, 2026](https://support.google.com/googleplay/android-developer/answer/11926878).
-- [x] Every native library fits memory pages of 16 KB. Four permissions, none of them for location, contacts, camera or storage.
+- [x] Every native library fits memory pages of 16 KB. Five permissions, none of them for location, contacts, camera or storage. The one for the microphone is asked for only after a tap on it.
 - [x] The guide for the key and the signed build is above.
 
 Only the owner of the account can do these:
 
 - [ ] A Play Console account, with the identity confirmed.
 - [ ] The first `.aab`, signed with the key from above.
-- [ ] The form about data safety. It asks for the address of the privacy policy, which is `https://karoptimus.com/privacy.html`, made from [PRIVACY.md](PRIVACY.md). For that form: no data collected and no data shared, as I read the definitions of Google. Read them again on the day. The clock check, the network tests and the downloads send nothing about the person, but every server sees the address of the line.
+- [ ] The form about data safety. It asks for the address of the privacy policy, which is `https://karoptimus.com/privacy.html`, made from [PRIVACY.md](PRIVACY.md). For that form: no data collected and no data shared, as I read the definitions of Google. Speech is written down on the phone and never leaves it. Read them again on the day. The clock check, the network tests and the downloads send nothing about the person, but every server sees the address of the line.
 - [ ] The [form about foreground services](https://support.google.com/googleplay/android-developer/answer/13392821), with a short video: tap on "Download", leave the app, and show that the download goes on. The type is `dataSync`.
 - [ ] The other forms: content rating, target audience, ads (none), and what the app does.
 - [ ] Icon in 512x512, a banner in 1024x500, and at least two pictures of the screen from a real phone.

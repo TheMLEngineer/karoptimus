@@ -8,7 +8,7 @@
 
 <p align="center">
 <a href="https://karoptimus.com/">Live 30s Web Check</a> ·
-<a href="https://github.com/TheMLEngineer/karoptimus/releases/tag/v1.2.0">Download v1.2.0</a> ·
+<a href="https://github.com/TheMLEngineer/karoptimus/releases/tag/v1.2.4">Download v1.2.4</a> ·
 <a href="https://karoptimus.com/sample-report.html">RTX 4090 Sample Report</a> ·
 <a href="docs/ENGINEERING_NOTES.md">Engineering Notes</a> ·
 <a href="https://karoptimus.com/portfolio/">Portfolio</a>
@@ -25,7 +25,7 @@
 <table>
 <tr>
 <td width="33%" valign="top"><h3>Everyday Certainty</h3>One button, about a minute, one answer in plain words. Every number stands next to what is usual for your chip.</td>
-<td width="33%" valign="top"><h3>1-Click Offline AI Studio</h3><code>Get</code>, then <code>Open</code>: chat, photos, pictures, clips, dictation, your own files. Larger models stay within reach, and <code>Uninstall</code> gives the room back.</td>
+<td width="33%" valign="top"><h3>1-Click Offline AI Studio</h3><code>Get</code>, then <code>Open</code>: chat, photos, pictures, clips, your own files. <b>Tap the microphone and just say it:</b> your words are written down on your own device.</td>
 <td width="33%" valign="top"><h3>Karo Visual Teacher</h3>An offline guide that draws your machine and explains your report: calm, direct, or like a coach.</td>
 </tr>
 </table>
@@ -49,16 +49,16 @@
 
 Measured in December 2026 on one laptop with an RTX 4090. How, and with which commands: [case studies](docs/case-studies.md).
 
-**How far this goes.** That laptop is **1 of 10** machines that the marks need, so every mark is still a proposal. No broken machine has been tested, only planted faults, and one of the four is simulated. Windows and macOS ran on GitHub's virtual machines. Android is a beta that has only run on emulators, and the closed test on Google Play comes next (API 36, 16 KB verified).
+**How far this goes.** That laptop is **1 of 10** machines that the marks need, so every mark is still a proposal. No broken machine has been tested, only planted faults, and one of the four is simulated. Windows and macOS ran on GitHub's virtual machines. Android is a beta that has only run on emulators, and the closed test on Google Play comes next (API 36, 16 KB verified). The microphone is made for English: it got 80 to 81 of 100 words of Indian lectures right and 90 to 93 of read sentences, but Hindi and Tamil don't come out well yet ([how that was measured](docs/case-studies.md#8-talk-instead-of-typing-december-29-2026)).
 
 ## Get started in 10 seconds
 
 | | Download | Then |
 | --- | --- | --- |
-| **Linux** | [karoptimus-linux-x64.tar.gz](https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.0/karoptimus-linux-x64.tar.gz) | unpack it and run `./install.sh`. The K stands in your apps and in the Ubuntu dock, and `uninstall.sh` takes it away again |
-| **Windows** | [karoptimus-windows-x64.zip](https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.0/karoptimus-windows-x64.zip) | unpack it and open `karoptimus.exe` |
-| **macOS**, Apple Silicon | [karoptimus-macos-arm64.zip](https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.0/karoptimus-macos-arm64.zip) | unpack it and open KarOptimus |
-| **Android** 8 or newer, beta | [karoptimus-android.apk](https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.0/karoptimus-android.apk) | open it on your phone and allow your browser to install apps |
+| **Linux** | [karoptimus-linux-x64.tar.gz](https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.4/karoptimus-linux-x64.tar.gz) | unpack it and run `./install.sh`. The K stands in your apps and in the Ubuntu dock, and `uninstall.sh` takes it away again |
+| **Windows** | [karoptimus-windows-x64.zip](https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.4/karoptimus-windows-x64.zip) | unpack it and open `karoptimus.exe` |
+| **macOS**, Apple Silicon | [karoptimus-macos-arm64.zip](https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.4/karoptimus-macos-arm64.zip) | unpack it and open KarOptimus |
+| **Android** 8 or newer, beta | [karoptimus-android.apk](https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.4/karoptimus-android.apk) | open it on your phone and allow your browser to install apps |
 | **Any browser** | [30-second web check](https://karoptimus.com/) | nothing to install, nothing is uploaded |
 
 No account, no administrator rights. Windows and macOS ask before the first start, because these two apps aren't signed yet: [what to press then](docs/INSTALL.md#the-finished-app).
@@ -71,13 +71,13 @@ No account, no administrator rights. Windows and macOS ask before the first star
 The 14 most important tests in one line on Linux. It leaves nothing behind ([Windows and macOS](docs/INSTALL.md#one-command)):
 
 ```bash
-uvx --from "karoptimus[linux] @ https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.0/karoptimus-1.2.0-py3-none-any.whl" karoptimus run --level l1
+uvx --from "karoptimus[linux] @ https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.4/karoptimus-1.2.4-py3-none-any.whl" karoptimus run --level l1
 ```
 
-Compare your downloads with [SHA256SUMS.txt](https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.0/SHA256SUMS.txt), in the folder where they are:
+Compare your downloads with [SHA256SUMS.txt](https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.4/SHA256SUMS.txt), in the folder where they are:
 
 ```bash
-curl -LO https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.0/SHA256SUMS.txt && sha256sum --check --ignore-missing SHA256SUMS.txt
+curl -LO https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.4/SHA256SUMS.txt && sha256sum --check --ignore-missing SHA256SUMS.txt
 ```
 
 All commands, the levels and the way from the source: [docs/COMMAND_LINE.md](docs/COMMAND_LINE.md).
@@ -100,7 +100,7 @@ Probes only measure. One small judge without a clock, files or chance compares t
 | Read on | What it holds |
 | --- | --- |
 | [Engineering notes](docs/ENGINEERING_NOTES.md) | why it's built this way, and where the evidence ends. Ten minutes |
-| [Case studies](docs/case-studies.md) | seven measurements with their commands, mistakes included |
+| [Case studies](docs/case-studies.md) | eight measurements with their commands, mistakes included |
 | [Explained from the ground up](docs/EXPLAIN.md) | each module, for somebody who has never seen the code |
 | [The approved spec](spec/MASTER_SPEC_MATRIX.md) | all 71 tests with their marks and planted faults |
 | [Privacy](docs/PRIVACY.md) | what leaves your computer, and when. No report ever does |

@@ -504,7 +504,7 @@ def test_only_the_drawing_files_know_flet():
                  if isinstance(node, ast.Import) for name in node.names}
         assert ("flet" in names) == (file.name in ("main.py", "look.py", "space.py", "health.py", "studio.py",
                                                    "karo.py", "sheets.py", "lessons.py", "awake.py",
-                                                   "calibration.py")), file.name
+                                                   "calibration.py", "microphone.py")), file.name
 
 
 def test_no_old_flet_and_no_blocking():

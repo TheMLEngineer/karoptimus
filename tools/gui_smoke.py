@@ -15,6 +15,9 @@ a first real question, picture or recording. The model and its engine are fetche
 model that may run slowly has the button `Download anyway`. With `--remove` it is uninstalled again, with the buttons
 that a person sees, and its room on the drive has to come back.
 
+With `--voice FILE` it talks: `Get` on the card of the microphone, a recording that takes this WAV file (16,000 samples
+a second, one channel) for the voice of a person, and the words in the message field. No real microphone is opened.
+
 With `--cold` it opens no report and shows what somebody sees after the first start. Give it an empty HOME. It says how
 long the first screen took, breaks something on purpose, and looks whether the calm card comes up.
 
@@ -24,12 +27,16 @@ and that the window's program has ended.
 
 import argparse
 import asyncio
+import math
 import os
 import shutil
 import sys
+import threading
 import time
 import traceback
-from collections.abc import Iterator
+import wave
+from collections.abc import Callable, Iterator
+from functools import partial
 from pathlib import Path
 
 import flet as ft
@@ -37,13 +44,14 @@ import flet as ft
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from app_flet import asking, karo, sheets, studio  # noqa: E402
+from app_flet import asking, karo, sheets, studio, talk  # noqa: E402
 from app_flet.look import TOUCH  # noqa: E402
 from app_flet.main import App, configure_page  # noqa: E402
 from app_flet.state import DISCOVER, MINE, Working  # noqa: E402
 from karoptimus.engine import diagnostics, glance  # noqa: E402
 from karoptimus.karo.persona import TONES  # noqa: E402
 from karoptimus.karo.teacher import LESSONS  # noqa: E402
+from karoptimus.runtimes import dictation  # noqa: E402
 
 PRESSED = (ft.FilledButton, ft.OutlinedButton, ft.TextButton, ft.IconButton, ft.Switch, ft.Dropdown, ft.TextField,
            ft.ListTile)
@@ -63,6 +71,7 @@ parser.add_argument("--sharp", action="store_true", help="pictures with twice as
 parser.add_argument("--recording", type=Path, help="for the dictation")
 parser.add_argument("--get", action="append", default=[], help="a model to fetch, open and use")
 parser.add_argument("--remove", action="store_true", help="uninstall it again after that")
+parser.add_argument("--voice", type=Path, help="a WAV file that is spoken into the message field")
 parser.add_argument("--read", type=Path, help="a folder for a model that finds texts")
 parser.add_argument("--photo", type=Path, help="for a model that sees")
 parser.add_argument("--chat", default="qwen3-14b-q4_k_m", help="the model to talk with, if it's here")
@@ -82,6 +91,36 @@ def inside(control: object) -> Iterator[ft.Control]:
 
 def is_pressed(control: ft.Control) -> bool:
     return isinstance(control, PRESSED) or (isinstance(control, ft.Container) and control.on_click is not None)
+
+
+class Voice:
+    """Somebody who speaks, for the pictures. It has everything of a recording that the window looks at."""
+    error, ended, hears, seconds = None, False, True, 7.4
+    levels = tuple(0.003 + 0.16 * abs(math.sin(place * 0.71) * math.sin(place * 0.19)) ** 1.4 for place in range(64))
+
+    def __init__(self, *_: object):
+        self.may_end = threading.Event()
+
+    def begin(self) -> None:
+        pass
+
+    def finish(self) -> str:
+        self.may_end.wait(20)
+        return "What should I cook tonight with rice, two eggs and some spinach?"
+
+    def cancel(self) -> None:
+        self.may_end.set()
+
+
+def spoken(hear: Callable[[bytes], None], go_on: Callable[[], bool]) -> None:
+    """The file as a microphone would deliver it, and as fast."""
+    with wave.open(str(asked.voice)) as file:
+        while go_on() and (piece := file.readframes(800)):
+            hear(piece)
+            time.sleep(0.05)
+    while go_on():
+        hear(bytes(1600))
+        time.sleep(0.05)
 
 
 class Walk:
@@ -236,6 +275,8 @@ class Walk:
             if control.library.is_ready(name):
                 control.open_model(name)
                 await self.look(f"open_{control.library.entries[name].get('kind', 'chat')}")
+            if name == asked.chat and control.library.is_ready(name):
+                await self.microphone(app.faces["studio"].view)
         app.go("karo")
         await self.look("karo")
         for key in LESSONS:
@@ -264,6 +305,72 @@ class Walk:
         control.show_mine()
         await self.look("light_result")
         control.set_light(False)
+
+    async def microphone(self, view: studio.ChatView) -> None:
+        """Every state of the button: the card before the first use, somebody who speaks, and the words."""
+        speech = self.control.talk
+        await asyncio.to_thread(speech.look)
+        if not speech.possible:
+            failed.append("no button for the microphone")
+            return
+        if not speech.ready:
+            await self.press(view.mic.button, talk.TITLE)
+            await self.look("mic_first")
+            await self.press(view.mic.card, "Not now")
+        make, ready, self.control.library.is_ready = speech._make, self.control.library.is_ready, lambda name: True
+        speech._make = Voice
+        try:
+            view.words.value = "I am hungry."
+            speaking = asyncio.ensure_future(self.app.do(view.mic.tap))
+            await self.until(lambda: speech.phase == talk.LISTENING, 5, "the microphone")
+            await self.look("mic_listening")
+            await view.mic.done()
+            await self.until(lambda: speech.phase == talk.WRITING, 5, "writing down")
+            await self.look("mic_writing")
+            speech._recording.may_end.set()
+            await speaking
+            await self.look("mic_words")
+        finally:
+            speech._make, self.control.library.is_ready = make, ready
+        if view.words.value != "I am hungry. What should I cook tonight with rice, two eggs and some spinach?":
+            failed.append(f"the words are wrong: {view.words.value!r}")
+        view.words.value = ""
+
+    async def speak(self) -> None:
+        """The same with the real engine and the real model, from `Get` on. Only the voice comes out of a file."""
+        app, control, speech = self.app, self.control, self.control.talk
+        speech._make = partial(dictation.Recording, record=spoken)
+        control.open_model(asked.chat if control.library.is_ready(asked.chat) else SMALL)
+        app.sync()
+        view = app.faces["studio"].view
+        if not speech.ready:
+            await self.press(view.mic.button, talk.TITLE)
+            await self.press(view.mic.card, "Get")
+            await self.until(lambda: (one := control.library.getting(speech.model)) and one.at > 0, 60, "first bytes")
+            await self.look("voice_getting")
+            await self.until(lambda: speech.ready, 600, "the voice model")
+            await self.look("voice_ready")
+        speaking = asyncio.ensure_future(app.do(view.mic.tap))
+        await self.until(lambda: speech.phase == talk.LISTENING, 20, "the microphone")
+        with wave.open(str(asked.voice)) as file:
+            await asyncio.sleep(file.getnframes() / file.getframerate() / 2)
+            await self.picture("voice_speaking", 0)
+            await asyncio.sleep(file.getnframes() / file.getframerate() / 2)
+        begun = time.monotonic()
+        await view.mic.done()
+        await speaking
+        print(f"{speech.model} wrote after {time.monotonic() - begun:.1f} s: {view.words.value!r} {self.state.message}",
+              flush=True)
+        await self.picture("voice_words")
+        if len((view.words.value or "").split()) < 5 or speech.phase:
+            failed.append(f"no words from the voice: {view.words.value!r} {self.state.message}")
+        speaking = asyncio.ensure_future(app.do(view.mic.tap))
+        await self.until(lambda: speech.phase == talk.LISTENING, 20, "the second time")
+        app.go("health")                        # nobody sees the field any more, so nobody listens
+        await speaking
+        if speech.phase or self.state.message:
+            failed.append(f"the microphone stayed open: {speech.phase} {self.state.message}")
+        view.words.value = ""
 
     async def by_hand(self) -> None:
         """The card below a result: one tap makes a file and shows a page, and a tap on the cross ends it for good."""
@@ -456,6 +563,8 @@ class Walk:
                 await self.get_and_open(name)
             if not asked.get:
                 await (self.cold() if asked.cold else self.warm())
+            if asked.voice:
+                await self.speak()
             if asked.real:
                 await self.real()
             if self.state.message:

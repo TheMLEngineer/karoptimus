@@ -49,8 +49,12 @@ six                          MIT                     2010-2024 Benjamin Peterson
 No package under the GPL, LGPL or AGPL is imported or bundled. Some tests can call programs that you installed yourself,
 such as smartctl or fio. They run as programs of their own and are never part of KarOptimus.
 
-With the first `Get` of a model for pictures, clips or recordings, the desktop programs fetch a finished program of its
-makers, together with its license text: stable-diffusion.cpp (MIT, 2023 leejet) or whisper.cpp (MIT, 2023-2026 the ggml
-authors). Neither is contained.
+With the first `Get` of a model for pictures, clips, recordings or the microphone, the desktop programs fetch a finished
+program of its makers, together with its license text: stable-diffusion.cpp (MIT, 2023 leejet) or whisper.cpp (MIT,
+2023-2026 the ggml authors). Neither is contained there. The Android app does contain whisper.cpp 1.9.6 with its ggml,
+built from the source of its makers by packaging/build_ears.py, together with its license text.
+
+The models behind the microphone are fetched with `Get` and not contained: Whisper (MIT, 2022 OpenAI) and the Silero
+voice detector (MIT, 2020 Silero Team), both in the format of whisper.cpp.
 
 No language model is contained. Each one that you download comes from its own publisher, under its own license.

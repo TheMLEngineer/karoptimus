@@ -10,10 +10,10 @@ Python, the window and the engine for language models are inside. No AI model is
 
 | System | File | First start |
 | --- | --- | --- |
-| Linux, 64-bit PC | [karoptimus-linux-x64.tar.gz](https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.0/karoptimus-linux-x64.tar.gz) | unpack it and run `./install.sh` in its folder |
-| Windows, 64-bit PC | [karoptimus-windows-x64.zip](https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.0/karoptimus-windows-x64.zip) | unpack it and start `karoptimus.exe` |
-| macOS with Apple Silicon | [karoptimus-macos-arm64.zip](https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.0/karoptimus-macos-arm64.zip) | unpack it and open KarOptimus |
-| Android 8 or newer, beta | [karoptimus-android.apk](https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.0/karoptimus-android.apk) | open it on your phone, see [below](#install-and-remove-on-android) |
+| Linux, 64-bit PC | [karoptimus-linux-x64.tar.gz](https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.4/karoptimus-linux-x64.tar.gz) | unpack it and run `./install.sh` in its folder |
+| Windows, 64-bit PC | [karoptimus-windows-x64.zip](https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.4/karoptimus-windows-x64.zip) | unpack it and start `karoptimus.exe` |
+| macOS with Apple Silicon | [karoptimus-macos-arm64.zip](https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.4/karoptimus-macos-arm64.zip) | unpack it and open KarOptimus |
+| Android 8 or newer, beta | [karoptimus-android.apk](https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.4/karoptimus-android.apk) | open it on your phone, see [below](#install-and-remove-on-android) |
 
 The apps for Windows and macOS aren't signed yet, so both ask before the first start. Compare the checksum first, as [described below](#check-the-sha-256-first).
 
@@ -59,7 +59,7 @@ Delete the folder on Windows, or move the app to the Trash on a Mac. What it sav
 You need [uv](https://docs.astral.sh/uv/getting-started/installation/) or [pipx](https://pipx.pypa.io/), and Python 3.12 or newer. uv fetches Python itself if it's missing. This runs the quick check and installs nothing for good. It reads the hardware and downloads no model:
 
 ```bash
-uvx --from "karoptimus[linux] @ https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.0/karoptimus-1.2.0-py3-none-any.whl" karoptimus run --level l1
+uvx --from "karoptimus[linux] @ https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.4/karoptimus-1.2.4-py3-none-any.whl" karoptimus run --level l1
 ```
 
 On Windows write `windows` instead of `linux`, on a Mac `macos`.
@@ -71,19 +71,19 @@ The AI engine, llama.cpp, comes in several builds. The one on PyPI is source cod
 **Linux:**
 
 ```bash
-uv tool install --index https://abetlen.github.io/llama-cpp-python/whl/vulkan "karoptimus[linux,gui,ai] @ https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.0/karoptimus-1.2.0-py3-none-any.whl"
+uv tool install --index https://abetlen.github.io/llama-cpp-python/whl/vulkan "karoptimus[linux,gui,ai] @ https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.4/karoptimus-1.2.4-py3-none-any.whl"
 ```
 
 **Windows:**
 
 ```bash
-uv tool install --index https://abetlen.github.io/llama-cpp-python/whl/vulkan "karoptimus[windows,gui,ai] @ https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.0/karoptimus-1.2.0-py3-none-any.whl"
+uv tool install --index https://abetlen.github.io/llama-cpp-python/whl/vulkan "karoptimus[windows,gui,ai] @ https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.4/karoptimus-1.2.4-py3-none-any.whl"
 ```
 
 **macOS with Apple Silicon:**
 
 ```bash
-uv tool install --index https://abetlen.github.io/llama-cpp-python/whl/metal "karoptimus[macos,gui,ai] @ https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.0/karoptimus-1.2.0-py3-none-any.whl"
+uv tool install --index https://abetlen.github.io/llama-cpp-python/whl/metal "karoptimus[macos,gui,ai] @ https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.4/karoptimus-1.2.4-py3-none-any.whl"
 ```
 
 Then there are three commands:
@@ -97,7 +97,7 @@ Then there are three commands:
 **With pipx** the same package is one line too:
 
 ```bash
-pipx install --pip-args="--extra-index-url https://abetlen.github.io/llama-cpp-python/whl/vulkan" "karoptimus[linux,gui,ai] @ https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.0/karoptimus-1.2.0-py3-none-any.whl"
+pipx install --pip-args="--extra-index-url https://abetlen.github.io/llama-cpp-python/whl/vulkan" "karoptimus[linux,gui,ai] @ https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.4/karoptimus-1.2.4-py3-none-any.whl"
 ```
 
 ## The extras
@@ -128,9 +128,19 @@ No model is ever inside. `run --download-ref-model`, `fetch`, `setup --download`
 | Chat, code, reasoning, questions about a photo ([llama.cpp](https://github.com/ggml-org/llama.cpp)) | yes | yes | yes |
 | Search by meaning in a folder of your own texts (llama.cpp too) | yes | yes | yes |
 | Pictures and short clips ([stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp)) | yes | yes | yes, from macOS 15 on |
-| Recordings into text ([whisper.cpp](https://github.com/ggml-org/whisper.cpp)) | yes | yes | not yet: its makers publish no program for it |
+| Talk instead of typing, with the microphone ([whisper.cpp](https://github.com/ggml-org/whisper.cpp)) | yes | yes | yes |
+| Recordings into text (whisper.cpp too) | yes | yes | not yet: its makers publish no program for it |
 
-All three engines are under the MIT license. Where a kind can't run, the app shows no button for it. Recordings are written down by the processor. That took 14 to 37 seconds for 11 seconds of speech on the one laptop that was measured. `.wav`, `.mp3`, `.flac` and `.ogg` always work, and `.m4a` needs a converter such as `ffmpeg` on Linux and Windows.
+All three engines are under the MIT license. Where a kind can't run, the app shows no button for it. Recordings are written down by the processor. That took 14 to 37 seconds for 11 seconds of speech on the one laptop that was measured. `.wav`, `.mp3`, `.flac` and `.ogg` always work, and `.m4a` needs a converter such as `ffmpeg` on Linux and Windows. On Android there are chats, and the microphone for them.
+
+### Talk instead of typing
+
+A microphone stands beside every message field, in AI Studio and in Karo. Tap it, speak, and tap the tick. Your words appear in the field, so you can read them before you send them. On a computer `Ctrl` or `⌘` and `D` does the same.
+
+- **The first tap** offers a download of 33 to 276 MB. The app chooses the size that suits your machine, and it's needed once. Then everything works offline.
+- **English works best.** Hindi, Tamil and many other languages don't come out well yet. [How well it was measured](case-studies.md#8-talk-instead-of-typing-december-29-2026).
+- **Your voice stays with you.** It's never saved and never sent. [The privacy policy](PRIVACY.md#the-microphone) says when the microphone is open.
+- **If nothing is heard:** on Windows look into **Settings**, **Privacy & security**, **Microphone**, on a Mac into **System Settings**, **Privacy & Security**, **Microphone**, and on Android into the permissions of the app. On Linux the app needs `arecord`, `parecord` or `pw-record`, and every usual desktop has one of them.
 
 The same on the command line, for example:
 
@@ -145,28 +155,28 @@ Each release has a file `SHA256SUMS.txt`. One line fetches it and compares. Run 
 On Linux, it has to say `OK`:
 
 ```bash
-curl -LO https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.0/SHA256SUMS.txt && sha256sum --check --ignore-missing SHA256SUMS.txt
+curl -LO https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.4/SHA256SUMS.txt && sha256sum --check --ignore-missing SHA256SUMS.txt
 ```
 
 On a Mac, it has to say `OK`:
 
 ```bash
-curl -LO https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.0/SHA256SUMS.txt && shasum -a 256 --check --ignore-missing SHA256SUMS.txt
+curl -LO https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.4/SHA256SUMS.txt && shasum -a 256 --check --ignore-missing SHA256SUMS.txt
 ```
 
 On Windows, in PowerShell, it has to say `True`:
 
 ```powershell
-Invoke-WebRequest https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.0/SHA256SUMS.txt -OutFile SHA256SUMS.txt -UseBasicParsing; (Get-FileHash karoptimus-windows-x64.zip).Hash -in (-split (Get-Content SHA256SUMS.txt -Raw))
+Invoke-WebRequest https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.4/SHA256SUMS.txt -OutFile SHA256SUMS.txt -UseBasicParsing; (Get-FileHash karoptimus-windows-x64.zip).Hash -in (-split (Get-Content SHA256SUMS.txt -Raw))
 ```
 
 To fetch the wheel as well, for an installation from your disk:
 
 ```bash
-curl -LO https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.0/karoptimus-1.2.0-py3-none-any.whl
+curl -LO https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.4/karoptimus-1.2.4-py3-none-any.whl
 ```
 
-A wheel can then be installed from your disk: write its full path instead of the address, such as `"karoptimus[linux] @ file:///full/path/to/karoptimus-1.2.0-py3-none-any.whl"`.
+A wheel can then be installed from your disk: write its full path instead of the address, such as `"karoptimus[linux] @ file:///full/path/to/karoptimus-1.2.4-py3-none-any.whl"`.
 
 The sum proves that the file arrived whole and is the one of the release. It doesn't prove who made it. The files aren't signed yet.
 

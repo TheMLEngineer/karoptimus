@@ -10,6 +10,8 @@ Real runs, with what was expected before and what came out. One machine so far: 
 | [4](#4-the-engines-own-exam-and-four-people-at-once-gpu-05-and-ai-07-december-27-2026) | Does the card compute what the AI engine asks for, and for four people at once? | 23,275 of 23,275 cases, and four complete answers |
 | [5](#5-one-note-in-three-voices-december-27-2026) | Does Karo keep to the facts, whatever its tone, and does it call anybody? | Three answers with the same numbers, and 0 connections to the outside |
 | [6](#6-from-get-to-the-first-answer-december-28-2026) | Does one tap really end in an AI that works, and is the card empty afterwards? | Six kinds of work in the app, 0 connections to the outside, 0 MB left on the card |
+| [7](#7-every-layer-once-december-2026) | Where does each result on the website come from? | 25 tests, each with its run and its day |
+| [8](#8-talk-instead-of-typing-december-29-2026) | Does the app understand people who speak to it, and does the sound stay on the machine? | English yes, on all four systems, with 0 connections to the outside. Hindi and Tamil not yet |
 
 ## 1. Is the speed forecast true? Qwen3 14B, December 26, 2026
 
@@ -197,7 +199,7 @@ KAROPTIMUS_STATE="$(mktemp -d)" python tools/gui_smoke.py mine.zip pictures --ge
 | GPU-04 | OK | 0 errors, in 30 bursts of full work | the part GPU alone, December 27 |
 | MIX-01 | OK | 0 errors, in 15 minutes of full load | the one-hour run, December 25 |
 | VRAM-02 | OK | 0 wrong bits, in 10.5 GB | the quick check, December 29 |
-| VRAM-04 | OK | 516 GB/s, 90% of its rating | the quick check, December 29 |
+| VRAM-04 | OK | 504 GB/s, 88% of its rating | the quick check, December 29 |
 | RAM-02 | OK | 0 wrong bits, in 4.3 GB after 4 minutes | the part Memory alone, December 25 |
 | VRAM-01 | OK | 12.3 GB free, of 17.2 GB | the quick check, December 29 |
 | VRAM-05 | OK | 1% slower, at most, up to 11.3 GB | the one-hour run, December 25 |
@@ -213,13 +215,13 @@ KAROPTIMUS_STATE="$(mktemp -d)" python tools/gui_smoke.py mine.zip pictures --ge
 | PCIE-04 | OK | 0 repeats, in 47 GB moved | the one-hour run, December 25 |
 | NIC-05 | OK | 0 connections, in 346 looks, one every 50 ms | a longer talk with Karo, December 26, as told in study 5 |
 | NIC-04 | OK | 0 open doors, among all AI programs | the one-hour run, December 25 |
-| AI-01 | OK | 101% of its forecast, 552 tokens per second | the quick check, December 29 |
+| AI-01 | OK | 101% of its forecast, 545 tokens per second | the quick check, December 29 |
 | AI-02 | OK | 20 of 20, answers equal | the quick check, December 29 |
 | AI-04 | OK | 20 of 20, starts, and all memory came back | the part AI answers alone, December 27 |
 
 **What the notes mean.** Three of the 25 aren't OK, and the page shows them too. COOL-03: the processor touched its heat limit during the check, which most thin laptops do at full load. PWR-04: the battery holds 72% of what it held when it was new, and the mark is 80%. SSD-04: a file written long ago was read at 0.61 times the speed of a fresh one.
 
-**What this doesn't show.** One laptop, on the days named. Another machine gives other numbers, and this one gave other numbers on other days: in 23 quick checks between December 25 and 29, AI-01 lay between 408 and 552 tokens per second. An OK always covers what the test looked at and for how long, and nothing beyond that.
+**What this doesn't show.** One laptop, on the days named. Another machine gives other numbers, and this one gave other numbers on other days: in 24 quick checks between December 25 and 29, AI-01 lay between 408 and 552 tokens per second. An OK always covers what the test looked at and for how long, and nothing beyond that.
 
 **How to repeat it.** The quick check takes under a minute, and a single part between a few minutes and an hour:
 
@@ -229,4 +231,43 @@ karoptimus run --level l1 --html
 
 ```bash
 karoptimus run --level l2 --part Cooling --html
+```
+
+## 8. Talk instead of typing, December 29, 2026
+
+**The question.** A microphone beside the message field saves typing, if it understands what people say. Which speech model is good enough, for which machine? And does the sound really stay there?
+
+**What was done.** Three sizes of Whisper wrote down 30 pieces of lectures in Indian English (from [NPTEL](https://github.com/AI4Bharat/NPTEL2020-Indian-English-Speech-Dataset)) and 20 sentences that were read aloud in American English (from [FLEURS](https://huggingface.co/datasets/google/fleurs)), on the processor of the laptop. A word counts as wrong if it's another one, missing, or too many. The graphics card isn't used, because it belongs to the AI that answers.
+
+| Model | Download | Indian lectures | American sentences | Time for one piece |
+| --- | --- | --- | --- | --- |
+| Whisper Tiny | 33 MB | 73% right | 85% right | under 1 s |
+| Whisper Base | 61 MB | 80% right | 90% right | 1 s |
+| Whisper Small | 276 MB | 81% right | 93% right | 3 to 4 s |
+
+So a PC with 12 cores and 12 GB of memory gets Small, other computers and fast phones get Base, and slower phones get Tiny. The lectures are free speech from large rooms, full of technical words, and their written form isn't free of mistakes either.
+
+**Other languages.** In Hindi and Tamil, 20 sentences each, Small got 32% and 27% of the words right, and the two smaller ones practically none. That isn't usable, and the app says so before anybody downloads it.
+
+**On four systems.** One known recording, 11 seconds of a speech from 1961, went into the real input, and the real app had to write it down:
+
+| System | How the sound got in | Result |
+| --- | --- | --- |
+| Linux, GitHub's machine | through a sound device that reads a file | every word right, 7 s after the end |
+| Windows, GitHub's machine | through a virtual sound cable | every word right, 6 s |
+| macOS, GitHub's machine | through a virtual sound cable | every word right, 12 s |
+| Android 17, emulated phone | into the microphone of the emulator, by hand through the app's own button | every word right, about 6 s, and the AI answered it |
+
+NIC-05 looked at the connections between 268 and 364 times on the first three, after it had caught one that it planted itself: 0 connections to the outside.
+
+**What isn't written down.** Silence, a fan, white noise, the hum of the mains and typing on a keyboard: nothing was written down for any of them. Without the small model that first looks for a voice, this kind of AI likes to add a "Thank you." that nobody said.
+
+**What surprised us.** Windows refused the microphone on GitHub's machine without a question, because its privacy settings had never been asked there. The first version could only say that something went wrong. Now the app names the place in the settings. And the library that its makers publish for the Mac calls itself `1.9.6-dev` instead of `1.9.6`, so the app refused it at first.
+
+**What this doesn't show.** Real microphones in real rooms. The recordings came out of files, and nobody has tried a real phone, a real Mac or a real Windows PC yet. 50 pieces of English are few, too: another choice would move these numbers by a few points.
+
+**How to repeat it** on a machine whose sound output leads into its own input:
+
+```bash
+python tools/try_microphone.py --wired
 ```

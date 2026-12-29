@@ -2,6 +2,7 @@
 
 The window comes up as always. Then it starts the command line in the same way as a real run does, writes what came out
 into that file, and closes. A packaged app has no Python beside it, so nobody could ask it these things from outside.
+What it shall write down lies beside that file, with the ending .wav.
 """
 
 import importlib
@@ -10,15 +11,18 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
+import wave
 from pathlib import Path
 
 from app_flet.jobs import COMMAND
 from karoptimus import __version__
 from karoptimus.adapters.process import packaged
 from karoptimus.adapters.shared import models
+from karoptimus.adapters.shared.microphone import RATE, WIDTH, GoOn, Hear
 from karoptimus.engine import atomic, scheduler
 from karoptimus.karo.worker import new_worker
-from karoptimus.runtimes import manager
+from karoptimus.runtimes import dictation, manager
 from karoptimus.runtimes.worker import Child, EngineWorker
 
 STEPS = (("verify-detector",), ("demo", "--out", "demo.zip"), ("replay", "demo.zip"),
@@ -93,6 +97,34 @@ def chat() -> dict:
         return {"error": f"{type(error).__name__}: {error}"[:500]}
 
 
+def recorded(file: Path) -> bytes:
+    """What a microphone would have delivered while somebody said this."""
+    with wave.open(str(file)) as opened:
+        if (opened.getframerate(), opened.getsampwidth(), opened.getnchannels()) != (RATE, WIDTH, 1):
+            raise ValueError("the recording has another form than a microphone gives")
+        return opened.readframes(opened.getnframes())
+
+
+def speech(file: Path) -> dict:
+    """The engine and the model behind the microphone, fetched and used as by the button, in a worker of this very app.
+    Only the sound comes out of a file, because a machine that tests an app has nobody who speaks."""
+    try:
+        entry, sound, spoken = dictation.ENTRIES[dictation.BASE], recorded(file), threading.Event()
+        if (done := manager.get(entry)).status != "ok":
+            return {"error": f"{done.status}: {done.detail}"}
+
+        def record(hear: Hear, go_on: GoOn) -> None:
+            hear(sound)
+            spoken.set()
+        one = dictation.Recording(entry, record=record)
+        one.begin()
+        spoken.wait(60)
+        return {"said": one.finish(), "door": one.proof().status, "button": dictation.possible(),
+                "chosen": dictation.chosen_here()}
+    except Exception as error:
+        return {"error": f"{type(error).__name__}: {error}"[:500]}
+
+
 def background(folder: Path) -> dict:
     """What a timer would start, without a word from this window: only what the timer itself hands down. Everything is
     off here, so the right answer is OFF."""
@@ -108,7 +140,7 @@ def background(folder: Path) -> dict:
     return {"command": "a timer", "exit": done.returncode, "said": (done.stdout + done.stderr)[-3000:]}
 
 
-def answers() -> dict:
+def answers(recording: Path) -> dict:
     steps = []
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         for step in STEPS:
@@ -117,14 +149,14 @@ def answers() -> dict:
             steps.append({"command": " ".join(step), "exit": done.returncode,
                           "said": (done.stdout + done.stderr)[-3000:]})
         steps.append(background(Path(folder)))
-        engines = studio(Path(folder))
+        engines, heard = studio(Path(folder)), speech(recording)
     return {"version": __version__, "packaged": packaged(), "ai_engine": engine(), "graphics": graphics(),
-            "studio": engines, "chat": chat(), "steps": steps}
+            "studio": engines, "speech": heard, "chat": chat(), "steps": steps}
 
 
 def write(file: Path) -> None:
     try:
-        found = answers()
+        found = answers(file.with_suffix(".wav"))
     except Exception as error:
         found = {"error": f"{type(error).__name__}: {error}"}
     atomic.write(file, json.dumps(found, indent=1))      # whoever waits for it never reads half of it

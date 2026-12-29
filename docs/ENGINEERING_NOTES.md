@@ -95,7 +95,7 @@ The pattern is worth more than the list: a bare number would have passed in most
 
 ## How the checker itself is checked
 
-- About 2,900 tests run without a graphics card on Linux, Windows and macOS. None is skipped or expected to fail.
+- About 3,000 tests run without a graphics card on Linux, Windows and macOS. None is skipped or expected to fail.
 - `pytest -m hardware` and `pytest -m live` use the real card, real models and a real browser.
 - `tools/sabotage.py` breaks a copy of the code in ten places. The tests have to notice each one.
 - `tests/test_security.py` looks through every public file for private things, and tries damaged bundles, wrong addresses and hanging programs.
@@ -106,6 +106,7 @@ The pattern is worth more than the list: a bare number would have passed in most
 - **No broken hardware.** Only planted faults were caught.
 - **Windows and macOS** ran on GitHub's virtual machines. Heat, battery, fans and drive health of a real PC or Mac are unproven there.
 - **Android** ran on emulators only.
+- **The microphone** was tried with recordings that a machine played into the input: on GitHub's Windows and Mac through a virtual sound card, on an emulated phone, and on Linux through a file. Nobody has judged it with real rooms and real voices on all four yet.
 - **A single machine at a time.** There is no scheduler, no fleet view and no test of the links between machines. A fleet would need all three, and statistics over many machines instead of marks from one.
 
 ## Who did what

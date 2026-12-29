@@ -487,3 +487,10 @@ def test_the_words_on_the_shield_are_measured():
     """"0 bytes sent online" stands on every workspace, so it has to come from the proof and not from a wish."""
     text = (ROOT / "app_flet" / "studio.py").read_text(encoding="utf-8")
     assert "0 bytes sent online" in text and re.search(r"egress", text) and workspace.KEEP_DAYS == 7
+
+
+def test_what_the_app_asks_for_never_pushes_the_first_answer_off_the_screen():
+    """On a phone the card is taller than the answer. The page follows the newest line, but not this one."""
+    text = (ROOT / "app_flet" / "studio.py").read_text(encoding="utf-8")
+    assert "self.calibration.show(asks)" in text
+    assert "self.scroll.auto_scroll = not turns, bool(turns) and not asks" in text

@@ -16,6 +16,7 @@ KarOptimus is a source-available project by Karthikeyan Muthu, free for personal
 | Names of programs that hold much memory | to tell you what to close | they're inside a report that you share. `--no-program-names` leaves them out |
 | Questions to the assistant Karo and its answers | Karo is a language model that runs on your own device | nowhere |
 | What you do in AI Studio: chats, photos, recordings and texts that you open, pictures and clips that you make | the models there run on your own computer too. Chats and texts are gone when you close their tab. Pictures and clips lie in the folder of the app for 7 days, and longer only if you save them | nowhere, unless you save or share something yourself |
+| What you say into the microphone | to turn it into text for the field where you tapped the microphone. A program on your own device does that. The sound is only ever in the memory and never becomes a file, and it's gone as soon as the text is there | nowhere |
 
 A report never holds your name, your user name, the name of your computer, a serial number, a location or a list of your files.
 
@@ -30,7 +31,7 @@ Whoever answers a connection sees the internet address of your line, as with eve
 | Only if you start the tests of the network or the long check | Small echo requests to your own router (NIC-03) | your router, at home | don't start these tests, or use offline mode |
 | Only if you start the tests of the network or the long check | One connection that is opened and closed again without content. It's a planted fault: the program must notice its own connection (NIC-05) | `www.cloudflare.com` | don't start these tests, or use offline mode. There the fault is planted without a packet |
 | Only after you tap `Get`, or type that you want a model | The files of the model. Their SHA-256 is compared before they're used | `huggingface.co` and its storage servers | don't download a model |
-| Only on a PC, with the first `Get` of a model for pictures, clips or recordings | The engine that runs it: stable-diffusion.cpp or whisper.cpp, an exact release whose SHA-256 is compared | `github.com` and its storage servers | don't get such a model |
+| Only on a PC, with the first `Get` of a model for pictures, clips, recordings or the microphone | The engine that runs it: stable-diffusion.cpp or whisper.cpp, an exact release whose SHA-256 is compared | `github.com` and its storage servers | don't get such a model |
 | Only on a PC, when the window is opened for the first time | Flet, the toolkit of the window, loads its own window program once | `github.com` | use the command line, which needs no window |
 
 Some buttons open a page in your own browser: how to share a report, the form for one, "Report a problem" or the page of the project at `github.com`, or this policy at `karoptimus.com`. Your browser asks for that page, and the program adds nothing about you or your device to the address.
@@ -60,8 +61,17 @@ The website is served by GitHub Pages. Like every web server, GitHub sees your i
 | `INTERNET` | the connections in the table above, and nothing else |
 | `ACCESS_NETWORK_STATE` | to see whether a large download would run over Wi-Fi or cost you money |
 | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC` | to let a download that you started go on while you use another app |
+| `RECORD_AUDIO` | to hear what you say after you tap the microphone. Android asks you the first time, and everything else in the app works without it |
 
-The app asks for no access to your location, contacts, camera, microphone, photos, files or phone number, and it doesn't read an advertising ID. For the data safety form of Google Play this means: no data collected and no data shared.
+The app asks for no access to your location, contacts, camera, photos, files or phone number, and it doesn't read an advertising ID. For the data safety form of Google Play this means: no data collected and no data shared.
+
+## The microphone
+
+It's closed until you tap it, on every system. It opens for the field that you see, for two minutes at most, and it closes when you tap the tick or the cross, open another page of the app, start a check, or leave the app on a phone. Newer systems show a sign of their own while it's open.
+
+The words appear in the message field. Nothing is sent to an AI before you press `Send`, and that AI runs on your device too. While your words are written down, the test NIC-05 counts the connections of the program that does it, and the right number is 0.
+
+You can take the permission back at any time: in the settings of your system, under privacy and microphone.
 
 ## Sharing is up to you
 

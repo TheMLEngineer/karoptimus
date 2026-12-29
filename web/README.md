@@ -12,11 +12,12 @@ On Windows the program is called `python`. Then open <http://localhost:8080>. We
 
 | File | What it is |
 | --- | --- |
-| `index.html` | the whole product page, in this order: the 30-second check, what it's for with Karo's three voices, the app in three pictures, the kinds of AI, how it works, the evidence, every layer with its measured results and the list of all 71 tests, the downloads, and two ways to help |
+| `index.html` | the whole product page, in this order: the 30-second check, what it's for with Karo's three voices, the app in three pictures, the microphone, the kinds of AI, how it works, the evidence, every layer with its measured results and the list of all 71 tests, the downloads, and two ways to help |
 | `privacy.html` | the privacy policy, made from `docs/PRIVACY.md` |
 | `sample-report.html` | a real report from an RTX 4090 laptop: the page of `docs/` as a part of this site, with the bar, the way back and always dark. `tools/sample_report.py` makes both |
 | `KarOptimus-flow-chart.png` | the flow chart, the same file as in `spec/` |
 | `og-card.png`, `apple-touch-icon.png`, `favicon.svg` | the picture next to a shared link and the icons, drawn by `tools/draw_cards.py` from the letter K in `karoptimus/report/mark.py` |
+| `talk-tap.webp`, `talk-speak.webp`, `talk-read.webp` | the microphone in the Android app, photographed on an emulated phone while a public test recording was played into it |
 | `app-health.webp`, `app-studio.webp`, `app-chat.webp` | the window, photographed by `tools/gui_smoke.py --sharp` on the RTX 4090 laptop |
 | `check/` | the old addresses. Each page there leads to the new one |
 | `robots.txt` | lets search engines and messengers read everything, so that a shared link shows its picture |

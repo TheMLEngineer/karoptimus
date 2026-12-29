@@ -17,8 +17,16 @@ from pathlib import Path
 
 from app_flet import jobs
 from app_flet.jobs import CANCELLED, InnerJob, Job, Mailbox
-from app_flet.library import REFERENCE, Library, NoRoom, Speeds, title_of  # noqa: F401 (the window takes NoRoom here)
+from app_flet.library import (  # noqa: F401 (the window takes NoRoom here)
+    REFERENCE,
+    Library,
+    NoRoom,
+    Speeds,
+    title_of,
+    told_size,
+)
 from app_flet.state import DISCOVER, LEVELS, SPACES, Line, State, Working
+from app_flet.talk import Talk
 from app_flet.workspace import Desk, Tab
 from karoptimus.adapters import here
 from karoptimus.engine import atomic, bundle, diagnostics, glance, matcher, scheduler, setup, spill
@@ -32,6 +40,7 @@ from karoptimus.registry import load as registry
 from karoptimus.registry.help import installed_help, installed_reasons
 from karoptimus.registry.models import installed_companions, installed_models
 from karoptimus.report import html
+from karoptimus.runtimes import dictation
 
 WHOLE = ("L1_SMOKE", "L3_SOAK", "L4_BURN_IN")       # a report of one part doesn't say which AI fits
 OFFLINE = "Offline mode is on, so nothing is fetched. Its switch is in the settings."
@@ -64,7 +73,7 @@ class Control:
                  metered: Callable[[], bool | None] = here.metered,
                  heavy_write_gb: Callable[[], float | None] = here.heavy_write_gb, timers: Callable | None = None,
                  this_machine: Callable[[], str] = here.system.processor, library: Callable[..., Library] = Library,
-                 desk: Callable[..., Desk] = Desk,
+                 desk: Callable[..., Desk] = Desk, talk: Callable[..., Talk] = Talk,
                  look_at_ram: Callable[[float | None], spill.RamLook | None] = _look_at_ram):
         self._catalog = registry.installed()
         self._part_of = {test["id"]: test["part"] for test in self._catalog["tests"]}
@@ -99,6 +108,7 @@ class Control:
         place, speeds = self._folder.parent, Speeds(self._folder.with_name("speeds.json"))
         self.library = library(self._models, speeds, self.mail.put, place / "own_models.json", metered=self._metered)
         self.desk = desk(self._models, place / "made", speeds, self._taken)
+        self.talk = talk(self.library, self._models, lambda: self.state.working is not None)
 
     def part_named(self, letters: str) -> str | None:
         """"COOL" is how Pulse says "Cooling"."""
@@ -189,6 +199,7 @@ class Control:
         self.state.working, self.state.message, self.state.space = working, "", "health"
         self.library.pause()                # a download would falsify the numbers. It goes on afterwards
         try:
+            await self.talk.leave()
             await self.unload()             # the run would end them anyway. This way they go politely
             await self.desk.free_all()
             self._job = jobs.start(arguments, self.mail.put, self._command)
@@ -254,6 +265,8 @@ class Control:
     async def uninstall(self, name: str) -> None:
         """First off the card, then off the drive."""
         entry = self.library.entries[name]
+        if name in dictation.ENTRIES:
+            await self.talk.leave()
         if name in self.karo_names() and self._talk:
             await self.unload()
         await self.close_tab(name)
@@ -262,7 +275,7 @@ class Control:
         self._karo_model = None
         self.state.message = (f"{title_of(entry)} is no longer on the list. Your file is where it was."
                               if "path" in entry else
-                              f"{title_of(entry)} is uninstalled. {freed / 1e9:.1f} GB are free again.")
+                              f"{title_of(entry)} is uninstalled. {told_size(freed)} are free again.")
 
     def cancel(self) -> None:
         if self._job and self.state.working and not self.state.working.cancelling:
@@ -272,7 +285,8 @@ class Control:
 
     def left_the_screen(self) -> None:
         """Only phones call this. Android slows down an app that nobody sees, so the speeds of a run would be wrong.
-        Then no verdict is better than a wrong one. A download goes on."""
+        Then no verdict is better than a wrong one. A download goes on. The microphone never does."""
+        self.talk.cancel()
         working = self.state.working
         if working and not working.cancelling:
             working.left = True
@@ -332,6 +346,9 @@ class Control:
         title = self.library.entries[name].get("name", name)
         if status in WHY_NOT:
             self.state.message = WHY_NOT[status].format(title=title, detail=_plain(letter["detail"]).rstrip("."))
+        elif status == "ok" and name in dictation.ENTRIES:
+            if self.state.space == "health":        # the other two show it where the person asked for it
+                self.state.message = "The microphone is ready. It stands beside the message field."
         elif status == "ok" and self.state.space != "studio":
             self.state.message = f"{title} is ready." if name in self.karo_names() else \
                 f"{title} is ready. Open it in AI Studio."
@@ -456,6 +473,11 @@ class Control:
                       if test["status"] == status), None)
         code = suspect if suspect in installed_help() else codes.get(first)
         return (code, installed_help()[code]) if code else None
+
+    @property
+    def place(self) -> str:
+        """What stands on the screen, as the microphone names its fields."""
+        return f"studio/{self.state.studio}" if self.state.space == "studio" else self.state.space
 
     def show(self, space: str) -> None:
         """Somebody chose one of the three spaces. Health, tapped again, leads back to its first screen."""
@@ -643,6 +665,7 @@ class Control:
 
     def close(self) -> None:
         """The window closes. Nothing of us may stay behind on the card."""
+        self.talk.close()
         self.library.close()
         self.library.go_on()
         if self._job:

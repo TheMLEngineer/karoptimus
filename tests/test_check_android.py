@@ -21,6 +21,7 @@ uses-permission: name='android.permission.INTERNET'
 uses-permission: name='android.permission.ACCESS_NETWORK_STATE'
 uses-permission: name='android.permission.FOREGROUND_SERVICE'
 uses-permission: name='android.permission.FOREGROUND_SERVICE_DATA_SYNC'
+uses-permission: name='android.permission.RECORD_AUDIO'
 uses-permission: name='com.karoptimus.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'
 """
 

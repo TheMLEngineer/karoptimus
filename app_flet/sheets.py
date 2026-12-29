@@ -9,7 +9,7 @@ import flet as ft
 
 from app_flet import look
 from app_flet.space import LICENSE, ON_PHONE, SHARE
-from app_flet.state import ALL, LEVELS
+from app_flet.state import ALL, DEVICE, LEVELS
 from karoptimus import __version__
 from karoptimus.engine import diagnostics, kinds, reference, scheduler
 from karoptimus.registry.help import installed_reasons
@@ -25,7 +25,7 @@ PART_ICONS = {"Power and battery": ft.Icons.BATTERY_CHARGING_FULL, "Cooling": ft
               "SSD": ft.Icons.STORAGE, "Links": ft.Icons.CABLE, "Network": ft.Icons.LAN_OUTLINED,
               "System and drivers": ft.Icons.SETTINGS_SUGGEST_OUTLINED, "AI answers": ft.Icons.AUTO_AWESOME_OUTLINED,
               "Training": ft.Icons.MODEL_TRAINING, "Everything at once": ft.Icons.ALL_INCLUSIVE}
-JOBS = {"pulse": ("Startup Pulse", "30 seconds. Is this computer as good as on its best day?"),
+JOBS = {"pulse": ("Startup Pulse", f"30 seconds. Is this {DEVICE} as good as on its best day?"),
         "quick": ("Quick Check", "About 3 minutes"),
         "deep": ("Deep check", "Cooling and memory, up to an hour"),
         "notify": ("Notifications", "Smart tells you about a new problem at once")}
@@ -35,7 +35,7 @@ PHONE = "Android lets no app do this by itself. KarOptimus tells you what is due
 NETWORK = ("Each check asks two public servers for the time, unless offline mode is on. The network tests load a "
            "public file. No report, no question and no picture is ever sent.")
 KEYS = (("Health, AI Studio, Karo", "Ctrl or ⌘ + 1, 2, 3"), ("Run Quick Check", "Ctrl or ⌘ + R"),
-        ("Open a report", "Ctrl or ⌘ + O"), ("Settings", "Ctrl or ⌘ + ,"))
+        ("Talk to an AI, and done", "Ctrl or ⌘ + D"), ("Open a report", "Ctrl or ⌘ + O"), ("Settings", "Ctrl or ⌘ + ,"))
 CURVES = {"cpu": "#2997ff", "gpu0": "#ff8a4c", "gpu1": "#00c49f", "machine": "#e0a526"}
 CURVES_LIGHT = {"cpu": "#0071e3", "gpu0": "#d65a18", "gpu1": "#00856b", "machine": "#a06f00"}
 
@@ -61,7 +61,7 @@ def more_checks(app: App) -> ft.AlertDialog:
                               leads(app.control.pulse), "30 s"))
     return look.sheet("More checks", [
         ft.Column(lines, spacing=2, tight=True), ft.Divider(height=1, color=look.LINE),
-        look.line_to(ft.Icons.FOLDER_OPEN, "Open a report", "A .zip from this computer or another one",
+        look.line_to(ft.Icons.FOLDER_OPEN, "Open a report", f"A .zip from this {DEVICE} or another one",
                      leads(app.pick_report))], app.close_sheet)
 
 
@@ -120,7 +120,7 @@ class Settings:
             look.soft(f"KarOptimus {__version__}. {LICENSE}", 12)], spacing=2, tight=True)
         self.schedule = self._folded("Background Health Schedule & Notifications", self._on_told(), schedule)
         self.dialog = look.sheet("Settings", [
-            look.switch_line("Offline mode (skip clock check)", self.offline, "Not one packet leaves this computer"),
+            look.switch_line("Offline mode (skip clock check)", self.offline, f"Not one packet leaves this {DEVICE}"),
             self.schedule,
             look.switch_line("Show Unfiltered / Abliterated Models", self.unfiltered, kinds.UNFILTERED_TOLD),
             look.switch_line("Light colors", self.light),

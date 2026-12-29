@@ -192,9 +192,9 @@ class Inside(Worker):
     Nothing of Karo runs between two questions, so the door is closed for exactly as long as one is worked on. That
     holds for the whole program. And nobody can end this one from outside: `kill` waits for the next word."""
 
-    def __init__(self, watch_me: bool = False, make: Callable | None = None):
+    def __init__(self, watch_me: bool = False, make: Callable | None = None, kind: Callable | None = None):
         self.pid = os.getpid()
-        self._server, self._say = Server(self._piece, make or Model), None
+        self._server, self._say = (kind or Server)(self._piece, make or Model), None
         self._lock, self._gone = threading.Lock(), False
         self.watcher = egress.Watcher(lambda: egress.outside_of(self.pid), subject=self)
         self.watcher.__enter__()

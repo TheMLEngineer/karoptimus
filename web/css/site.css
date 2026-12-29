@@ -235,6 +235,11 @@ select, input[type="file"] { font: inherit; font-size: 0.9375rem; color: var(--i
 .shot em { font-style: normal; color: var(--ink); }
 .shots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px 28px; margin-top: 56px; }
 
+/* Three phones beside each other. Where there's no room for them, they move under the finger */
+.phones { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(20px, 4vw, 60px); max-width: 880px; margin: 0 auto; }
+.phones img { display: block; width: 100%; height: auto; border-radius: clamp(20px, 3vw, 34px); border: 1px solid var(--edge-strong); }
+.phones figcaption { margin-top: 20px; text-align: center; font-weight: 600; letter-spacing: -0.01em; }
+
 /* Eight wishes, eight signs */
 .kinds { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px clamp(32px, 6vw, 80px); }
 .kinds li { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 20px; align-items: start; }
@@ -423,6 +428,11 @@ select, input[type="file"] { font: inherit; font-size: 0.9375rem; color: var(--i
   .stack tr:first-child { border-top: 0; }
   .stack td, .tests.stack td { display: block; border: 0; padding: 2px 0; min-width: 0; }
   .text td[data-label]:not(:first-child)::before { content: attr(data-label) ": "; color: var(--quiet); }
+}
+@media (max-width: 640px) {
+  .phones { display: flex; gap: 16px; margin: 0 calc(50% - 50vw); padding: 0 calc(50vw - 50%); overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .phones::-webkit-scrollbar { display: none; }
+  .phones figure { flex: 0 0 min(66vw, 300px); scroll-snap-align: center; }
 }
 @media (max-width: 520px) {
   .six { grid-template-columns: minmax(0, 1fr); }

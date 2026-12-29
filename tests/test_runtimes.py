@@ -22,7 +22,7 @@ from karoptimus.engine.gpu_lease import GPULeaseArbiter, born, evict
 from karoptimus.karo.worker import Worker, WorkerDied, WorkerError
 from karoptimus.registry.models import installed_companions, installed_models
 from karoptimus.runtimes import manager, recipes, session
-from karoptimus.runtimes.manager import BUILDS, SD, WHISPER, Build, NotHere
+from karoptimus.runtimes.manager import BUILDS, EARS, SD, WHISPER, Build, NotHere
 from karoptimus.runtimes.worker import EngineWorker
 
 ENTRIES = {entry["id"]: entry for entry in [*installed_models(), *installed_companions()]}
@@ -136,11 +136,11 @@ def served(monkeypatch):
 # ---- What runs where ----
 
 @pytest.mark.parametrize("system, arch, may", [
-    ("linux", "x86_64", {"chat", "code", "reasoning", "vision", "embed", "image", "video", "audio"}),
-    ("windows", "AMD64", {"chat", "code", "reasoning", "vision", "embed", "image", "video", "audio"}),
-    ("macos", "arm64", {"chat", "code", "reasoning", "vision", "embed", "image", "video"}),
+    ("linux", "x86_64", {"chat", "code", "reasoning", "vision", "embed", "image", "video", "audio", "dictate"}),
+    ("windows", "AMD64", {"chat", "code", "reasoning", "vision", "embed", "image", "video", "audio", "dictate"}),
+    ("macos", "arm64", {"chat", "code", "reasoning", "vision", "embed", "image", "video", "dictate"}),
     ("linux", "aarch64", {"chat", "code", "reasoning", "vision", "embed"}),
-    ("android", "aarch64", {"chat", "code", "reasoning"}),
+    ("android", "aarch64", {"chat", "code", "reasoning", "dictate"}),
     ("windows", "ARM64", set()), ("macos", "x86_64", set()), ("web", "wasm32", set())])
 def test_a_get_only_where_an_engine_runs(system, arch, may):
     assert {kind for kind in [*manager.MODALITIES, "music"]
@@ -172,7 +172,12 @@ def test_every_release_is_pinned_to_one_file_of_its_makers():
         assert re.match(r"https://github\.com/(leejet/stable-diffusion\.cpp|ggml-org/whisper\.cpp)/releases/download/",
                         build.url)
         assert build.release in build.url
-    assert len({build.sha256 for build in BUILDS.values()}) == len(BUILDS)
+    files = {(build.sha256, build.url, build.size) for build in BUILDS.values()}
+    assert len({sha256 for sha256, _, _ in files}) == len(files)
+    # The microphone takes its library out of the same archive as the program for recordings. The Mac has no program.
+    assert len(files) == len(BUILDS) - 2
+    for system in ("linux", "windows"):
+        assert BUILDS[WHISPER, system, "x86_64"].sha256 == BUILDS[EARS, system, "x86_64"].sha256
 
 
 # ---- Onto this machine ----

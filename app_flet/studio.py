@@ -13,9 +13,10 @@ import flet as ft
 from app_flet import look, workspace
 from app_flet.asking import ANSWERED
 from app_flet.calibration import Calibration
-from app_flet.library import FILTERS, MOST, UNFILTERED, Offered
-from app_flet.space import Face, missing_engine
-from app_flet.state import ALL, DISCOVER, MINE
+from app_flet.library import FILTERS, MOST, UNFILTERED, Offered, told_size
+from app_flet.microphone import Microphone
+from app_flet.space import ON_PHONE, Face, missing_engine
+from app_flet.state import ALL, DEVICE, DISCOVER, MINE
 from karoptimus.engine import kinds, spill
 from karoptimus.engine.diagnostics import engine_is_here
 from karoptimus.runtimes import recipes, session, texts
@@ -133,7 +134,7 @@ class Discover(Face):
         self.engine = missing_engine(self.app)
         self.first = look.card(
             look.head("First a Quick Check", 20),
-            look.body("It measures this computer once, in about 3 minutes. Then you see which models fit and how fast "
+            look.body(f"It measures this {DEVICE} once, in about 3 minutes. Then you see which models fit and how fast "
                       "they are."),
             ft.Row([look.primary("Run Quick Check", self.does(self.check), height=look.TOUCH)]), spacing=14)
         self.blocked = look.card(look.head("No model is offered right now", 20), look.body(""))
@@ -239,7 +240,7 @@ class Mine(Face):
             action.sync()
 
     def _row(self, one) -> ft.Control:
-        about = " · ".join(part for part in (f"{one.size_gb:.1f} GB", "Your own file" if one.own else "", one.note)
+        about = " · ".join(part for part in (told_size(one.size_gb * 1e9), "Your own file" if one.own else "", one.note)
                            if part)
         right: list[ft.Control] = []
         if one.can_open:
@@ -265,7 +266,8 @@ class Workspace:
         self.pace = look.badge("", look.INK, ft.Icons.BOLT)
         self.shield = look.badge("0 bytes sent online", look.GOOD, ft.Icons.SHIELD_OUTLINED)
         self.memory = look.soft("", 13)
-        self.free = look.quiet("Free GPU Memory", self.does(self.give_back), ft.Icons.EJECT, height=look.TOUCH)
+        self.free = look.quiet(f"Free {'' if ON_PHONE else 'GPU '}Memory", self.does(self.give_back), ft.Icons.EJECT,
+                               height=look.TOUCH)
         self.helped = look.soft("This model is larger than your free graphics memory, so your computer's main memory "
                                 "helps. It answers the same, only slower.", visible=False)
         self.error = look.body("", color=look.WARM, expand=True)
@@ -285,6 +287,10 @@ class Workspace:
 
     def more(self) -> list[ft.Control]:
         return []
+
+    def microphone(self) -> Microphone:
+        """For `self.words`"""
+        return Microphone(self.app, self.words, lambda: f"studio/{self.tab.name}")
 
     def build(self) -> list[ft.Control]:
         raise NotImplementedError
@@ -387,7 +393,7 @@ class ChatView(Workspace):
         self.lines = ft.Column([], spacing=12, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
         self.empty = ft.Column([
             look.glyph(self.kind, accents(self.kind), 64), look.title(self.tab.title),
-            look.soft(kinds.BEST_FOR[self.kind] + ". It runs on this computer only, and it can be wrong.", 14,
+            look.soft(kinds.BEST_FOR[self.kind] + f". It runs on this {DEVICE} only, and it can be wrong.", 14,
                       text_align=ft.TextAlign.CENTER),
             ft.Row([look.quiet(told, self.does(self.begin, told)) for told in TRY.get(self.kind, TRY["chat"])],
                    wrap=True, spacing=8, run_spacing=8, alignment=ft.MainAxisAlignment.CENTER)],
@@ -401,7 +407,8 @@ class ChatView(Workspace):
         self.words = ft.TextField(hint_text="Message", expand=True, multiline=True, min_lines=1, max_lines=6,
                                   shift_enter=True, border=look.no_line(24),
                                   filled=True, fill_color=look.RAISED_2, on_submit=self.does(self.ask),
-                                  content_padding=ft.Padding.symmetric(vertical=14, horizontal=18), autofocus=True)
+                                  content_padding=ft.Padding.symmetric(vertical=14, horizontal=18),
+                                  autofocus=not ON_PHONE)       # there a keyboard would cover half of the tab
         self.send = ft.IconButton(ft.Icons.ARROW_UPWARD, tooltip="Send", on_click=self.does(self.ask), width=look.TOUCH,
                                   height=look.TOUCH, bgcolor=look.ACCENT, icon_color=ft.Colors.ON_PRIMARY)
         self.halt = ft.IconButton(ft.Icons.STOP, tooltip="Stop", on_click=self.does(self.stop), width=look.TOUCH,
@@ -410,8 +417,9 @@ class ChatView(Workspace):
                                 visible=sees)
         self.think = ft.TextButton("Think first", icon=ft.Icons.PSYCHOLOGY_OUTLINED, on_click=self.does(self.turn),
                                    height=look.TOUCH, visible=False)
-        return [self.scroll, self.photos,
-                ft.Row([self.photo, self.words, self.send, self.halt], spacing=8,
+        self.mic = self.microphone()
+        return [self.scroll, self.photos, self.mic.card,
+                ft.Row([self.photo, self.words, self.mic.line, self.mic.button, self.send, self.halt], spacing=8,
                        vertical_alignment=ft.CrossAxisAlignment.END), ft.Row([self.think])]
 
     async def begin(self, told: str) -> None:
@@ -462,13 +470,15 @@ class ChatView(Workspace):
             self.lines.controls = list(self.bubbles)
         for bubble in self.bubbles:
             bubble.show(tab.said)
-        self.start.visible, self.scroll.auto_scroll = not turns, bool(turns)
         control = self.app.control
-        self.calibration.show(control.state.first_answer == tab.name and len(turns) == 2 and not tab.busy
-                              and control.may_ask)
+        asks = control.state.first_answer == tab.name and len(turns) == 2 and not tab.busy and control.may_ask
+        self.calibration.show(asks)         # below the answer, and it never pushes the answer off the screen
+        self.start.visible, self.scroll.auto_scroll = not turns, bool(turns) and not asks
         self.new.visible = bool(turns)
         self.new.disabled = tab.busy
-        self.send.visible, self.halt.visible = not tab.busy, tab.busy
+        self.mic.sync(True, not tab.busy)
+        self.words.visible, self.photo.visible = not self.mic.open, tab.room.sees and not self.mic.open
+        self.send.visible, self.halt.visible = not tab.busy and not self.mic.open, tab.busy
         thinks = "reasoning" in tab.room.entry.get("kinds", ()) and "chat" in tab.room.entry["kinds"]
         self.think.visible = tab.may_think or (thinks and not tab.room.about)
         self.think.style = ft.ButtonStyle(color=look.ACCENT if tab.think else look.SOFT,
@@ -499,7 +509,7 @@ class DrawView(Workspace):
         self.words = ft.TextField(hint_text="Describe the clip" if video else "Describe the picture", multiline=True,
                                   min_lines=3, max_lines=6, filled=True, fill_color=look.RAISED_2, max_length=1000,
                                   border=look.no_line(16),
-                                  counter="", autofocus=True)
+                                  counter="", autofocus=not ON_PHONE)
         self.ideas = ft.Column([look.link(told, self.does(self.use, told)) for told in TRY[self.tab.modality]],
                                spacing=0, tight=True)
         self.shapes = look.Segments([(shape, shape) for shape in recipes.SHAPES], self.tab.shape,
@@ -511,7 +521,11 @@ class DrawView(Workspace):
         self.going = ft.Column([self.bar, ft.Row([self.said, look.link("Cancel", self.does(self.stop),
                                                                        height=look.TOUCH)])], spacing=8, tight=True,
                                visible=False)
-        settings = ft.Column([self.words, self.shapes, self.make, self.going, self.ideas], spacing=16, tight=True,
+        self.mic = self.microphone()
+        self.words.expand = True
+        settings = ft.Column([ft.Row([self.words, self.mic.line, self.mic.button], spacing=8,
+                                     vertical_alignment=ft.CrossAxisAlignment.END), self.mic.card, self.shapes,
+                              self.make, self.going, self.ideas], spacing=16, tight=True,
                              horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
         self.shown = ft.Container(alignment=ft.Alignment.CENTER, border_radius=look.RADIUS, bgcolor=look.RAISED,
                                   clip_behavior=ft.ClipBehavior.ANTI_ALIAS, height=460, animate=look.QUICK)
@@ -553,7 +567,10 @@ class DrawView(Workspace):
     def sync(self) -> None:
         super().sync()
         tab = self.tab
+        self.mic.sync(True, not tab.busy)
+        self.words.visible = not self.mic.open
         self.make.visible, self.going.visible = not tab.busy, tab.busy
+        self.make.disabled = self.mic.open
         self.shapes.show([(shape, shape) for shape in recipes.SHAPES], tab.shape)
         self.bar.value, self.said.value = tab.share, tab.said
         pictures = tab.room.pictures
@@ -617,7 +634,7 @@ class ListenView(Workspace):
             look.glyph("audio", accents("audio"), 64), self.chosen, ft.Row([self.pick_it, self.go], wrap=True,
                                                                          spacing=12, run_spacing=12,
                                                                          alignment=ft.MainAxisAlignment.CENTER),
-            look.soft(f"{', '.join('.' + ending for ending in self.reads)}. The recording never leaves this computer.",
+            look.soft(f"{', '.join('.' + ending for ending in self.reads)}. The recording never leaves this {DEVICE}.",
                       13, text_align=ft.TextAlign.CENTER)], spacing=16, horizontal_alignment=middle),
             bgcolor=look.RAISED, border_radius=look.RADIUS, padding=32, alignment=ft.Alignment.CENTER)
         self.text = ft.Text("", size=16, selectable=True, style=ft.TextStyle(height=1.6))
@@ -685,7 +702,8 @@ class SearchView(Workspace):
                                   border=look.no_line(24), max_length=1000, counter="", expand=True,
                                   on_submit=self.does(self.find))
         self.go = look.primary("Search", self.does(self.find), ft.Icons.SEARCH, height=look.TOUCH)
-        self.line = ft.Row([self.words, self.go], spacing=10)
+        self.mic = self.microphone()
+        self.line = ft.Row([self.words, self.mic.line, self.mic.button, self.go], spacing=8)
         self.bar = ft.ProgressBar(value=None, bar_height=6, border_radius=3, bgcolor=look.RAISED_2,
                                   semantics_label="Progress")
         self.said = look.soft("", 14, expand=True)
@@ -693,8 +711,8 @@ class SearchView(Workspace):
                                                                        height=look.TOUCH)])], spacing=8, tight=True)
         self.found = ft.Column([], spacing=12, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
         self._drawn: tuple | None = None
-        return [ft.Column([self.line, self.going, self.found, self.box], spacing=16, scroll=ft.ScrollMode.AUTO,
-                          expand=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)]
+        return [ft.Column([self.mic.card, self.line, self.going, self.found, self.box], spacing=16,
+                          scroll=ft.ScrollMode.AUTO, expand=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)]
 
     async def pick_folder(self) -> None:
         if chosen := await self.app.files.get_directory_path(dialog_title="Choose a folder with texts"):
@@ -722,10 +740,12 @@ class SearchView(Workspace):
         self.chosen.value = (f"{files} file{'s' if files != 1 else ''} read, {len(room.passages)} passages" if files
                              else "Search your own files by meaning")
         self.folder.content = "Add a folder" if files else "Choose a folder"
-        self.told.value = ("Text files such as .txt, .md, .csv and .html. They never leave this computer, and nothing "
+        self.told.value = (f"Text files such as .txt, .md, .csv and .html. They never leave this {DEVICE}, and nothing "
                            "of them is saved." if not files else f"{room.skipped} files hold no text that can be read."
                            if room.skipped else "Close this tab, and all of it is forgotten.")
         self.line.visible, self.box.visible = files > 0, not tab.busy
+        self.mic.sync(files > 0, not tab.busy)
+        self.words.visible = self.go.visible = not self.mic.open
         self.go.disabled = tab.busy
         self.going.visible, self.bar.value, self.said.value = tab.busy, tab.share or None, tab.said
         drawn = (room.question, tuple(room.hits))
@@ -754,6 +774,10 @@ class Studio:
         self.root = ft.Column([self.bar, self.body], spacing=16, expand=True,
                               horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
         self._drawn: tuple = ()
+
+    @property
+    def view(self) -> Face | Workspace | None:
+        return self.faces.get(self.app.control.state.studio)
 
     async def choose(self, key: str) -> None:
         self.app.control.state.studio = key

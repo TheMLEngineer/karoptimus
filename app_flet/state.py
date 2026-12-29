@@ -3,6 +3,7 @@
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from karoptimus.adapters import here
 from karoptimus.engine import glance, overview, reference
 from karoptimus.engine.bundle import Replay
 from karoptimus.engine.glance import Glance
@@ -26,8 +27,9 @@ class Level:
     longest_h: float = 1.0      # after this something hangs, and the window ends it
 
 
+DEVICE = "phone" if here.NAME == "android" else "computer"
 LEVELS = (
-    Level("l1", "L1_SMOKE", "Quick Check", "~3 min", "Is this computer all right, and which AI fits?"),
+    Level("l1", "L1_SMOKE", "Quick Check", "~3 min", f"Is this {DEVICE} all right, and which AI fits?"),
     Level("l2", "L2_PART", "Check One Part", "1–20 min", "The fan, the memory or the drive alone", longest_h=3),
     Level("l3", "L3_SOAK", "Deep Heat Check", "2 hrs", "Finds what only shows when it's hot",
           "This takes up to 2 hours. The machine gets hot and loud and isn't usable for other work. Save your files, "

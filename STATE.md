@@ -1,4 +1,4 @@
-# State of version 1.2.0
+# State of version 1.2.4
 
 What is done, with the command that proves it, what was chosen where the spec was silent, and what is still open. The order of the work is in [ROADMAP.md](ROADMAP.md). Every number was measured in December 2026 on one laptop: Intel Core i9-14900HX, NVIDIA GeForce RTX 4090 Laptop GPU with 16 GB, Ubuntu 26.04.
 
@@ -13,9 +13,10 @@ Nothing. The closed test on Google Play waits for Karthikeyan's Play Console.
 | Tests | 71 of 71, on the real RTX 4090 | 71 on Windows, 65 on macOS, on GitHub's virtual machines | 39, and 32 with a reason, on an emulator |
 | The window | walked through on the laptop | drawn and pressed on GitHub's machines | on an emulator with Android 17 |
 | AI Studio | chat, photos, pictures, clips, recordings, search in own files | the engines start, and the smallest model answers | chat |
+| Talk instead of typing | a recording went through the whole app, on the laptop and on GitHub's machine | the same on GitHub's machines | the same on an emulator, through the app's own button |
 | Finished app | archive with `install.sh` and `uninstall.sh` | archive with the app | signed `.apk`, a beta |
 
-## All checks of version 1.2.0
+## All checks of version 1.2.4
 
 On the laptop, on December 29, 2026, with the final code:
 
@@ -23,14 +24,14 @@ On the laptop, on December 29, 2026, with the final code:
 | --- | --- |
 | `python tools/extract_spec.py --check` | 6 of 6 files the same as in the spec |
 | `ruff check .` | clean |
-| `pytest -q` | 2,925 passed, 0 skipped, 0 expected failures |
+| `pytest -q` | 3,003 passed, 0 skipped, 0 expected failures |
 | `pytest -m hardware -q` | 7 of 7, on the RTX 4090 |
 | `pytest -m live -q` | 34 of 34, on this machine and its real network |
 | `karoptimus verify-detector` | 4 of 4 planted faults caught. Three are real, the sensor reading is simulated |
 | `python tools/sabotage.py` | 10 of 10 planted errors in the code turned tests red |
 | `karoptimus run --level l1 --html --bundle …` | 13 OK and 1 NOTE in 37 s. The published sample is this run |
 | `karoptimus replay …` | IDENTICAL, verdict SHA-256 `06abb6922bd2c35bc2f18d20ae410f76075dfa87cae153fcdb86033910832c06` |
-| The same with 25 bundles of earlier versions | 25 of 25 IDENTICAL |
+| The same with 26 bundles of earlier versions | 26 of 26 IDENTICAL |
 | `python tools/clean_room.py` | no private words in the repository, the pages or the reports |
 | `python tools/try_install.py dist` | the package works in a fresh environment |
 | `python tools/try_desktop.py …` | the finished Linux app checks, replays, answers with a small model and closes |
@@ -40,7 +41,9 @@ A second quick run, started right after three minutes of heavy tests, had 2 note
 
 GitHub's machines run the tests on Linux, Windows and macOS 15 with Python 3.12 and 3.14, build the three apps, start each one and let its language model answer. They found four faults that the laptop couldn't show, and all four have a test now: the engine for pictures couldn't start on a Mac, Windows called a program ended too early, Windows couldn't exchange a file while somebody read it, and a program that a worker starts could wait forever for the worker's own input. A fifth, a report page 7 pixels too wide on a small phone, was only visible with another font.
 
-The Android app of this version was built by GitHub and ran its quick check on an emulator: 6 of 6 OK in 34 s.
+The microphone was tried on each system with a known recording that was played into the real input: every word came out right on Linux, Windows, macOS and an emulated phone, with 0 connections to the outside where NIC-05 watched ([study 8](docs/case-studies.md#8-talk-instead-of-typing-december-29-2026)). The finished apps for Linux, Windows and macOS write the same recording down before they are published.
+
+The Android app of this version was built by GitHub and ran on an emulator with Android 17: the quick check 6 of 6 OK in 34 s, a model fetched, a sentence spoken, written down and answered, and the update from version 1.2.0 with its reports kept.
 
 ## Not done
 
@@ -48,6 +51,7 @@ The Android app of this version was built by GitHub and ran its quick check on a
 - **No broken hardware** was tested, only planted faults. One of the four, the false sensor reading, is simulated.
 - **`karoptimus-sysprobe`**, the read-only helper for root, is tested with a made-up table. Nobody has run it as root yet.
 - **A real Windows PC, a real Mac and a real phone.** Heat, battery, fans, drive health and the graphics card are unproven there. Cards that aren't from NVIDIA are seen on Windows and macOS, but nobody has tried one. Linux doesn't use them.
+- **The microphone with real voices in real rooms.** So far a machine played recordings into it. In Hindi and Tamil it got a third of the words or fewer, and the app says so before the download.
 - **Signed files and signed bundles.** Windows and macOS ask at the first start. The SHA-256 of a release shows that a file arrived whole, not who made it.
 - **Some models have no engine in the app:** Kokoro, ACE-Step and LTX-Video. `karoptimus guide` says how their makers run them. Recordings into text don't work on a Mac yet.
 - **GPU-05 and AI-07** need two programs that the engine's Python package doesn't contain, and say `NOT_CHECKED` without them. [docs/INSTALL.md](docs/INSTALL.md) says how to build both.
@@ -87,11 +91,15 @@ The Android app of this version was built by GitHub and ran its quick check on a
 23. **The dock icon on Linux** is an entry with a name (`Icon=com.karoptimus.app`) and not with a path, because desktops keep an old picture of a path for as long as they run.
 24. **The receipt of the calibration card** lists what the file holds, in more words than "chip, speeds and temperatures only", because the file also names the versions of system and driver.
 
+25. **Spoken words land in the field** and are never sent by themselves, because every speech model mishears now and then.
+26. **Three sizes of one speech model,** chosen by the number of cores and the memory, without a question to the person. It runs on the processor, so the AI that answers keeps the graphics card.
+27. **On a phone the engine for speech is a part of the app,** built from source by GitHub, because Android lets no app start a program that came later. Everywhere else it comes with `Get`, like the other engines.
+
 ### The website
 
-25. **GPU-01 and VRAM-04 say `NOT_CHECKED` without WebGPU.** The processor doesn't stand in for the card.
-26. **"Your machine's math is spotless ✓"** appears only if the graphics card, the processor and the memory were really checked and all three were right.
-27. **Each result in "Every Layer Verified"** is taken from a run on the laptop. [Study 7](docs/case-studies.md#7-every-layer-once-december-2026) names the run, and a test compares both.
+28. **GPU-01 and VRAM-04 say `NOT_CHECKED` without WebGPU.** The processor doesn't stand in for the card.
+29. **"Your machine's math is spotless ✓"** appears only if the graphics card, the processor and the memory were really checked and all three were right.
+30. **Each result in "Every Layer Verified"** is taken from a run on the laptop. [Study 7](docs/case-studies.md#7-every-layer-once-december-2026) names the run, and a test compares both.
 
 ## What the review board decided
 

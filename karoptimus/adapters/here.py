@@ -46,6 +46,11 @@ def card_source(found):
     return _sensors().card_source(found)
 
 
+def microphone():
+    """The way to a microphone: `there()` and `record(hear, go_on)`, see adapters/shared/microphone.py."""
+    return importlib.import_module(f"karoptimus.adapters.{NAME}.microphone")
+
+
 def engine_kind():
     """The class that loads a language model on this system."""
     return _bench().Machine.engine_kind

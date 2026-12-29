@@ -16,7 +16,7 @@ from karoptimus.engine import atomic, kinds, matcher, spill
 from karoptimus.engine.gguf_meta import read_header
 from karoptimus.engine.room import enough_for, room
 from karoptimus.registry.models import installed_companions, installed_models, shape
-from karoptimus.runtimes import manager
+from karoptimus.runtimes import dictation, manager
 from karoptimus.schemas.load import write_json
 
 ALL, UNFILTERED = "all", kinds.UNFILTERED_KEY
@@ -86,7 +86,8 @@ class Installed:
 
 
 def whole_list() -> dict[str, dict]:
-    return {entry["id"]: entry for entry in [*installed_models(), *installed_companions()]}
+    """The models of the cards, and those of the microphone. They have no card, because nobody has to choose one."""
+    return {entry["id"]: entry for entry in [*installed_models(), *installed_companions()]} | dictation.ENTRIES
 
 
 def own_entry(path: Path) -> dict:
@@ -101,8 +102,19 @@ def title_of(entry: dict) -> str:
     return entry.get("name") or entry["id"]
 
 
+def kind_of(entry: dict) -> str:
+    """For its sign and its colour."""
+    kind = (entry.get("kinds") or [entry.get("kind")])[0]
+    return "audio" if kind == "dictate" else kind
+
+
 def size_of(entry: dict) -> int:
     return sum(part.order.size for part in manager.parts(entry, Path()))
+
+
+def told_size(size: float) -> str:
+    """Bytes for people. A small model isn't "0.1 GB"."""
+    return f"{size / 1e9:.1f} GB" if size >= 0.95e9 else f"{max(1, round(size / 1e6))} MB" if size else "0 MB"
 
 
 class Speeds:
@@ -228,14 +240,15 @@ class Library:
         for name in self.entries:
             if name in self.here:
                 entry = self.entries[name]
+                speaks = name in dictation.ENTRIES
                 note = ("Karo uses this one" if name in karo else "The health check measures with this one"
-                        if name == REFERENCE else "")
-                found.append(Installed(name, title_of(entry), (entry.get("kinds") or [entry.get("kind")])[0],
-                                       size_of(entry) / 1e9, self.can_open(name), note, "path" in entry))
+                        if name == REFERENCE else "The microphone uses this one" if speaks else "")
+                found.append(Installed(name, title_of(entry), kind_of(entry), size_of(entry) / 1e9,
+                                       self.can_open(name) and not speaks, note, "path" in entry))
             elif left := self.begun_bytes(name):
                 entry = self.entries[name]
-                found.append(Installed(name, title_of(entry), (entry.get("kinds") or [entry.get("kind")])[0],
-                                       left / 1e9, self.can_open(name), "Download not finished", begun=True))
+                found.append(Installed(name, title_of(entry), kind_of(entry), left / 1e9, self.can_open(name),
+                                       "Download not finished", begun=True))
         return sorted(found, key=lambda one: (one.begun, bool(one.note), one.title.lower()))
 
     # ---- The cards ----
@@ -296,6 +309,10 @@ class Library:
 
     # ---- Get ----
 
+    def to_fetch(self, name: str) -> int:
+        """Bytes that are still missing, the engine included."""
+        return manager.to_fetch(self.entries[name], self._folder())
+
     def before(self, name: str) -> str | None:
         """What the person has to agree to first, in a sentence: this line costs money. None: nothing. It raises
         NoRoom if one and a half times the download doesn't fit."""
@@ -305,7 +322,7 @@ class Library:
         if problem := enough_for(folder, size):
             raise NoRoom(f"{title_of(entry)} isn't fetched: {problem}.")
         if self._metered():
-            return (f"You aren't on Wi-Fi. {title_of(entry)} is {size / 1e9:.1f} GB, and this line costs money by the "
+            return (f"You aren't on Wi-Fi. {title_of(entry)} is {told_size(size)}, and this line costs money by the "
                     "megabyte. On Wi-Fi it costs nothing, and a download that broke off goes on there.")
         return None
 

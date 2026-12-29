@@ -45,8 +45,8 @@
       title: Graphics memory at full speed
       what: How fast the card moves data, compared with what it's rated for.
       why: This sets how fast an AI can write.
-      result: 516 GB/s
-      of: 90% of its rating
+      result: 504 GB/s
+      of: 88% of its rating
     - id: RAM-02
       title: Main memory holds on
       what: Data rests for four minutes while all cores work, and has to come back unchanged.
@@ -151,7 +151,7 @@
       what: Does an AI answer as fast as this machine's own memory promises?
       why: If it doesn't, something holds it back, and the test names a suspect.
       result: 101% of its forecast
-      of: 552 tokens per second
+      of: 545 tokens per second
     - id: AI-02
       title: Same question, same answer
       what: The same question 20 times, without chance.

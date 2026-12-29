@@ -22,8 +22,14 @@ SIGNALED, HARD_SIGNALS = 2, {4: "illegal instruction", 7: "bus error", 11: "bad 
 class Java:
     """The bridge. `find` turns the name of a class into the class, as Pyjnius' autoclass does."""
 
-    def __init__(self, find: Callable[[str], object], cast: Callable[[str, object], object], context: object):
-        self.find, self.cast, self.context = find, cast, context
+    def __init__(self, find: Callable[[str], object], cast: Callable[[str, object], object], context: object,
+                 holder: object = None):
+        self.find, self.cast, self.context, self._holder = find, cast, context, holder
+
+    @property
+    def activity(self) -> object:
+        """The screen of the app. Android makes a new one now and then, so it's looked up each time."""
+        return self._holder.mActivity
 
     def service(self, name: str, kind: str) -> object:
         return self.cast(kind, self.context.getSystemService(name))
@@ -41,7 +47,8 @@ def connect() -> Java | None:
         jnius = importlib.import_module("jnius")
     except ImportError:
         return None
-    return Java(jnius.autoclass, jnius.cast, jnius.autoclass(holder).mActivity.getApplicationContext())
+    found = jnius.autoclass(holder)
+    return Java(jnius.autoclass, jnius.cast, found.mActivity.getApplicationContext(), found)
 
 
 class _Line:
@@ -50,6 +57,11 @@ class _Line:
     asked = False
     thread: ThreadPoolExecutor | None = None
     lock = threading.Lock()
+
+
+def ask(question: Callable[[Java], object]) -> object:
+    """For the files beside this one. None without Java."""
+    return _ask(question)
 
 
 def _ask(question: Callable[[Java], object]) -> object:
