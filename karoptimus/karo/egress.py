@@ -221,9 +221,9 @@ class Proof:
 
 
 class Watcher:
-    """Looks at the kernel's tables until the block ends."""
+    """Looks at the kernel's tables until the block ends. A look that gives None was none: nothing of it ran then."""
 
-    def __init__(self, look: Callable[[], set[str]] = outside_now, every_s: float = LOOK_EVERY_S, subject=None):
+    def __init__(self, look: Callable[[], set[str] | None] = outside_now, every_s: float = LOOK_EVERY_S, subject=None):
         self._look, self._every_s, self._subject = look, every_s, subject or ThisProgram()
         self.ended = False
         self._stop, self._thread = threading.Event(), threading.Thread(target=self._watch, daemon=True)
@@ -249,8 +249,9 @@ class Watcher:
 
     def _count_a_look(self) -> None:
         try:
-            self.seen |= self._look()
-            self.looks += 1
+            if (seen := self._look()) is not None:
+                self.seen |= seen
+                self.looks += 1
         except Exception as error:
             self.error = error
 
@@ -266,7 +267,7 @@ class Watcher:
         self._stop.set()
         self._thread.join(5)
         with contextlib.suppress(Exception):
-            self.seen |= self._look()
+            self.seen |= self._look() or set()
 
     def check(self) -> None:
         """Between two answers. One open connection ends the conversation."""

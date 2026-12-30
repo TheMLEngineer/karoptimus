@@ -1,17 +1,19 @@
 """Step 21: the packet, the proof that nothing leaves, speech, and the conversation."""
 
 import os
+import re
 import socket
 import subprocess
 import sys
 import time
 import urllib.request
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from karoptimus.engine import bundle, reference
-from karoptimus.karo import chat, context, diagrams, egress, persona, teacher, tts
+from karoptimus.karo import chat, context, diagrams, egress, language, persona, session, teacher, tts
 from karoptimus.karo.egress import NOWHERE, NotAllowed, Watcher, ZeroEgressViolationError, door_closed
 from karoptimus.registry.help import installed_help, installed_reasons, read_help
 from karoptimus.registry.load import CatalogError, installed
@@ -363,6 +365,48 @@ def test_the_model_hears_the_packet_and_the_last_turns(packet):
     assert last[-1]["role"] == "user" and last[-1]["content"].endswith("\nquestion 7")
 
 
+class Llama:
+    """Remembers like llama.cpp does: what it has read stays until somebody calls reset."""
+    n_tokens, input_ids = 3, [1, 2, 3]
+
+    def __init__(self):
+        self.resets = 0
+
+    def reset(self):
+        self.resets += 1
+
+    def create_chat_completion(self, messages, **how):
+        assert how["temperature"] == 0.0 and how["seed"] == 42
+        yield {"choices": [{"delta": {"content": "fine"}}]}
+
+
+def test_a_report_is_read_once_and_a_test_always_begins_fresh():
+    """Reading the report again for each question cost a phone more than a minute every time."""
+    from karoptimus.adapters.shared.engine import Engine
+    from karoptimus.karo.worker import Model as Real
+    engine, real = Engine.__new__(Engine), Real.__new__(Real)
+    engine._llama, asked = Llama(), [{"role": "user", "content": "So?"}]
+    real._loaded, real._guard = SimpleNamespace(engine=engine), SimpleNamespace(go_on=lambda: None)
+    assert [real.answer(asked, 9, lambda piece: None)[1] for _ in range(3)] == ["fine"] * 3
+    assert engine._llama.resets == 0
+    engine.answer(asked, 9)
+    assert engine._llama.resets == 1
+
+
+@pytest.mark.parametrize("processes, most", [(True, context.MOST_TOKENS), (False, session.PHONE_TOKENS)])
+def test_a_phone_gets_a_shorter_packet(opened, monkeypatch, processes, most):
+    asked = []
+    monkeypatch.setattr(session, "system", SimpleNamespace(PROCESSES=processes))
+    monkeypatch.setattr(session.context, "packet", lambda *given: asked.append(given[-1]) or "HARDWARE REPORT")
+    worker = SimpleNamespace(load=lambda model, room: {}, watcher=None, count=len, refused=lambda: 0,
+                             answer=Model("Fine.").answer, quit=lambda *_: None, kill=lambda: None,
+                             alive=True, pid=os.getpid())
+    talk = session.Session(opened, Path("model.gguf"), start=lambda: worker)
+    talk.ask("So?")
+    talk.close()
+    assert asked == [most]
+
+
 def test_a_made_up_number_never_reaches_the_reader(packet):
     heard = []
     reply = chat.Karo(Model("It has 123456 fans."), packet, FACTS).ask("How many?", heard.append)
@@ -395,19 +439,19 @@ def test_no_sentence_says_the_opposite_of_the_report(packet, setup):
 
 def test_whoever_asks_about_trust_hears_what_the_report_says_about_it(packet):
     model = Model("COOL-03 slowed down.", "COOL-03 slowed down.")
-    karo = chat.Karo(model, packet, FACTS, setup="allowed")
+    karo = chat.Karo(model, packet, FACTS, setup="allowed", headline="Your phone is healthy.")
     karo.ask("Can I trust this machine with an AI?")
     karo.ask("Why was the fan loud?")
     asked = [messages[-1]["content"] for messages in model.heard]
-    assert context.MAY_AN_AI["allowed"] in asked[0] and FACTS[0] in asked[0]
+    assert context.MAY_AN_AI["allowed"].format(device="computer") in asked[0] and "Your phone is healthy." in asked[0]
     assert FACTS[1].replace(" COOL-03", "") in asked[0] and "COOL-03" not in asked[0]     # its name is enough
-    assert context.MAY_AN_AI["allowed"] not in asked[1]
+    assert "an AI may be set up" not in asked[1]
 
 
 def test_a_finding_that_was_left_out_is_named(packet):
     model = Model("All fine.", "COOL-03 slowed down.", "It has 32 GB.")
     karo = chat.Karo(model, packet, FACTS)
-    assert "leaves out COOL-03" in karo.ask("Summarize my hardware").warning()
+    assert "leaves out A chip slowed itself down" in karo.ask("Summarize my hardware").warning()
     assert karo.ask("Explain any NOTE").not_mentioned == []
     assert FACTS[0] in model.heard[0][-1]["content"]
     assert FACTS[1].replace(" COOL-03", "") in model.heard[0][-1]["content"]
@@ -416,7 +460,39 @@ def test_a_finding_that_was_left_out_is_named(packet):
     assert last.endswith("How much memory?") and "itself down" not in last
 
 
-# ---- Three tones, one set of facts ----
+HOT = "NOTE COOL-03: Heat & emergency speed-limit check. Nothing is broken. Processor, hottest moment: 97 °C."
+WRONG = "FAIL GPU-01: Checked arithmetic. The card gave 97 wrong answers. First step: stop."
+
+
+@pytest.mark.parametrize("finding, answer, told", [
+    (HOT, "It briefly got to its heat limit, which is normal.", True), (HOT, "प्रोसेसर 97 °C तक गया।", True),
+    (HOT, "COOL-03 has a note.", True), (HOT, "All is well.", False),
+    (HOT, "थोड़ी गर्मी हुई।", True), (WRONG, "थोड़ी गड़बड़ है।", False),
+    (WRONG, "Its arithmetic was wrong.", True), (WRONG, "There were 97 of them.", False)])
+def test_karo_may_tell_of_a_finding_without_its_code(finding, answer, told):
+    """Karo is asked to leave codes away. In the first draft of 1.2.5 it was then blamed for leaving out COOL-03."""
+    assert chat._tells_of(answer, finding) is told
+
+
+@pytest.mark.parametrize("question, tongue", [
+    ("How is my laptop?", "en"), ("Karo, is it hot?", "en"), ("Mera laptop kaisa hai?", "hinglish"),
+    ("kya main isme AI chala sakta hu", "hinglish"), ("क्या मेरा लैपटॉप ठीक है?", "hi"), ("NOTE का मतलब?", "hi")])
+def test_the_answer_comes_in_the_language_of_the_question(packet, question, tongue):
+    assert language.written_in(question) == tongue
+    assert language.detect_lang(question) == ("hi" if tongue == "hi" else "en")
+    model = Model("one")
+    chat.Karo(model, packet, FACTS, setup="allowed").ask(question)
+    asked = model.heard[0][-1]["content"]
+    assert asked.endswith(chat.TONGUES[tongue][1] or persona.ALFRED.reminder) or tongue == "en"
+    assert ("Write the whole answer in" in asked) is (tongue != "en")
+
+
+def test_not_healthy_is_said_when_it_is_true(packet):
+    text = "Your phone is not healthy."
+    assert chat.Karo(Model(text), packet, FACTS, setup="blocked").ask("How many fans?").text == text
+
+
+# ---- One voice, one set of facts ----
 
 SOURCE = "tok_s 494.5 tok/s, 100 °C, 3 °C below the limit, RTX 4090"
 
@@ -453,54 +529,74 @@ def test_a_sentence_is_said_as_soon_as_it_is_complete():
     assert heard == ["It writes 494.5 tokens."]
 
 
-@pytest.mark.parametrize("name", persona.TONES)
+@pytest.mark.parametrize("text", [
+    "Your phone is healthy.", "Everything is fine, and nothing is broken.", "This laptop is perfectly fine.",
+    "Aapka phone theek hai.", "आपका फ़ोन ठीक है।", "All is well."])
+def test_good_news_may_be_said_and_only_when_it_is_true(packet, text):
+    """In version 1.2.4 these sentences were cut out of a healthy report, with a yellow warning below."""
+    good = chat.Karo(Model(text), packet, FACTS, setup="allowed").ask("How many fans?")
+    assert good.text == text and good.warning() is None
+    failed = [FACTS[0], "FAIL GPU-01: Wrong answers. First step: stop."]
+    for facts, setup in ((failed, "allowed"), (failed, "blocked"), (FACTS, "blocked"), (FACTS, None)):
+        reply = chat.Karo(Model(text), packet, facts, setup=setup).ask("How many fans?")
+        assert reply.text == chat.NOTHING_LEFT and reply.left_out == 1, (facts, setup)
+
+
+@pytest.mark.parametrize("text", [
+    "It is 100% certified.", "It is guaranteed forever.", "This is data-center-ready.", "It will never fail.",
+    "It is flawless.", "It stays healthy for ever.", "इसकी गारंटी है।"])
+def test_no_report_can_promise_this(packet, text):
+    reply = chat.Karo(Model(text), packet, [*FACTS, "It has 100 parts."], setup="allowed").ask("How many fans?")
+    assert reply.text == chat.NOTHING_LEFT and reply.left_out == 1
+
+
+@pytest.mark.parametrize("text", ["यह सुरक्षित है।", "Yeh surakshit hai.", "आप इस पर भरोसा कर सकते हैं।"])
+def test_the_opposite_is_caught_in_hindi_too(packet, text):
+    reply = chat.Karo(Model(text), packet, FACTS, setup="blocked").ask("How many fans?")
+    assert reply.text == chat.NOTHING_LEFT
+
+
+@pytest.mark.parametrize("name", persona.NAMES)
 @pytest.mark.parametrize("question", ["Summarize my hardware", "How much memory?"])
-def test_every_tone_hears_the_same_facts_and_rules(packet, name, question):
+def test_every_name_of_the_voice_hears_the_same_facts_and_rules(packet, name, question):
     model = Model("COOL-03 slowed down. It has 987654 fans.")
-    karo = chat.Karo(model, packet, FACTS, tone=name)
-    reply = karo.ask(question)
+    reply = chat.Karo(model, packet, FACTS, tone=name, setup="allowed", device="tablet").ask(question)
     system, asked = model.heard[0][0]["content"], model.heard[0][-1]["content"]
-    assert packet in system and persona.IDENTITY in system and "never call the computer good or\nhealthy" in system
-    assert "Copy numbers exactly" in system and "say that\nyou don't know" in system
-    tone = persona.TONES[name]
-    assert tone.style in system and tone.reminder in asked
-    others = [other for other in persona.TONES.values() if other != tone]
-    assert not any(other.style in system or other.reminder in asked for other in others)
+    assert packet in system and persona.IDENTITY.format(device="tablet") in system and "{device}" not in system
+    assert "Copy numbers exactly" in system and "say that you don't know" in system
+    assert "It is a tablet, so never call it anything else" in system and "this tablet is healthy" in system
+    assert persona.ALFRED.style in system and persona.ALFRED.reminder in asked
     assert reply.text == "COOL-03 slowed down." and reply.left_out == 1 and "987654" in reply.warning()
 
 
-def test_the_tone_may_change_in_the_middle_of_a_conversation(packet):
-    model = Model("one", "two")
-    karo = chat.Karo(model, packet, FACTS)
-    karo.ask("Hello?")
-    karo.tone = "direct"
-    karo.ask("And now?")
-    systems = [heard[0]["content"] for heard in model.heard]
-    assert persona.TONES["calm"].style in systems[0] and persona.TONES["direct"].style in systems[1]
-    assert model.heard[1][1]["content"] == "Hello?"
-    karo.tone = "shouting"
+def test_bad_news_is_said_as_such(packet):
+    model = Model("one")
+    chat.Karo(model, packet, [FACTS[0], "FAIL GPU-01: Wrong answers."], setup="blocked", device="phone").ask("Hello?")
+    assert "never call this phone good, fine or healthy" in model.heard[0][0]["content"]
+
+
+def test_an_unknown_voice_is_an_error(packet):
     with pytest.raises(ValueError, match="unknown tone"):
-        karo.ask("Again?")
+        chat.Karo(Model("one"), packet, FACTS, tone="shouting").ask("Again?")
 
 
-def test_no_tone_promises_more_than_a_report_can():
-    texts = [persona.IDENTITY]
-    for tone in persona.TONES.values():
-        texts += [tone.told, tone.style, tone.reminder]
-    assert list(persona.TONES) == ["calm", "direct", "coach"] and persona.DEFAULT == "calm"
-    for text in texts:
+def test_there_is_one_voice_and_it_promises_no_more_than_a_report_can():
+    assert persona.DEFAULT == "alfred" and list(persona.TONES) == ["alfred"]
+    assert {persona.tone(name) for name in ("calm", "direct", "coach", "alfred")} == {persona.ALFRED}
+    for text in (persona.IDENTITY, persona.ALFRED.told, persona.ALFRED.style, persona.ALFRED.reminder):
         assert not chat._NEVER_SAID.search(text) and not context.numbers(text), text
+    assert "Hindi" in persona.ALFRED.reminder and "two to four" in persona.ALFRED.reminder
 
 
-def test_the_choice_is_kept_and_a_broken_file_is_the_usual_tone(tmp_path):
+def test_the_file_of_an_older_version_means_the_one_voice(tmp_path):
     folder = tmp_path / "new"
-    assert persona.saved(folder) == "calm"
-    for name in persona.TONES:
+    assert persona.saved(folder) == "alfred"
+    for name in persona.NAMES:
         persona.save(folder, name)
-        assert persona.saved(folder) == name and [path.name for path in folder.iterdir()] == ["karo.json"]
-    for broken in ("", "[]", "7", '{"tone": 7}', '{"tone": ["calm"]}', '{"tone": "loud"}', "\x00", '{"voice": 1}'):
+        assert persona.saved(folder) == "alfred" and [path.name for path in folder.iterdir()] == ["karo.json"]
+    for broken in ("", "[]", "7", '{"tone": 7}', '{"tone": "loud"}', "\x00", '{"tone": "coach"}'):
         (folder / "karo.json").write_text(broken, encoding="utf-8")
-        assert persona.saved(folder) == "calm", broken
+        assert persona.saved(folder) == "alfred", broken
     with pytest.raises(ValueError):
         persona.save(folder, "loud")
 
@@ -523,15 +619,14 @@ def test_no_speech_library_is_ever_imported():
 
 # ---- Lessons: plain rules, no model ----
 
-def teach(opened, key, tone="calm", **changes):
+def teach(opened, key, tone="alfred", **changes):
     return teacher.teach(key, opened.report | changes, opened.telemetry, installed_help(), tone)
 
 
-@pytest.mark.parametrize("tone", tuple(persona.TONES))
 @pytest.mark.parametrize("key", tuple(teacher.LESSONS))
-def test_a_lesson_names_only_numbers_of_the_report(opened, key, tone):
+def test_a_lesson_names_only_numbers_of_the_report(opened, key):
     """The quiz has wrong answers on purpose, so of the quiz only the explanations count."""
-    lesson = teach(opened, key, tone)
+    lesson = teach(opened, key)
     told = "\n".join([lesson.text, *(f"{card.cause} {card.effect} {card.fix}" for card in lesson.cards),
                       *(question.because for question in lesson.questions)])
     report = opened.report
@@ -554,13 +649,16 @@ def matcher_words():
     return f"{matcher.SPARE_GB} {matcher.READING_TOK_S}"
 
 
-def test_a_tone_changes_no_fact_of_a_lesson(opened):
-    for key in teacher.LESSONS:
-        lessons = [teach(opened, key, tone) for tone in persona.TONES]
-        assert len({lesson.text for lesson in lessons}) == 3
-        assert len({(lesson.stations, lesson.cards, lesson.questions) for lesson in lessons}) == 1
-        plain = teach(opened, key, "direct").text       # this tone adds nothing, so its words stand in the others
-        assert all(plain in lesson.text for lesson in lessons)
+@pytest.mark.parametrize("kind, noun", [("phone", "phone"), ("tablet", "tablet"), ("laptop", "laptop"),
+                                        ("desktop", "desktop PC")])
+def test_every_lesson_calls_the_device_by_its_name(opened, kind, noun):
+    machine = opened.report["machine"] | {"form_factor": kind}
+    told = {key: teach(opened, key, machine=machine).text for key in teacher.LESSONS}
+    assert all(noun in told[key] for key in ("map", "analogy", "quiz"))
+    others = {"phone", "tablet", "laptop", "desktop PC", "computer", "machine"} - {noun}
+    for key, text in told.items():
+        assert not any(re.search(rf"\b{other}\b", text) for other in others), (key, text)
+        assert "begins at the plug" not in text and "stands the AI and writes" not in text
 
 
 def test_a_lesson_sends_nothing(opened, monkeypatch):
@@ -580,7 +678,7 @@ def test_a_button_is_known_by_its_words():
 
 def finding(opened, test_id, status):
     tests = [test | ({"status": status} if test["id"] == test_id else {}) for test in opened.report["tests"]]
-    return teach(opened, "why", "direct", tests=tests,
+    return teach(opened, "why", tests=tests,
                  verdict=opened.report["verdict"] | {"status": status, "line": "SYNTHETIC: changed"})
 
 

@@ -8,14 +8,13 @@ machine, about how fast it will write. Pure: whoever asks brings the numbers.
 
 from dataclasses import dataclass
 
-from karoptimus.engine import kinds, matcher, roofline
+from karoptimus.engine import matcher, roofline
 from karoptimus.engine.gguf_meta import Shape
 
 WORK_GB = 0.5           # what the engine needs on the card for its sums, on top of the layers
 RAM_ETA = 0.45          # what a processor reaches of the measured copy speed while it calculates its layers
 RAM, DRIVE, PROCESSOR = "Uses system RAM", "Reads from your drive", "Runs on the processor"
-SECTION = "May run slowly on your machine"
-NOTE = "These models may work slow on your machine, but you can still download and try them."
+SECTION, NOTE = "May run slowly on your {}", "They may work slowly here, but you can still download and try them."
 BADGE = "May run slowly"
 LATER = "Speed after first use"
 
@@ -97,9 +96,11 @@ def slow(one: dict, shape: Shape | None, here: Here | None) -> tuple[str, str] |
             return "Can take hours" if one["kind"] == "video" else "Can take many minutes", PROCESSOR
         return LATER, RAM
     if one["fits"]:
-        if kinds.quick(one) and (one.get("forecast_tok_s") or one["limit_tok_s"] > matcher.READING_TOK_S):
+        if matcher.usable(one):
             return None
         told = one.get("forecast_tok_s")
+        if "compact" in one:        # nobody measured how fast this memory is, so nobody names a limit either
+            return LATER, ""
         return (_told(told) if told else f"At most {max(1, one['limit_tok_s']):.0f} tok/s", "")
     if here is None:
         return LATER, RAM

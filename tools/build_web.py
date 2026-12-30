@@ -288,8 +288,8 @@ def all_kinds() -> str:
     return "\n".join([*made, "</ul>", '<ul class="free">',
         "<li><h3>Recommended for your machine</h3> <p>What fits your fast memory comes first. One button, <strong>Get"
         "</strong>, and it becomes <strong>Open</strong>.</p></li>",
-        f"<li><h3>{spill.SECTION}</h3> <p>Bigger ones stay in sight, with an honest word about their speed. You "
-        "decide: <strong>Download anyway</strong>.</p></li>",
+        f"<li><h3>{spill.SECTION.format('machine')}</h3> <p>Bigger ones stay in sight, with an honest word about "
+        "their speed. You decide: <strong>Download anyway</strong>.</p></li>",
         "<li><h3>Gone when you say so</h3> <p><strong>Uninstall</strong> stands beside every model. It frees the "
         "graphics memory and gives the room on your drive back.</p></li>", "</ul>",
         f'<p class="note">{len(language)} open language models and {len(others)} more for images, sound, video and '

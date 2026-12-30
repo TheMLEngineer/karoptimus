@@ -48,11 +48,13 @@ def joined(before: str, said: str, most: int | None = None) -> str:
 class Talk:
     def __init__(self, library: Library, folder: Callable[[], Path], checking: Callable[[], bool],
                  possible: Callable[[], bool] = dictation.possible, choose: Callable[[], str] = dictation.chosen_here,
-                 make: Callable[..., dictation.Recording] = dictation.Recording):
+                 make: Callable[..., dictation.Recording] = dictation.Recording,
+                 choose_for_hindi: Callable[[], str] = dictation.for_hindi_here):
         self._library, self._folder, self._checking = library, folder, checking
         self._possible, self._choose, self._make = possible, choose, make
         self.possible = False               # nobody sees a button before this is known
-        self._chosen = dictation.BASE
+        self._chosen, self._choose_for_hindi = dictation.BASE, choose_for_hindi
+        self.hindi, self._for_hindi = False, dictation.SMALL        # `hindi`: Karo is set to it
         self.phase, self.place = OFF, ""    # `place`: the field that the words belong to
         self._recording: dictation.Recording | None = None
         self._enough = self._cancelled = False
@@ -60,7 +62,7 @@ class Talk:
     def look(self) -> None:
         """Once, in a thread: can this machine do it, and which model suits it? A machine that can't gets no button."""
         with contextlib.suppress(Exception):
-            self._chosen = self._choose()
+            self._chosen, self._for_hindi = self._choose(), self._choose_for_hindi()
             self.possible = self._possible()
 
     # ---- The model ----
@@ -68,8 +70,15 @@ class Talk:
     @property
     def model(self) -> str:
         """The one that suits this machine, or another one that is here already."""
-        names = (self._chosen, dictation.SMALL, dictation.BASE, dictation.TINY)
+        names = (*((self._for_hindi, dictation.TURBO) if self.hindi else ()), self._chosen, dictation.SMALL,
+                 dictation.BASE, dictation.TINY)
         return next((name for name in names if self._library.is_ready(name)), self._chosen)
+
+    @property
+    def better_for_hindi(self) -> str | None:
+        """A larger model to offer. Only to somebody who has chosen Hindi, and only as long as it isn't here."""
+        wanted = self.hindi and self.possible and not self._library.is_ready(self._for_hindi)
+        return self._for_hindi if wanted else None
 
     @property
     def ready(self) -> bool:
@@ -96,7 +105,11 @@ class Talk:
         if self._checking():
             raise ValueError(CHECKING)
         self.phase, self.place, self._enough, self._cancelled = OPENING, place, False, False
+        rest = self._library.resting("microphone")
+        rests = False
         try:
+            await asyncio.to_thread(rest.__enter__)
+            rests = True
             recording = self._recording = self._make(self._library.entries[self.model], self._folder())
             recording.begin()
             while not (self._enough or self._cancelled or recording.ended):
@@ -119,6 +132,8 @@ class Talk:
             raise RuntimeError(told if isinstance(error, WorkerError) else STOPPED) from error
         finally:
             await asyncio.to_thread(self._let_go)
+            if rests:
+                rest.__exit__(None, None, None)
 
     def _let_go(self) -> None:
         recording, self._recording = self._recording, None

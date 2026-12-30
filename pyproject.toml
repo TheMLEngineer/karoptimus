@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "karoptimus"
-version = "1.2.4"
+version = "1.2.5"
 description = "Judges hardware measurements against written marks, proves its own detector first, and can replay every verdict"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -19,7 +19,7 @@ dev = ["pytest>=8", "ruff>=0.9", "httpx>=0.27"]
 linux = ["wgpu>=0.33", "nvidia-ml-py>=13", "httpx>=0.27"]
 windows = ["wgpu>=0.33", "nvidia-ml-py>=13", "httpx>=0.27"]
 macos = ["wgpu>=0.33", "httpx>=0.27"]
-ai = ["llama-cpp-python>=0.3.38", "httpx>=0.27"]
+ai = ["llama-cpp-python>=0.3.38", "onnxruntime>=1.24", "httpx>=0.27"]
 # The window, `karoptimus-gui`. Flet is Apache-2.0. Its window program comes from GitHub with the first start.
 gui = ["flet[desktop]>=1.0"]
 
@@ -44,7 +44,7 @@ product = "KarOptimus"
 company = "Karthikeyan Muthu"
 copyright = "Copyright (C) 2026 Karthikeyan Muthu. PolyForm-Noncommercial-1.0.0"
 bundle_id = "com.karoptimus.app"
-build_number = 2            # one more with every version, or Google Play and Android refuse it as an older app
+build_number = 3            # one more with every version, or Google Play and Android refuse it as an older app
 
 [tool.flet.app]
 path = "."          # main.py
@@ -55,19 +55,22 @@ exclude = ["dist", "docs", "out", "packaging", "spec", "tests", "tools", "web", 
 # packaging/build_flet_desktop.py, because the one on PyPI is source code. Flet's own cleanup would delete every .h file,
 # and wgpu reads one of its own when it starts. So it stays off.
 [tool.flet.linux]
-dependencies = ["flet==1.2.0", "wgpu>=0.33", "nvidia-ml-py>=13", "httpx>=0.27", "llama-cpp-python>=0.3.38"]
+dependencies = ["flet==1.2.0", "wgpu>=0.33", "nvidia-ml-py>=13", "httpx>=0.27", "llama-cpp-python>=0.3.38",
+                "onnxruntime>=1.24"]
 
 [tool.flet.linux.cleanup]
 packages = false
 
 [tool.flet.windows]
-dependencies = ["flet==1.2.0", "wgpu>=0.33", "nvidia-ml-py>=13", "httpx>=0.27", "llama-cpp-python>=0.3.38"]
+dependencies = ["flet==1.2.0", "wgpu>=0.33", "nvidia-ml-py>=13", "httpx>=0.27", "llama-cpp-python>=0.3.38",
+                "onnxruntime>=1.24"]
 
 [tool.flet.windows.cleanup]
 packages = false
 
 [tool.flet.macos]
-dependencies = ["flet==1.2.0", "wgpu>=0.33", "httpx>=0.27", "llama-cpp-python>=0.3.38"]
+dependencies = ["flet==1.2.0", "wgpu>=0.33", "httpx>=0.27", "llama-cpp-python>=0.3.38",
+                "onnxruntime>=1.24"]
 target_arch = ["arm64"]
 
 # What macOS shows when somebody presses the microphone for the first time. Nobody is asked before that.
@@ -88,10 +91,14 @@ target_arch = ["arm64-v8a", "x86_64"]       # phones, and Chromebooks or emulato
 # On Android llama.cpp and its Python side come ready-made from pypi.flet.dev, for the processor only.
 # karoptimus-ears is no package of the index: packaging/build_ears.py makes it from the source of whisper.cpp.
 dependencies = ["flet==1.2.0", "flet-notifications==1.2.0", "pyjnius>=1.7", "llama-cpp-python>=0.3.37", "httpx>=0.27",
-                "karoptimus-ears==1.9.6+b5907"]
+                "karoptimus-ears==1.9.6+b5907", "onnxruntime>=1.24"]
 
 [tool.flet.android.manifest_application]
 allowBackup = "false"       # reports and history stay on the phone
+
+# Since Android 11 an app has to say that it wants to ask the phone's own voice.
+[[tool.flet.android.queries.intent]]
+action = "android.intent.action.TTS_SERVICE"
 
 # What a plugin might bring in is switched off by name. tools/check_android.py looks into the finished app.
 [tool.flet.android.permission]

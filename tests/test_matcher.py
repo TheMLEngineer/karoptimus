@@ -8,7 +8,7 @@ import pytest
 from tiny_gguf import FACTS, TENSORS, gguf
 
 from karoptimus.cli import main as cli
-from karoptimus.engine import bundle, matcher, roofline
+from karoptimus.engine import bundle, matcher, roofline, spill
 from karoptimus.engine.downloader import file_name
 from karoptimus.engine.gguf_meta import Shape, WrongModel, read_header
 from karoptimus.registry.load import CatalogError
@@ -278,7 +278,43 @@ def test_the_main_memory_counts_without_a_card(demo):
         if test["id"] == "RAM-04":
             test["metrics"] = []
     with pytest.raises(matcher.CannotMatch):
-        matcher.memory(document)
+        matcher.memory(document, measured_only=True)        # the report itself never holds an assumed number
+    assert bundle._match(document, installed_models_bytes()) is None
+
+
+def a_phone(demo, free: float | None = 5.15, gb_s: float | None = 25.0) -> dict:
+    """A 16 GB phone in somebody's hand. None: the check couldn't measure it, for example with Battery Saver on."""
+    document = without_a_card(demo, free=free or 1.0, gb_s=gb_s or 1.0)
+    document["machine"] = document["machine"] | {"os": "Android 16", "gpus": [], "ram_gb": 16.0}
+    for test in document["tests"]:
+        if (test["id"] == "RAM-04" and gb_s is None) or (test["id"] == "RAM-05" and free is None):
+            test |= {"metrics": [], "coverage": ""}
+    return document
+
+
+@pytest.mark.parametrize("free, gb_s", [(5.15, 25.0), (5.15, None), (None, None)])
+def test_a_phone_always_gets_its_list(demo, free, gb_s):
+    """Found on a real phone in version 1.2.4: without the speed of the memory, Discover stayed locked for ever."""
+    found = matcher.match(a_phone(demo, free, gb_s), installed_models())
+    fits = {one["model"] for one in found.match["candidates"] if matcher.usable(one)}
+    assert found.answer == "yes" and {"qwen3-1.7b-q4_k_m", "qwen2.5-0.5b-instruct-q4_k_m"} <= fits
+    assert {one["forecast_tok_s"] for one in found.match["candidates"]} == {None}
+    text = "\n".join(found.lines)
+    assert ("25 GB/s" in text) == (gb_s is not None), "a speed that nobody measured is never told"
+    assert text.startswith("About") == (free is None)
+    slow = [one for one in found.match["candidates"] if spill.slow(one, None, None) or not one["fits"]]
+    assert slow and not fits & {one["model"] for one in slow}
+
+
+def test_a_card_whose_speed_waits_for_the_charger_gets_its_list_too(demo):
+    document = report(demo)
+    for test in document["tests"]:
+        if test["id"] in ("VRAM-04", "RAM-05", "RAM-04"):
+            test["metrics"] = []
+    have = matcher.memory(document)
+    assert (have.where, have.free_gb, have.tells_speed) == ("graphics card", 12.0, False)
+    assert names(matcher.match(document, installed_models()), "best") == names(
+        matcher.match(report(demo), installed_models()), "best")
 
 
 def test_no_speed_is_told_before_a_model_ran_on_a_processor(demo):
@@ -316,11 +352,14 @@ def test_a_card_gets_its_number_on_the_first_day(demo):
 def test_no_without_a_number(demo):
     slow = matcher.match(without_a_card(demo, gb_s=4.0), installed_models())
     assert slow.answer == "no" and "the memory allows" in "\n".join(slow.lines)
-    slower = matcher.match(without_a_card(demo, free=2.0, gb_s=5.5), installed_models())
-    assert slower.answer == "no" and "hardly write as fast as people read" in "\n".join(slower.lines)
+    unsure = matcher.match(without_a_card(demo, free=2.0, gb_s=5.5), installed_models())
+    assert unsure.answer == "yes" and names(unsure, "best", "more") == ["qwen2.5-0.5b-instruct-q4_k_m"]
+    assert matcher.match(without_a_card(demo, free=2.0, gb_s=5.5), installed_models(),
+                         chosen_by_estimate=True).answer == "no"        # as registry 5 and 6 did
 
 
-@pytest.mark.parametrize("version, told", [("3", True), ("4", True), ("5", False), ("6", False)])
+@pytest.mark.parametrize("version, told", [("3", True), ("4", True), ("5", False), ("6", False),
+                                           ("7", False)])
 def test_older_bundles_keep_their_numbers(demo, version, told):
     """Or a replay of them would find a difference that isn't theirs."""
     document = without_a_card(demo)

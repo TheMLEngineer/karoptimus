@@ -17,6 +17,7 @@ from pathlib import Path
 DMI, RAPL = Path("/sys/firmware/dmi/tables/DMI"), Path("/sys/class/powercap/intel-rapl:0/energy_uj")
 WORD = re.compile(r"(?:Controller|Channel|Bank|CPU|Node|Slot|Socket|Module|MC|CH|P|DIMM)?[A-Z]?\d{0,2}", re.IGNORECASE)
 ALLOWED = frozenset({DMI, RAPL})        # nothing else is ever opened, and these two only for reading
+LAPTOPS = frozenset({8, 9, 10, 11, 14, 30, 31, 32})      # kinds of case in SMBIOS that people carry around
 KINDS = {0x18: "DDR3", 0x1A: "DDR4", 0x1E: "LPDDR4", 0x22: "DDR5", 0x23: "LPDDR5"}
 
 
@@ -55,6 +56,21 @@ def memory_modules(table: bytes) -> list[dict]:
                               "type": KINDS.get(table[at + 0x12], "unknown"), "mt_s": speed, "bits": width})
         at = end + 2
     return found
+
+
+def chassis(table: bytes) -> int | None:
+    """The kind of case, structure type 3 of the same table. None: it isn't told, or the firmware says "unknown"."""
+    at = 0
+    while at + 4 <= len(table):
+        kind, length = table[at], table[at + 1]
+        end = table.find(b"\0\0", at + length)
+        if length < 4 or end < 0:
+            break
+        if kind == 3 and length > 5:
+            told = table[at + 5] & 0x7F        # the highest bit says whether it can be locked
+            return told if told > 2 else None
+        at = end + 2
+    return None
 
 
 def rated_gb_s(facts: dict | None) -> float | None:

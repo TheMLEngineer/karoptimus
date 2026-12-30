@@ -21,7 +21,6 @@ import karoptimus
 from karoptimus.adapters.shared import models
 from karoptimus.engine import judge as judging
 from karoptimus.engine import matcher, roofline
-from karoptimus.karo import persona
 from karoptimus.registry.load import installed
 from karoptimus.registry.models import installed_models, shape
 from karoptimus.schemas.load import check
@@ -181,7 +180,7 @@ def test_the_check_begins_with_one_button_and_asks_nothing():
     assert "KarOptimus 1.0" not in text
     for told in ("Source-Available · Free for Personal Use ( PolyForm-Noncommercial-1.0.0 )", "hello@karoptimus.com",
                  "Built by Karthikeyan Muthu", "Portfolio ›",
-                 "The closed test on Google Play comes after that (API 36 · 16 KB verified)",
+                 "Tested on a real Android phone & emulators · API 36, 16 KB verified · Google Play Closed Test next.",
                  "Download anyway", "Uninstall", "./install.sh", "uninstall.sh"):
         assert told in text, told
 
@@ -202,27 +201,47 @@ def test_no_two_words_run_together(page):
         assert "All layers on the card — 497 tok/s" in plain((WEB / page).read_text(encoding="utf-8"))
 
 
-def test_the_three_voices_are_karos_own_words():
-    """The page shortens what Karo said and marks each cut. The whole answers stand in the case study."""
+def test_what_karo_says_on_the_page_are_its_own_words():
+    """The two answers stand uncut in the case study, with their questions, and the facts are the ones of the run."""
     page = (WEB / "index.html").read_text(encoding="utf-8")
     study = (ROOT / "docs/case-studies.md").read_text(encoding="utf-8").partition("\n## 5. ")[2]
+    study = study.partition("\n## 6. ")[0]
     box = page[page.index('id="karo"'):page.index("<!-- end karo -->")]
-    asked = plain(re.search(r'<p class="asked">(.*?)</p>', box)[1])
-    assert f"> {asked}\n" in study
-    answers = dict(re.findall(r'<p data-tone="(\w+)"(?: class="now")?>(.*?)</p>', box))
-    assert list(answers) == list(persona.TONES) == re.findall(r'<button [^>]*data-tone="(\w+)"', box)
-    for name, shown in answers.items():
-        whole = re.search(rf"^\*\*{persona.TONES[name].label}\.\*\* (.*)$", study, re.MULTILINE)[1]
-        at = 0
-        for piece in filter(None, (piece.strip() for piece in unescape(shown).split("…"))):
-            at = whole.find(piece, at)
-            assert at >= 0, f"{name}: Karo didn't say this, or not in this order: {piece}"
-            at += len(piece)
-        assert unescape(shown).rstrip().endswith("…") == (at < len(whole)), f"{name}: a cut without its mark"
+    asked, said = (re.findall(rf'<p class="{kind}"[^>]*>(.*?)</p>', box) for kind in ("asked", "said"))
+    assert len(asked) == len(said) == 2
+    for question, answer, language in zip(asked, said, ("English", "Hindi"), strict=True):
+        assert f"> {unescape(question)}\n" in study and f"**{language}.** {unescape(answer)}\n" in study
+    assert box.count('lang="hi"') == 2, "a screen reader has to know"
     told = plain(box)
-    for fact in ("98 °C", "2 °C", "0 connections", "COOL-03"):
-        assert fact in told
-    assert "98.0 °C, 2.0 °C below its limit" in study
+    for fact in ("Meet Karo. Your calm offline engineer.", "Engineering Breakdown", "100 °C", "0 connections",
+                 "af_bella", "hf_alpha", "COOL-03", "0 in 98 looks", "Hinglish"):
+        assert fact in told, fact
+    assert "39 and 59 times" in study and 39 + 59 == 98
+
+
+def test_no_older_promise_is_left():
+    """What version 1.2.5 took away or repaired isn't told any more, neither on the website nor in the README."""
+    for file in (*WEB.glob("*.html"), *WEB.glob("js/*.js"), ROOT / "README.md"):
+        text = file.read_text(encoding="utf-8")
+        for old in ("machines calibrated", "Three voices", "karo-tones", "Calm |", "like a coach",
+                    "By Hand)", "only run on emulators", "a real phone comes next", "all the graphics memory back",
+                    "v1.2.4"):
+            assert old not in text, f"{file.name}: {old}"
+        assert not re.search(r"\b1 of 10\b", text), file.name
+
+
+def test_nobody_panics_at_the_first_launch():
+    """Two steps for each system, in a box above the checksum, and why it asks. None of them needs sudo."""
+    page = (WEB / "index.html").read_text(encoding="utf-8")
+    for system, words in (("linux", ("./install.sh", "without <code>sudo</code>")),
+                          ("windows", ("SmartScreen once", "More info", "Run anyway")),
+                          ("macos", ("once on first open", "Privacy &amp; Security", "Open Anyway")),
+                          ("android", ("Allow from this source", "Install", "API 36, 16 KB verified"))):
+        panel = page.partition(f'id="get-{system}"')[2].partition('<div class="panel"')[0]
+        box = panel.partition('<aside class="first"')[2].partition("</aside>")[0]
+        assert "First launch? 2 quick steps" in box and box.count("<li>") == 2, system
+        assert all(word in panel for word in words), system
+        assert panel.index("</aside>") < panel.index("Compare the checksum") < panel.index('class="life"')
 
 
 def test_the_rules_for_servers_are_the_same_for_every_host():
@@ -316,14 +335,21 @@ def test_nobody_is_pushed_to_help():
     links = re.findall(r'<a class="pill quiet" href="([^"]+)">([^<]+)</a>', box)
     assert links == [("https://github.com/TheMLEngineer/karoptimus", "★ Star KarOptimus on GitHub"),
                      ("https://github.com/TheMLEngineer/karoptimus/issues/new?template=hardware_report.md",
-                      "Share a scrubbed PC report ›")]
-    assert "1 of 10 machines calibrated" in plain(box) and '<progress max="10" value="1"' in box
+                      "Share Report ›")]
+    assert "Building the world's first open hardware-trust standard." in plain(box)
+    assert "Help grow the verified device library." in plain(box) and "<progress" not in box
     assert (ROOT / ".github/ISSUE_TEMPLATE/hardware_report.md").is_file()
     assert not clean_room.selling(plain(page)) and not re.search(r"donat|tip jar|sponsor", page, re.IGNORECASE)
 
 
 def test_the_flow_chart_is_the_one_of_the_spec():
-    assert (WEB / "KarOptimus-flow-chart.png").read_bytes() == (ROOT / "spec/KarOptimus-flow-chart.png").read_bytes()
+    """The page has it in fewer colours and in the same size, and small enough for a phone."""
+    shown = (WEB / "KarOptimus-flow-chart.webp").read_bytes()
+    whole = (ROOT / "spec/KarOptimus-flow-chart.png").read_bytes()
+    assert shown[:4] == b"RIFF" and shown[8:16] == b"WEBPVP8L" and len(shown) < 220_000
+    bits = int.from_bytes(shown[21:25], "little")
+    assert ((bits & 0x3FFF) + 1, (bits >> 14 & 0x3FFF) + 1) == audit_live_site.png_size(whole)
+    assert "KarOptimus-flow-chart.webp" in (WEB / "index.html").read_text(encoding="utf-8")
 
 
 def test_the_numbers_of_the_front_page_are_the_measured_ones():
@@ -366,7 +392,7 @@ def test_every_link_and_picture_of_the_readme_is_there():
     assert not any(word in text for word in ("shields.io", "badge.svg", "camo.")), "no wall of badges"
     assert text.index("<h1") < text.index("readme_hero") < text.index("## Why it exists") < text.index("app_preview") \
         < text.index("## Proven on real silicon") < text.index("## Get started") < text.index("## Under the hood") \
-        < text.index("## Help calibrate") < text.index("Built by")
+        < text.index("## Help grow") < text.index("Built by")
 
 
 def test_no_guide_names_a_version_that_nobody_can_get():
@@ -674,7 +700,7 @@ def test_the_whole_check_in_a_browser(browser, home, query):
     assert browser.run("document.querySelector('#next .pill').textContent").startswith("Download KarOptimus for ")
     # Two ways to help, below the download, and only after a check without a fault. Nothing is sent by itself.
     helps = browser.run("[...document.querySelectorAll('#next .calibrate .pill')].map(one => one.textContent)")
-    assert helps == ["★ Star KarOptimus on GitHub", "Share a scrubbed PC report ›"]
+    assert helps == ["★ Star KarOptimus on GitHub", "Share Report ›"]
     assert browser.run("document.querySelector('#next .command code').textContent").startswith("uvx --from ")
     assert browser.run("document.querySelectorAll('#check select').length") == 0, "nobody has to know their memory"
     assert browser.run("document.getElementById('drawer').open") is False, "the details wait until somebody asks"
@@ -739,16 +765,14 @@ def test_no_number_of_the_matrix_is_a_zero(browser, home):
 
 
 @pytest.mark.live
-def test_karo_speaks_in_three_voices_and_the_facts_stay(browser, home):
+def test_karo_answers_in_two_languages_and_the_engineering_is_one_tap_below(browser, home):
     browser.open(f"{home}/index.html")
-    said, facts = {}, set()
-    for place, tone in enumerate(persona.TONES.values()):
-        name = browser.run(f"(document.querySelectorAll('#karo-tones button')[{place}].click(), "
-                           "document.querySelector('#karo-tones [aria-pressed=true]').textContent)")
-        assert name == tone.label
-        said[name] = browser.run("document.getElementById('karo-said').innerText").strip()
-        facts.add(browser.run("document.querySelector('#karo .facts').innerText"))
-    assert len(set(said.values())) == 3 and len(facts) == 1 and min(map(len, said.values())) > 60
+    said = browser.run("[...document.querySelectorAll('#karo .said')].map(one => one.innerText)")
+    assert len(said) == 2 and min(map(len, said)) > 60
+    inside = "document.querySelector('#karo .deeper .facts').checkVisibility({contentVisibilityAuto: true})"
+    assert browser.run(inside) is False
+    browser.run("document.querySelector('#karo .deeper summary').click()")
+    assert browser.run(inside) is True
     assert not browser.complaints()
 
 

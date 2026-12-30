@@ -14,7 +14,6 @@ import flet as ft
 
 from app_flet import asking, look
 from app_flet.space import SHARE
-from karoptimus.engine import diagnostics
 
 if TYPE_CHECKING:
     from app_flet.main import App
@@ -23,19 +22,14 @@ if TYPE_CHECKING:
 class Calibration(ft.Container):
     def __init__(self, app: App, first: Callable[[], str] | None = None):
         self.app, self._first = app, first or self._passed
-        tenths = ft.Row([ft.Container(height=6, border_radius=3, expand=1,
-                                      bgcolor=look.ACCENT if number < diagnostics.MACHINES else look.tint(look.INK))
-                         for number in range(diagnostics.MACHINES_WANTED)], spacing=4)
         self.words = look.body("")
         self.shared = look.body("", visible=False)
         super().__init__(ft.Column([
-            ft.Row([look.head(asking.ASK, 20, expand=True),
+            ft.Row([look.head(asking.ASK, expand=True),
                     look.small(ft.Icons.CLOSE, "Close, and don't ask again", app.does(self.close))],
                    vertical_alignment=ft.CrossAxisAlignment.START),
-            ft.Column([tenths, look.soft(asking.BAR)], spacing=8, tight=True),
-            self.words, self.shared,
-            ft.Row([look.primary(ft.Text(asking.BY_HAND, text_align=ft.TextAlign.CENTER), app.does(app.share_by_hand),
-                                 min_height=look.TOUCH),
+            self.words, self.shared, look.body(asking.GROW, weight=ft.FontWeight.W_600),
+            ft.Row([look.primary(asking.BY_HAND, app.does(app.share_by_hand), ft.Icons.IOS_SHARE, height=look.TOUCH),
                     look.quiet(asking.STAR, app.does(app.star), height=look.TOUCH)],
                    wrap=True, spacing=12, run_spacing=8),
             ft.Column([look.soft(asking.RECEIPT, 12), look.soft(asking.STAR_WHY, 12),

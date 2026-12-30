@@ -14,7 +14,7 @@ from conftest import ROOT
 
 NEVER = {"piper", "piper_tts", "piper_phonemize", "phonemizer", "espeakng", "espeak_ng", "espeak", "pyttsx3",
          "sherpa_onnx", "pySMART", "smartmontools", "WinRing0", "LibreHardwareMonitor", "clr"}
-OURS = {"numpy", "jsonschema", "yaml", "wgpu", "pynvml", "httpx", "llama_cpp", "karoptimus"}
+OURS = {"numpy", "jsonschema", "yaml", "wgpu", "pynvml", "httpx", "llama_cpp", "onnxruntime", "karoptimus"}
 PROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
 
 
@@ -57,7 +57,9 @@ def shells(tree: ast.AST) -> list[int]:
 
 
 def copyleft(told: str) -> bool:
-    return bool(re.search(r"\b[AL]?GPL|GNU (Affero |Lesser |Library )?General Public", told))
+    """The GPL and its relatives, and the share-alike licenses of Creative Commons."""
+    return bool(re.search(r"\b[AL]?GPL|GNU (Affero |Lesser |Library )?General Public|\bCC[- ]BY(-NC)?-SA|Share-?Alike",
+                          told))
 
 
 def test_only_known_packages_are_imported():
@@ -75,6 +77,7 @@ def test_a_planted_import_and_a_planted_shell_are_noticed():
     tree = ast.parse("def f():\n    from piper import voice\n    subprocess.run('ls', shell=True)\n    os.system('ls')")
     assert imported(tree) & NEVER == {"piper"} and shells(tree) == [3, 4]
     assert copyleft("GPL-3.0-or-later") and copyleft("LGPLv2+") and not copyleft("Apache-2.0 AND MIT")
+    assert copyleft("CC-BY-SA-4.0") and not copyleft("CC-BY-4.0")
 
 
 # ---- Our own license ----

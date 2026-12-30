@@ -4,7 +4,7 @@ import dataclasses
 
 import pytest
 
-from karoptimus.engine import bundle, glance
+from karoptimus.engine import bundle, glance, overview
 from karoptimus.engine.glance import ATTENTION, BELOW, BETTER, FASTER, MEASURED, ON_TARGET, PEAK
 
 LAPTOP = {"cpu": "Intel(R) Core(TM) i9-14900HX", "gpus": [{"name": "NVIDIA GeForce RTX 4090 Laptop GPU",
@@ -131,3 +131,47 @@ def test_a_live_reading_never_praises_a_machine_that_only_warms_up():
 def test_a_card_is_frozen():
     with pytest.raises(dataclasses.FrozenInstanceError):
         glance.ssd_wear(1).label = "x"
+
+
+# ---- A phone: no graphics card, no degrees ----
+
+def phone_report(demo_bundle, **changed) -> tuple[dict, list]:
+    """A healthy 16 GB phone at 85%, not plugged in, as the quick check writes it."""
+    opened = bundle.replay(demo_bundle)
+    values = {"PWR-01": {"power_saver": False, "charge_pct": 85.0}, "RAM-05": {"free_gb": 5.15, "low_memory": False},
+              "RAM-04": {"measured_gb_s": 31.0}, "SSD-04": {"read_gb_s": 0.84}, "COOL-03": {"any_brake": False},
+              "AI-01": {"tok_s": 38.0}}
+    tests = [{"id": name, "status": changed.get(name, "OK"), "blocks_ai": False, "code": f"KO-{name}", "seconds": 1,
+              "plant": None, "metrics": [{"name": key, "value": value, "unit": "x"} for key, value in told.items()]}
+             for name, told in values.items()]
+    machine = {**opened.report["machine"], "os": "Android 16", "cpu": "Example Chip 9", "gpus": [], "ram_gb": 16.0,
+               "form_factor": "phone"}
+    beat = {"kind": "sample", "device": "cpu", "values": {"thermal_headroom": 0.62}}
+    return {**opened.report, "machine": machine, "tests": tests}, [beat, beat | {
+        "planted": True, "values": {"thermal_headroom": 1.4}}]
+
+
+def test_a_phone_has_cards_of_its_own(demo_bundle):
+    cards = {card.label: card for card in glance.of_report(*phone_report(demo_bundle))}
+    assert list(cards) == ["Memory Ready for AI", "AI Speed", "Memory Speed", "Storage Speed", "Thermal Comfort"]
+    assert told(cards["Memory Ready for AI"]) == ("5.2 GB free", "Expected: 1.5 GB or more of 16", ON_TARGET, "calm")
+    assert told(cards["Storage Speed"]) == ("840 MB/s", "Expected: 200 MB/s or more", ON_TARGET, "calm")
+    assert told(cards["Thermal Comfort"])[:3] == ("Cool · Plenty of headroom",
+                                                  "Heat at 62% of the point where it slows down", ON_TARGET)
+    assert all(0 <= card.actual_pos <= 1 for card in cards.values())
+
+
+def test_a_warm_phone_says_so_and_no_number_is_made_up(demo_bundle):
+    report, telemetry = phone_report(demo_bundle, **{"COOL-03": "NOTE"})
+    warm = glance.of_report(report, telemetry)[-1]
+    assert (warm.actual_text, warm.verdict_pill) == ("Warm · Easing speed", BELOW)
+    silent = glance.of_report(report, [])[-1]
+    assert "%" not in silent.actual_text + silent.expected_text and silent.verdict_pill == BELOW
+
+
+def test_every_ring_of_a_quick_check_on_a_phone_is_filled(demo_bundle):
+    report, _ = phone_report(demo_bundle)
+    assert {ring.name for ring in overview.rings(report) if ring.judged} == {"Compute", "Memory", "Thermals", "Storage"}
+    without = {**report, "tests": [test for test in report["tests"] if test["id"] != "SSD-04"]}
+    assert [ring.name for ring in overview.shown(overview.rings(without))] == ["Compute", "Memory", "Thermals"]
+    assert len(overview.shown(overview.rings({**report, "tests": []}))) == 4

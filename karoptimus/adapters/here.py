@@ -9,6 +9,9 @@ import importlib
 import os
 import sys
 from collections.abc import Mapping
+from functools import cache
+
+from karoptimus.registry import help
 
 SYSTEMS = {"linux": "linux", "win32": "windows", "darwin": "macos", "android": "android"}
 
@@ -23,6 +26,17 @@ def which(platform: str, variables: Mapping[str, str]) -> str:
 NAME = which(sys.platform, os.environ)
 PARTS = ("system", "storage", "network", "events" if NAME == "windows" else "logs")
 system, storage, network, logs = (importlib.import_module(f"karoptimus.adapters.{NAME}.{part}") for part in PARTS)
+
+
+@cache
+def form_factor() -> str:
+    """phone, tablet, laptop or desktop. It doesn't change while the program runs."""
+    return system.form_factor()
+
+
+def device_noun(kind: str | None = None) -> str:
+    """What people call this device, or one of the given kind."""
+    return help.device_noun(kind or form_factor())
 
 
 def _sensors():
@@ -49,6 +63,24 @@ def card_source(found):
 def microphone():
     """The way to a microphone: `there()` and `record(hear, go_on)`, see adapters/shared/microphone.py."""
     return importlib.import_module(f"karoptimus.adapters.{NAME}.microphone")
+
+
+def speaker():
+    """The way to a loudspeaker: `there()` and `play(pieces, rate, go_on)`, see adapters/shared/speaker.py."""
+    return importlib.import_module(f"karoptimus.adapters.{NAME}.speaker")
+
+
+def share_sheet():
+    """`share(name, data, title)`: puts a file into the downloads and asks the person which app may have it. Phones."""
+    return importlib.import_module(f"karoptimus.adapters.{NAME}.share").share
+
+
+def own_voice():
+    """The voice that this system brings along: `say(text, language, go_on)` and `close()`."""
+    if NAME == "android":
+        return speaker().Own()
+    from karoptimus.karo.tts import Program
+    return Program()
 
 
 def engine_kind():

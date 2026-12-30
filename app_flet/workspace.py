@@ -1,7 +1,7 @@
 """The open models of AI Studio, one tab each. No Flet in here: app_flet/studio.py only draws what these say.
 
 A tab holds nothing until somebody uses it. Then its worker takes the card, whoever held it before gives it back, and
-after "Free GPU Memory", after 5 quiet minutes or when a health check begins, the card is empty again.
+after 2 quiet minutes, when a phone shows another app or when a health check begins, the card is empty again.
 """
 
 import asyncio
@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from app_flet.library import Speeds, size_of, title_of
+from app_flet.state import DEVICE, MOBILE
 from karoptimus.adapters import here
 from karoptimus.engine.atomic import copy
 from karoptimus.engine.gpu_lease import CardNotFree
@@ -74,7 +75,8 @@ def plain(error: Exception) -> str:
     told = str(error).strip() or type(error).__name__
     low = told.lower()
     if "too little memory free" in low or "of main memory" in low:
-        return "This computer has too little memory free right now. Close a few programs and try again."
+        return (f"This {DEVICE} has too little memory free right now. Close a few {'apps' if MOBILE else 'programs'} "
+                "and try again.")
     if "doesn't fit" in low or "didn't fit" in low or "out of memory" in low or "failed to load" in low:
         return ("There isn't enough free graphics memory right now. Close other programs that use the graphics card, "
                 "or open a smaller model.")
@@ -83,8 +85,11 @@ def plain(error: Exception) -> str:
 
 class Desk:
     def __init__(self, folder: Callable[[], Path], made: Path, speeds: Speeds,
-                 taken: Callable[[], str] = lambda: "", make: Callable[..., session.Workspace] = session.workspace):
-        """`taken` says who else uses the machine right now, and nothing if nobody does."""
+                 taken: Callable[[], str] = lambda: "", make: Callable[..., session.Workspace] = session.workspace,
+                 resting: Callable[[str], contextlib.AbstractContextManager] = contextlib.nullcontext):
+        """`taken` says who else uses the machine right now, and nothing if nobody does. `resting` keeps the downloads
+        quiet while an AI works, where that's needed."""
+        self._resting = resting
         self._folder, self.made, self._speeds, self._taken, self._make = folder, made, speeds, taken, make
         self.tabs: list[Tab] = []
 
@@ -134,8 +139,12 @@ class Desk:
             return None
         tab.busy, tab.error, tab.said, tab.share, tab.stopped = True, "", said, None, False
         tab.number += 1
+
+        def quietly() -> object:
+            with self._resting("studio"):
+                return action()
         try:
-            return await asyncio.to_thread(action)
+            return await asyncio.to_thread(quietly)
         except TROUBLE as error:
             tab.error = "" if tab.stopped else plain(error)
             return None

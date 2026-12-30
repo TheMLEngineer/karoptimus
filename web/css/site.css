@@ -68,7 +68,7 @@ header.bar .take:active { transform: scale(0.97); }
 main { max-width: 1080px; margin: 0 auto; padding: 0 22px; }
 
 /* Things to press */
-.pill { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 24px; border: 0; border-radius: 980px; background: var(--press); color: var(--black); font: inherit; font-weight: 600; cursor: pointer; }
+.pill { text-align: center; display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 24px; border: 0; border-radius: 980px; background: var(--press); color: var(--black); font: inherit; font-weight: 600; cursor: pointer; }
 .pill:hover { background: var(--press-on); text-decoration: none; }
 .pill:active { transform: scale(0.98); }
 .pill:disabled { opacity: 0.5; cursor: default; }
@@ -203,7 +203,7 @@ select, input[type="file"] { font: inherit; font-size: 0.9375rem; color: var(--i
 .card > :last-child { margin-top: auto; }
 .card .actions { justify-content: space-between; gap: 4px 12px; }
 
-/* Karo's voices to try */
+/* A talk with Karo */
 .voice { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 36px clamp(32px, 6vw, 80px); margin-top: 20px; background: var(--high); border: 1px solid var(--edge); border-radius: 22px; padding: clamp(28px, 4vw, 48px); }
 .voice h3 { font-size: clamp(1.6rem, 3vw, 2.1rem); letter-spacing: -0.026em; margin-bottom: 12px; }
 .voice p { color: var(--soft); }
@@ -213,12 +213,11 @@ select, input[type="file"] { font: inherit; font-size: 0.9375rem; color: var(--i
 .facts dt, .facts dd { margin: 0; padding: 11px 0; border-top: 1px solid var(--edge); }
 .facts dt { color: var(--soft); }
 .facts dd { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
-.voice .tabs { margin: 0 0 26px; max-width: none; }
 .voice .asked { width: fit-content; max-width: 40ch; margin: 0 0 18px auto; padding: 11px 18px; border-radius: 20px 20px 6px 20px; background: #38383b; color: var(--ink); font-size: 1rem; }
-.said { display: grid; }
-.said p { grid-area: 1 / 1; max-width: 58ch; color: var(--ink); font-size: 1.125rem; line-height: 1.55; visibility: hidden; opacity: 0; }
-.said .now { visibility: visible; opacity: 1; transition: opacity 0.35s; }
-.voice .said + .fine { margin-top: 20px; }
+.voice .said { max-width: 58ch; margin: 0 0 30px; color: var(--ink); font-size: 1.0625rem; line-height: 1.55; }
+.voice .said:last-child { margin-bottom: 18px; }
+.deeper { border-top: 1px solid var(--edge); border-bottom: 1px solid var(--edge); margin-bottom: 20px; }
+.deeper .facts { margin: 0 0 14px; }
 
 /* Karo's map: the drawing of the report, with the colours of this page */
 .drawn { --card: #111113; --good: var(--ok); --warning: #ff9f0a; --critical: var(--fail); --muted: #98989d; --line: #38383c; margin-top: 72px; }
@@ -358,14 +357,18 @@ select, input[type="file"] { font: inherit; font-size: 0.9375rem; color: var(--i
 .life strong { color: var(--ink); font-weight: 600; }
 .life code { font-size: 0.875em; color: var(--ink); overflow-wrap: anywhere; }
 
-/* One machine of ten */
-.calibrate { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); gap: 26px clamp(32px, 6vw, 80px); align-items: center; margin-top: 20px; background: var(--low); border: 1px solid var(--edge); border-radius: 26px; padding: clamp(1.6rem, 4vw, 2.6rem); text-align: left; }
+/* Why a system asks once, and what to press then */
+.first { margin: 0 0 22px; padding: 22px 24px; border: 1px solid var(--edge); border-radius: 18px; background: var(--high); text-align: left; }
+.panel .first h3 { margin-bottom: 8px; font-size: 1.125rem; }
+.first small { color: var(--soft); font-size: 0.875em; font-weight: 400; }
+.first ol { margin: 0; padding-left: 1.4em; }
+.first li { padding: 5px 0 5px 4px; }
+.first li::marker { color: var(--link); font-weight: 600; }
+
+/* How to help */
+.calibrate { display: grid; gap: 26px; margin-top: 20px; background: var(--low); border: 1px solid var(--edge); border-radius: 26px; padding: clamp(1.6rem, 4vw, 2.6rem); text-align: left; }
 .calibrate h3 { font-size: clamp(1.4rem, 2.6vw, 1.75rem); letter-spacing: -0.024em; margin-bottom: 10px; }
 .calibrate p { margin: 0; color: var(--soft); }
-.calibrate .ten strong { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
-.calibrate progress { width: 100%; height: 8px; border-radius: 4px; margin: 12px 0 0; }
-.calibrate progress::-webkit-progress-value { background: var(--ok); border-radius: 4px; }
-.calibrate progress::-moz-progress-bar { background: var(--ok); border-radius: 4px; }
 .calibrate .actions, .calibrate .fine { grid-column: 1 / -1; }
 .calibrate .fine { color: var(--quiet); max-width: 78ch; }
 .next .calibrate { margin-top: 44px; background: var(--high); }
@@ -419,7 +422,6 @@ select, input[type="file"] { font: inherit; font-size: 0.9375rem; color: var(--i
   .count { margin-bottom: 10px; }
   .found li, .found li:nth-child(-n+2) { grid-column: 1 / -1; }
   .every { columns: 1; }
-  .calibrate { grid-template-columns: minmax(0, 1fr); }
   .shelf { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .shelf a:nth-child(3) { border-left: 0; }
   .shelf a:nth-child(n+3) { border-top: 1px solid var(--edge); }

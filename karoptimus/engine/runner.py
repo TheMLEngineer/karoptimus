@@ -99,7 +99,8 @@ def _run(machine: RealMachine, level: str, part: str | None = None, only: list[s
     gpu_lease.evict(say)        # a language model on the card would falsify every test of it
     begun = time.monotonic()
     catalog, history = registry.installed(), history or History()
-    test_ids = machine.order(only or registry.ids_for_level(catalog, level, part, machine.has_graphics()))
+    test_ids = machine.order(only or registry.ids_for_level(catalog, level, part, machine.has_graphics(),
+                                                                machine.platform))
     period_s = 1 / registry.loop_hz_for(catalog, level)
     with tempfile.TemporaryDirectory(prefix="karoptimus-") as name:
         folder = Path(name)
@@ -114,7 +115,8 @@ def _run(machine: RealMachine, level: str, part: str | None = None, only: list[s
             versions = machine.versions()
             if all(fault["caught"] for fault in proof):
                 tier = drive_tier(machine.platform, catalog["levels"][level].get("drive_floor", "light"))
-                watchdog = Watchdog(catalog["watchdog"], drive_tier=tier)
+                watchdog = Watchdog(catalog["watchdog"], drive_tier=tier,
+                                    quick_phone=machine.platform == "android" and level == "L1_SMOKE")
                 with Sidecar(recorder, watchdog, machine.sources(), period_s, show=live.look) as sidecar:
                     shared = Run(catalog, level, sidecar, watchdog, history, model, download, offline, name_programs,
                                  say=say, heavy_writes=heavy_writes,
@@ -186,7 +188,7 @@ def _one_test(machine: RealMachine, shared: Run, recorder: Recorder, test: dict,
             raise NotChecked("USER_SKIPPED", f"it may write up to {test['method_params']['write_most_gb']} GB, so it "
                                              "runs only with --allow-heavy-write, or after a yes in the window")
         if test["plant"]["fault_class"] == "STALL" and machine.speed_must_wait():
-            raise NotChecked("ON_BATTERY", "speed is judged only on mains and without a power saver")
+            raise NotChecked("ON_BATTERY", machine.speed_waits)
         shared.go_on()
         begun = time.monotonic()
         found = machine.probe(test_id)

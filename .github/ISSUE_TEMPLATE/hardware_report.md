@@ -6,7 +6,7 @@ labels: hardware
 assignees: ""
 ---
 
-Thank you. One test, AI-03, may only judge once ten different machines have confirmed its mark. It stands at 1 of 10, the laptop that KarOptimus was built on, and each report from another machine counts.
+Thank you. One test, AI-03, may only judge once ten different machines have confirmed its mark. Each report from another machine helps to grow the verified device library.
 
 **The machine**
 
@@ -15,7 +15,7 @@ Thank you. One test, AI-03, may only judge once ten different machines have conf
 
 **The report**
 
-<!-- In the app: "Share Scrubbed Report (By Hand)" below a result saves karoptimus-hardware-report.zip and shows its folder.
+<!-- In the app: "Share Report" below a result saves karoptimus-hardware-report.zip and shows its folder.
      For AI-03 itself: "More checks", then the part "AI answers", then the same button.
      Both leave out the names of your programs.
      On the command line:

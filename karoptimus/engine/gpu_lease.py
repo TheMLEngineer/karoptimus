@@ -1,7 +1,7 @@
 """Who may hold the graphics card's memory. Tests always win: before a run, Karo's process is ended the hard way.
 
 A test of the memory is worthless if a language model still lies in it. So the model lives in a process of its own,
-starts with the first question and not with the program, and goes after 5 minutes without one. Its number is written
+starts with the first question and not with the program, and goes after 2 minutes without one. Its number is written
 into a small file, so a test that somebody starts in another window finds it too.
 
 The same holds for everything else that wants the card: a chat, a picture, a recording. Only one of them has it at a
@@ -27,7 +27,7 @@ from karoptimus.engine import atomic
 from karoptimus.engine.history import default_path
 from karoptimus.schemas.load import write_json
 
-IDLE_S = 300.0
+IDLE_S = 120.0
 FREE_WITHIN_S = 5.0
 
 

@@ -47,6 +47,8 @@ class Machine:
     def has_graphics(self):
         return True
 
+    speed_waits = "the charger isn't connected"
+
     def speed_must_wait(self):
         return self.battery
 

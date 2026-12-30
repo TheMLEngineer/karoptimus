@@ -29,10 +29,12 @@ from karoptimus.adapters.shared import ears, models
 from karoptimus.engine import atomic, downloader
 from karoptimus.schemas.load import write_json
 
-LLAMA, SD, WHISPER, EARS = "llama", "sd", "whisper", "ears"
-NAMES = {LLAMA: "llama.cpp", SD: "stable-diffusion.cpp", WHISPER: "whisper.cpp", EARS: "whisper.cpp"}
+LLAMA, SD, WHISPER, EARS, VOICE = "llama", "sd", "whisper", "ears", "voice"
+NAMES = {LLAMA: "llama.cpp", SD: "stable-diffusion.cpp", WHISPER: "whisper.cpp", EARS: "whisper.cpp",
+         VOICE: "ONNX Runtime"}
+PACKAGES = {LLAMA: "llama_cpp", VOICE: "onnxruntime"}       # parts of KarOptimus itself. The others are fetched
 MODALITIES = {"chat": LLAMA, "code": LLAMA, "reasoning": LLAMA, "vision": LLAMA, "embed": LLAMA, "image": SD,
-              "video": SD, "audio": WHISPER, "dictate": EARS}
+              "video": SD, "audio": WHISPER, "dictate": EARS, "speak": VOICE}
 MANIFEST = "installed.json"
 MOST_UNPACKED = 400_000_000     # bytes. The largest of them is 112 MB
 LICENCES = ("LICENSE", ".txt")
@@ -102,7 +104,7 @@ def architecture(machine: str) -> str:
 def runtime_supported(modality: str, os_name: str, arch: str) -> bool:
     """Is there an engine for this on such a system? Only then may anything offer a `Get`."""
     engine, arch = MODALITIES.get(modality), architecture(arch)
-    if engine == LLAMA or (engine == EARS and os_name == "android"):
+    if engine in PACKAGES or (engine == EARS and os_name == "android"):
         return (os_name, arch) in LLAMA_ON and modality not in NOT_ON.get(os_name, ())
     return (engine, os_name, arch) in BUILDS
 
@@ -129,8 +131,8 @@ def runs_here(modality: str) -> bool:
     from karoptimus.adapters import here
     if not runtime_supported(modality, here.NAME, platform.machine()):
         return False
-    if MODALITIES[modality] == LLAMA:
-        return importlib.util.find_spec("llama_cpp") is not None
+    if package := PACKAGES.get(MODALITIES[modality]):
+        return importlib.util.find_spec(package) is not None
     if _in_the_app(MODALITIES[modality]):
         return _opens(ears.in_the_app())
     return system_version(here.NAME) >= build_for(MODALITIES[modality]).lowest
@@ -253,7 +255,8 @@ def _told(engine: str) -> dict:
 def installed(engine: str) -> bool:
     """The right release is here. Its files are only checked before a start."""
     build = build_for(engine)
-    return engine == LLAMA or _in_the_app(engine) or (build is not None and _told(engine).get("sha256") == build.sha256)
+    return engine in PACKAGES or _in_the_app(engine) or (
+        build is not None and _told(engine).get("sha256") == build.sha256)
 
 
 def program(engine: str) -> Path:
@@ -348,7 +351,7 @@ def to_fetch(entry: dict, where: Path | None = None) -> int:
     """Bytes that are still missing, the engine included."""
     modality = modality_of(entry)
     engine = MODALITIES.get(modality)
-    build = build_for(engine) if engine and engine != LLAMA and not installed(engine) else None
+    build = build_for(engine) if engine and engine not in PACKAGES and not installed(engine) else None
     return sum(part.order.size for part in parts(entry, where) if not part.here) + (build.size if build else 0)
 
 

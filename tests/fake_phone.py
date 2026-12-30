@@ -37,8 +37,9 @@ class FakePhone:
     def __init__(self, **changes):
         self.sdk, self.level, self.plugged, self.saver = 36, 84, 1, False
         self.headroom, self.heat, self.free, self.all = 0.62, 0, int(5.1e9), int(7.8e9)
+        self.low = False
         self.metered, self.online, self.ends, self.boots, self.sent = False, True, Things(), 41, 1234
-        self.asked = []
+        self.asked, self.width_dp = [], 411
         self.__dict__.update(changes)
 
     # ---- What Pyjnius offers ----
@@ -50,10 +51,13 @@ class FakePhone:
         if name == "android.os.Build":
             return SimpleNamespace(MANUFACTURER="Example", MODEL="Phone 1", SOC_MANUFACTURER="Example",
                                    SOC_MODEL="Chip 9", HARDWARE="chip9", ID="BP4A.1")
+        if name == "android.content.res.Resources":
+            shape = SimpleNamespace(smallestScreenWidthDp=me.width_dp)
+            return SimpleNamespace(getSystem=lambda: SimpleNamespace(getConfiguration=lambda: shape))
         if name == "android.content.IntentFilter":
             return lambda action: action
         if name == "android.app.ActivityManager$MemoryInfo":
-            return lambda: SimpleNamespace(availMem=0, totalMem=0)
+            return lambda: SimpleNamespace(availMem=0, totalMem=0, lowMemory=False)
         if name == "android.net.TrafficStats":
             return SimpleNamespace(getUidTxBytes=lambda uid: me.sent)
         if name == "android.os.Process":
@@ -92,7 +96,7 @@ class FakePhone:
 
     def _activity(self):
         def fill(told):
-            told.availMem, told.totalMem = self.free, self.all
+            told.availMem, told.totalMem, told.lowMemory = self.free, self.all, self.low
         return SimpleNamespace(getMemoryInfo=fill,
                                getHistoricalProcessExitReasons=lambda package, pid, most: self.ends)
 

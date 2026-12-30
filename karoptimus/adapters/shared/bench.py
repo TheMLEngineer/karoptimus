@@ -53,6 +53,7 @@ class Bench:
     ram_most_gb, ram_least_gb, ram_left_gb, ram_left_share = 12.0, 0.5, 2.0, 0.1
     file_gb, chat_tokens = 4.0, 16384
     quick: dict[str, dict[str, int]] = {}       # test: smaller numbers for the quick check, on a device that is slow
+    speed_waits = "speed is judged only on mains and without a power saver"
     engine_kind = Engine
     on_card = True                  # the model runs on a graphics chip
     ai_inside = False               # the AI has no program of its own and runs inside this one
@@ -223,6 +224,7 @@ class Bench:
     def describe(self) -> dict:
         memory = self.sensors.memory_gb()
         return {"os": self.system.full_name(), "cpu": self.system.processor(),
+                "form_factor": self.system.form_factor(), "cores": os.cpu_count() or 1,
                 "ram_gb": round(memory[1], 1) if memory else 0, "gpus": [self.gpu.describe()] if self.gpu else [],
                 "storage": [f"{shutil.disk_usage(Path.home()).total / 1e9:.0f} GB"],
                 "drivers": {name: version for name, version in self.versions().items() if name in ("gpu", "vbios")}}

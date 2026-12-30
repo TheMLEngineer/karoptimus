@@ -1,41 +1,42 @@
-# State of version 1.2.4
+# State of version 1.2.5
 
 What is done, with the command that proves it, what was chosen where the spec was silent, and what is still open. The order of the work is in [ROADMAP.md](ROADMAP.md). Every number was measured in December 2026 on one laptop: Intel Core i9-14900HX, NVIDIA GeForce RTX 4090 Laptop GPU with 16 GB, Ubuntu 26.04.
 
 ## Blocked
 
-Nothing. The closed test on Google Play waits for Karthikeyan's Play Console.
+Nothing. The signature of the Android app and the closed test on Google Play wait for Karthikeyan's key and Play Console.
 
 ## What works where
 
 | | Linux | Windows, macOS | Android |
 | --- | --- | --- | --- |
-| Tests | 71 of 71, on the real RTX 4090 | 71 on Windows, 65 on macOS, on GitHub's virtual machines | 39, and 32 with a reason, on an emulator |
-| The window | walked through on the laptop | drawn and pressed on GitHub's machines | on an emulator with Android 17 |
+| Tests | 71 of 71, on the real RTX 4090 | 71 on Windows, 65 on macOS, on GitHub's virtual machines | 39, and 32 with a reason, on an emulator. Version 1.2.4 also on a real phone |
+| The window | walked through on the laptop, at every size from 320 to 1920 | drawn and pressed on GitHub's machines | on an emulator with Android 17 |
 | AI Studio | chat, photos, pictures, clips, recordings, search in own files | the engines start, and the smallest model answers | chat |
 | Talk instead of typing | a recording went through the whole app, on the laptop and on GitHub's machine | the same on GitHub's machines | the same on an emulator, through the app's own button |
+| Karo's own voice | English and Hindi, on the laptop | English and Hindi, on GitHub's machines | spoke on an emulator |
 | Finished app | archive with `install.sh` and `uninstall.sh` | archive with the app | signed `.apk`, a beta |
 
-## All checks of version 1.2.4
+## All checks of version 1.2.5
 
-On the laptop, on December 29, 2026, with the final code:
+On the laptop, on December 30, 2026, with the final code:
 
 | Command | Result |
 | --- | --- |
 | `python tools/extract_spec.py --check` | 6 of 6 files the same as in the spec |
 | `ruff check .` | clean |
-| `pytest -q` | 3,003 passed, 0 skipped, 0 expected failures |
+| `pytest -q` | 3,301 passed, 0 skipped, 0 expected failures |
 | `pytest -m hardware -q` | 7 of 7, on the RTX 4090 |
 | `pytest -m live -q` | 34 of 34, on this machine and its real network |
 | `karoptimus verify-detector` | 4 of 4 planted faults caught. Three are real, the sensor reading is simulated |
 | `python tools/sabotage.py` | 10 of 10 planted errors in the code turned tests red |
 | `karoptimus run --level l1 --html --bundle …` | 13 OK and 1 NOTE in 37 s. The published sample is this run |
 | `karoptimus replay …` | IDENTICAL, verdict SHA-256 `06abb6922bd2c35bc2f18d20ae410f76075dfa87cae153fcdb86033910832c06` |
-| The same with 26 bundles of earlier versions | 26 of 26 IDENTICAL |
+| The same with 27 bundles of earlier versions | 27 of 27 IDENTICAL |
 | `python tools/clean_room.py` | no private words in the repository, the pages or the reports |
 | `python tools/try_install.py dist` | the package works in a fresh environment |
 | `python tools/try_desktop.py …` | the finished Linux app checks, replays, answers with a small model and closes |
-| `python tools/gui_smoke.py …` | every face drawn at 390x844, 800x1280 and 1200x800, with a report and as a first start in an empty home |
+| `python tools/gui_smoke.py …` | every face drawn at 390x844, 768x1024, 1200x800 and 1920x1080, with a report and as a first start in an empty home, and while the window changes its size |
 
 A second quick run, started right after three minutes of heavy tests, had 2 notes instead of 1: the processor ran at 75% of its own best speed (CPU-04). A machine that is still hot from other work gets a different answer than a rested one.
 
@@ -43,17 +44,18 @@ GitHub's machines run the tests on Linux, Windows and macOS 15 with Python 3.12 
 
 The microphone was tried on each system with a known recording that was played into the real input: every word came out right on Linux, Windows, macOS and an emulated phone, with 0 connections to the outside where NIC-05 watched ([study 8](docs/case-studies.md#8-talk-instead-of-typing-december-29-2026)). The finished apps for Linux, Windows and macOS write the same recording down before they are published.
 
-The Android app of this version was built by GitHub and ran on an emulator with Android 17: the quick check 6 of 6 OK in 34 s, a model fetched, a sentence spoken, written down and answered, and the update from version 1.2.0 with its reports kept.
+The Android app of this version was built by GitHub and ran on an emulator with Android 17: the quick check 8 of 8 OK, Karo, his voice and the microphone fetched by themselves in about two minutes, a sentence spoken and written down, an answer read aloud, and the report handed to Android's own share sheet. Karo's first answer there took about two and a half minutes, because he reads the report first, and each one after it about half a minute. How long a real phone needs isn't known yet.
 
 ## Not done
 
 - **PWR-05** needs somebody who pulls the plug. **MIX-05**, the night shift, has never run its 8 hours, so nothing is known about rare faults. **SSD-06** ran in a short form with 4 GB. **SYS-05** needs 30 starts.
 - **No broken hardware** was tested, only planted faults. One of the four, the false sensor reading, is simulated.
 - **`karoptimus-sysprobe`**, the read-only helper for root, is tested with a made-up table. Nobody has run it as root yet.
-- **A real Windows PC, a real Mac and a real phone.** Heat, battery, fans, drive health and the graphics card are unproven there. Cards that aren't from NVIDIA are seen on Windows and macOS, but nobody has tried one. Linux doesn't use them.
+- **A real Windows PC and a real Mac.** One real Android phone has run version 1.2.4, and what it showed is repaired here. The repairs themselves have run on an emulator only. Heat, battery, fans, drive health and the graphics card are unproven there. Cards that aren't from NVIDIA are seen on Windows and macOS, but nobody has tried one. Linux doesn't use them.
 - **The microphone with real voices in real rooms.** So far a machine played recordings into it. In Hindi and Tamil it got a third of the words or fewer, and the app says so before the download.
+- **Karo's voice by ear.** A speech model understood it. No person has judged yet how pleasant it sounds. His Hinglish has an odd word now and then.
 - **Signed files and signed bundles.** Windows and macOS ask at the first start. The SHA-256 of a release shows that a file arrived whole, not who made it.
-- **Some models have no engine in the app:** Kokoro, ACE-Step and LTX-Video. `karoptimus guide` says how their makers run them. Recordings into text don't work on a Mac yet.
+- **Some models of the library have no engine in the app:** the Python build of Kokoro, ACE-Step and LTX-Video. `karoptimus guide` says how their makers run them. Recordings into text don't work on a Mac yet.
 - **GPU-05 and AI-07** need two programs that the engine's Python package doesn't contain, and say `NOT_CHECKED` without them. [docs/INSTALL.md](docs/INSTALL.md) says how to build both.
 
 ## What Claude chose where the spec was silent
@@ -65,7 +67,7 @@ The Android app of this version was built by GitHub and ran on an emulator with 
 3. **Marks that compare two measured values became one value,** for example `headroom_gb` for VRAM-01 and `bandwidth_ratio` for RAM-04. The adapter divides, the judge compares, and the raw values stand next to it.
 4. **Gaps in the texts get a NOTE, never an OK:** SYS-01 when layers are outside the card and VRAM-01 says the model doesn't fit; SSD-01 when the spare is at or below the drive's limit; SSD-04 for a drive that is neither NVMe nor SATA; AI-01 above the physical limit; AI-02 with no output at all.
 5. **A test with a plant but no real line** ends as `NO_SENSOR`, or as `WATCHDOG_ABORT` after a stop.
-6. **`confirmed_machines` is a table in the catalog,** next to the watchdog's limits and the sentences. For the marks that need machines it says 0 until reports from other people arrive, so AI-03 gives no verdict. The calibration bar counts the laptop that everything was built on as the first of ten.
+6. **`confirmed_machines` is a table in the catalog,** next to the watchdog's limits and the sentences. For the marks that need machines it says 0 until reports from other people arrive, so AI-03 gives no verdict.
 7. **Three sets of marks for less evidence:** `limited_marks`, and for a comparison with the machine itself `baseline_marks` and `first_day_marks`. The plant must be caught in the same mode as the real value.
 8. **A hard fault still counts in a limited run.**
 9. **AI-03's proposed mark is a KL value of 0.10.** It gives no verdict until ten machines have confirmed it.
@@ -127,4 +129,4 @@ All of these were mistakes of KarOptimus, and the normal tests were green each t
 
 ## What comes next
 
-These steps belong to Karthikeyan, because they need their account, key or phone: a safe copy of the key that signs the Android app, a real phone, and the closed test on Google Play ([docs/ANDROID_RELEASE.md](docs/ANDROID_RELEASE.md)), 14 days of closed testing, and then production. After that come nine reports from other people's machines.
+These steps belong to Karthikeyan, because they need their account, key or phone: a safe copy of the key that signs the Android app, and the closed test on Google Play ([docs/ANDROID_RELEASE.md](docs/ANDROID_RELEASE.md)), 14 days of closed testing, and then production. After that come nine reports from other people's machines.

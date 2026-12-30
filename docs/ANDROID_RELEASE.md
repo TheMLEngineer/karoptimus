@@ -64,7 +64,7 @@ python tools/check_android.py karoptimus-android.apk --aapt2 "$ANDROID_HOME/buil
 GitHub makes the release with the files for the other systems. The Android app follows by hand, with its line in the list of checksums. In the folder of the signed app:
 
 ```bash
-gh release download v1.2.4 --pattern SHA256SUMS.txt && sha256sum karoptimus-android.apk >> SHA256SUMS.txt && gh release upload v1.2.4 karoptimus-android.apk SHA256SUMS.txt --clobber
+gh release download v1.2.5 --pattern SHA256SUMS.txt && sha256sum karoptimus-android.apk >> SHA256SUMS.txt && gh release upload v1.2.5 karoptimus-android.apk SHA256SUMS.txt --clobber
 ```
 
 For Google Play, sign the `.aab` with the same key:
@@ -106,4 +106,4 @@ Only the owner of the account can do these:
 For the `.apk` on the website, which is a beta:
 
 - [ ] Google is starting to demand that [every developer is verified](https://developer.android.com/developer-verification/guides), also outside Google Play: since September 2026 in Brazil, Indonesia, Singapore and Thailand, and in the rest of the world from 2027 on. Register the name `com.karoptimus.app` with its key there.
-- [ ] A test on real phones, one of them with pages of 16 KB. So far the app has only run on emulators, and the download page says so.
+- [ ] A test on real phones, one of them with pages of 16 KB. Version 1.2.4 ran on one real phone, and what went wrong there is repaired in 1.2.5. That repair has only run on emulators.

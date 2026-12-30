@@ -10,6 +10,7 @@ from karoptimus.engine.glance import Glance
 from karoptimus.engine.matcher import Match
 from karoptimus.engine.scheduler import Settings
 from karoptimus.karo.teacher import Lesson
+from karoptimus.registry import help
 
 SPACES = ("health", "studio", "karo")
 DISCOVER, MINE = "discover", "mine"         # the two first tabs of AI Studio. The others have the names of models
@@ -27,25 +28,47 @@ class Level:
     longest_h: float = 1.0      # after this something hangs, and the window ends it
 
 
-DEVICE = "phone" if here.NAME == "android" else "computer"
-LEVELS = (
-    Level("l1", "L1_SMOKE", "Quick Check", "~3 min", f"Is this {DEVICE} all right, and which AI fits?"),
-    Level("l2", "L2_PART", "Check One Part", "1–20 min", "The fan, the memory or the drive alone", longest_h=3),
-    Level("l3", "L3_SOAK", "Deep Heat Check", "2 hrs", "Finds what only shows when it's hot",
-          "This takes up to 2 hours. The machine gets hot and loud and isn't usable for other work. Save your files, "
-          "plug in the charger and keep the vents free.", 5),
-    Level("l4", "L4_BURN_IN", "Overnight Check", "8 hrs", "For a computer that crashes now and then",
-          "This takes 8 hours under full load. The machine gets hot and loud. Save your files, plug in the charger, "
-          "keep the vents free, and don't put it on a bed or a sofa.", 12),
-)
+KIND, DEVICE = here.form_factor(), here.device_noun()      # "desktop" and "desktop PC"
+MOBILE = KIND in help.MOBILE
+STORAGE = "storage" if MOBILE else "drive"
+
+
+def on_this(kind: str) -> str:
+    """Where files lie, in the words of the device."""
+    return f"on this {help.device_noun(kind)}" if kind in help.MOBILE else "on this drive"
+
+
+def levels(kind: str) -> tuple[Level, ...]:
+    noun = help.device_noun(kind)
+    parts, hot, before = {
+        "laptop": ("The fan, the memory or the drive alone", "gets hot and loud", "plug in the charger and keep the "
+                   "vents free"),
+        "desktop": ("The fans, the memory or the drive alone", "gets hot and loud", "and give its case room to "
+                    "breathe"),
+    }.get(kind, ("The battery, the memory or the storage alone", "gets warm", "plug in the charger and take off a "
+                 "thick case"))
+    where = {"laptop": ", and don't put it on a bed or a sofa", "desktop": ""}.get(kind, ", and keep it out of the sun")
+    return (
+        Level("l1", "L1_SMOKE", "Quick Check", "~3 min", f"Is this {noun} all right, and which AI fits?"),
+        Level("l2", "L2_PART", "Check One Part", "1–20 min", parts, longest_h=3),
+        Level("l3", "L3_SOAK", "Deep Heat Check", "2 hrs", "Finds what only shows when it's hot",
+              f"This takes up to 2 hours. Your {noun} {hot} and isn't usable for other work. Save your files, "
+              f"{before}.", 5),
+        Level("l4", "L4_BURN_IN", "Overnight Check", "8 hrs", f"For a {noun} that crashes now and then",
+              f"This takes 8 hours under full load. Your {noun} {hot}. Save your files, {before}{where}.", 12))
+
+
+LEVELS = levels(KIND)
 # What the ring says while a test runs. Nobody has to know the name of a test for it.
 DOING = {"PWR": "Checking power…", "COOL": "Checking the cooling…", "CPU": "Checking the processor…",
          "GPU": "Checking the graphics chip…", "RAM": "Checking the memory…", "VRAM": "Checking graphics memory…",
-         "SSD": "Checking the drive…", "PCIE": "Checking the graphics link…", "NIC": "Checking the network…",
+         "SSD": f"Checking the {STORAGE}…",
+         "PCIE": "Checking the graphics link…", "NIC": "Checking the network…",
          "SYS": "Checking the system…", "AI": "Checking AI answers…", "TRAIN": "Checking AI training…",
          "MIX": "Checking everything at once…"}
 DOING_ONE = {"VRAM-04": "Checking graphics speed…", "RAM-04": "Checking memory speed…",
-             "SSD-05": "Checking drive speed…", "AI-01": "Checking AI speed…", "CPU-04": "Checking processor speed…"}
+             "SSD-05": f"Checking {STORAGE} speed…",
+             "AI-01": "Checking AI speed…", "CPU-04": "Checking processor speed…"}
 
 
 @dataclass
@@ -127,8 +150,13 @@ class State:
     egress: dict | None = None
     karo_gb: float | None = 0.0                 # None: nobody can tell
     karo_loaded: bool = False
-    voice: bool = False
-    tone: str = "calm"                          # how Karo talks, one of karo/persona.py
+    voice: bool | None = None                    # the loudspeaker was tapped on or off. None: as the settings say
+    language: str = "auto"                       # of Karo's voice, and when it speaks. See karo/voice.py
+    replies: str = "mic"
+    toasts: list[str] = field(default_factory=list)     # good news, each shown for a moment
+    setup_waits: bool = False                    # Karo's parts aren't here, and this line costs money by the megabyte
+    speaking: bool = False                      # the last answer is being read aloud
+    tone: str = "alfred"                         # how Karo talks, one of karo/persona.py
     trouble: str = ""                           # the diagnostic details of an error that nobody expected
     first_time: bool = False                    # no run has ever ended here
     asks: bool = True                           # may the card about sharing and stars still come?
@@ -153,9 +181,9 @@ class State:
         """The open report is about this machine, and not about the one of a friend."""
         return self.opened is not None and self.opened is self.mine
 
-    def headline(self) -> str:
-        """The verdict in the words of everyday. The strict line, with how much and how long, stands below it."""
-        return reference.banner(self.report)[0]
+    def headline(self) -> tuple[str, str]:
+        """The verdict in the words of everyday, and one line below it. The strict line stands in the proof."""
+        return overview.headline(self.report, DEVICE if self.is_mine else "")
 
     def calm(self) -> str:
         """One sentence for the usual case that a chip met its heat limit, and nothing for every other case."""

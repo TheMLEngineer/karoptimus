@@ -15,6 +15,9 @@ SPARE_GB = 1.0
 READING_TOK_S = 11.0
 CONTEXT = 8192              # tokens that get room
 CHAT_TOKENS = 2048          # tokens that are really there while the forecast is made
+UNMEASURED_GB_S = 25.0      # stands where a check couldn't measure the memory. It never becomes a number for people
+COMPACT_GB = 3.0            # without a measured speed, a file up to this size is what a phone is recommended
+FREE_SHARE = 0.3            # of all memory, where not even the free part was measured. Phones leave about a third
 USUAL_T0_MS = 2.0           # without a measurement. Larger than on the one laptop measured, so never too good
 # Faults that a downloaded, checked model in memory doesn't meet. Everything else may give wrong answers.
 MAY_BE_OVERRULED = frozenset({"SSD-02", "NIC-01", "NIC-02", "NIC-05", "SYS-01"})
@@ -36,12 +39,14 @@ class Memory:
     flash_attn: bool
     calibrated: bool
     programs: tuple[tuple[str, float], ...]
+    speed_known: bool = True                # False: the check couldn't measure it, for example with Battery Saver on
+    free_known: bool = True                 # False: a cautious share of all memory
 
     @property
     def tells_speed(self) -> bool:
         """The usual values came close on graphics cards. On processors they don't: a phone may calculate much slower
         than it reads its memory. So there nobody hears a number before a model has really run."""
-        return self.calibrated or self.where != "main memory"
+        return self.speed_known and (self.calibrated or self.where != "main memory")
 
 
 @dataclass
@@ -70,8 +75,22 @@ def _is_number(value: object) -> bool:
     return isinstance(value, int | float) and not isinstance(value, bool) and value > 0
 
 
-def memory(report: dict) -> Memory:
-    """The card if it was measured, else the main memory."""
+def _measured_free(report: dict) -> tuple[str, float, bool]:
+    """Where the free memory is, how much, and whether that was measured."""
+    for test_id, where in (("VRAM-01", "graphics card"), ("RAM-05", "main memory")):
+        if _is_number(_values(report, test_id).get("free_gb")):
+            return where, _values(report, test_id)["free_gb"], True
+    if report["machine"].get("gpus"):       # the memory of a card says nothing about the main memory, nor the reverse
+        raise CannotMatch("the report doesn't say how much memory of the card is free. Run level l1 or l3 first")
+    if not _is_number(total := report["machine"].get("ram_gb")):
+        raise CannotMatch("the report doesn't say how much memory this machine has. Run level l1 or l3 first")
+    full = any(test["id"] == "RAM-05" and test.get("reason_code") == "LOW_MEMORY" for test in report["tests"])
+    return "main memory", SPARE_GB if full else round(FREE_SHARE * total, 1), False
+
+
+def memory(report: dict, measured_only: bool = False) -> Memory:
+    """The card if it was measured, else the main memory. If only the speed is missing, the free memory still says
+    what fits, and nobody hears a speed. `measured_only`: then there's no answer at all, as in the report itself."""
     card, card_speed = _values(report, "VRAM-01"), _values(report, "VRAM-04")
     if "free_gb" in card and _is_number(card_speed.get("measured_gb_s")):
         where, free, gb_s = "graphics card", card["free_gb"], card_speed["measured_gb_s"]
@@ -79,7 +98,15 @@ def memory(report: dict) -> Memory:
     else:
         ram, speed = _values(report, "RAM-05"), _values(report, "RAM-04")
         if "free_gb" not in ram or not _is_number(speed.get("measured_gb_s")):
-            raise CannotMatch("the report holds neither free memory nor memory speed. Run level l1 or l3 first")
+            if measured_only:
+                raise CannotMatch("the report holds neither free memory nor memory speed. Run level l1 or l3 first")
+            where, free, known = _measured_free(report)
+            on_card = where == "graphics card"
+            return Memory(where, float(free), roofline.Machine(
+                UNMEASURED_GB_S, USUAL_T0_MS, roofline.GPU_ETA_W if on_card else roofline.CPU_ETA_W,
+                roofline.KV_SHARE * (roofline.GPU_ETA_W if on_card else roofline.CPU_ETA_W)), True, False,
+                _programs(report, *(("VRAM-01", "also on the card: ") if on_card else ("RAM-05", "most memory: "))),
+                speed_known=False, free_known=known)
         where, free, gb_s = "main memory", ram["free_gb"], speed["measured_gb_s"]
         programs = _programs(report, "RAM-05", "most memory: ")
     ai = _values(report, "AI-01")
@@ -112,11 +139,18 @@ def candidate(name: str, shape: Shape, have: Memory, kind: str = "F16", context:
     plan = roofline.forecast(have.machine, shape.load(min(chat_tokens, room), have.flash_attn, kind))
     return {"model": name, "weights_gb": round(shape.weights_gb, 3), "kv_gb": round(kv_gb, 3),
             "limit_tok_s": round(plan.limit_tok_s, 1), "forecast_tok_s": round(plan.forecast_tok_s, 1),
-            "fits": shape.weights_gb + kv_gb + eyes_gb + SPARE_GB <= have.free_gb}
+            "fits": shape.weights_gb + kv_gb + eyes_gb + SPARE_GB <= have.free_gb,
+            **({} if have.speed_known else {"compact": have.where != "main memory" or shape.weights_gb <= COMPACT_GB})}
 
 
 def usable(found: dict) -> bool:
-    return found["fits"] and found["forecast_tok_s"] > READING_TOK_S
+    """It fits, and nothing says that it's slower than people read. Without a forecast, the speed of the memory still
+    sets a limit. Where nobody measured even that, the size of the file decides."""
+    if not found["fits"]:
+        return False
+    if found["forecast_tok_s"] is not None:
+        return found["forecast_tok_s"] > READING_TOK_S
+    return found["compact"] if "compact" in found else found["limit_tok_s"] > READING_TOK_S
 
 
 def _of_the_list(model: dict) -> dict:
@@ -177,21 +211,30 @@ def first_of_each_kind(found: dict) -> dict[str, list[dict]]:
 def match(report: dict, models: list[dict], own: tuple[str, Shape] | None = None, kind: str = "F16",
           context: int = CONTEXT, chat_tokens: int = CHAT_TOKENS, include_research: bool = False,
           overrule: bool = False, always_a_number: bool = False, include_unfiltered: bool = False,
-          companions: list[dict] | None = None) -> Match:
+          companions: list[dict] | None = None, measured_only: bool = False,
+          chosen_by_estimate: bool = False) -> Match:
     """`models` as from registry.models. `own` is a file of the person, by name and shape. A machine that no model ran
-    on may get no speed at all. `always_a_number` repeats what older versions did, for the replay of their bundles."""
+    on may get no speed at all. `always_a_number` and `chosen_by_estimate` repeat what older versions did, for the
+    replay of their bundles."""
     from karoptimus.registry.models import shape
     if context < 256 or chat_tokens < 1:
         raise ValueError("a chat needs room for at least 256 tokens")
     if blocked := gate(report, overrule):
         return Match("blocked", [f"No AI is offered: {blocked}."])
-    have = memory(report)
+    have = memory(report, measured_only)
     shown = [model for model in models if (include_research or model["list"] != "research")
              and (include_unfiltered or not model.get("unfiltered"))]
     found = {model["id"]: candidate(model["id"], shape(model), have, kind, context, chat_tokens,
                                     model.get("eyes", {}).get("size_bytes", 0) / 1e9)
              | {"sha256": model["sha256"]} | _of_the_list(model) for model in shown}
-    chosen = choose(shown, found)
+    silent = not (have.tells_speed or always_a_number)
+    estimates = {name: one["forecast_tok_s"] for name, one in found.items()}
+    chosen = choose(shown, found) if have.speed_known else []
+    if silent:              # the estimate has done its work: it chose. It isn't told
+        for one in found.values():
+            one["forecast_tok_s"] = None
+        if not chosen and not chosen_by_estimate:       # then what may be fast enough is offered, and tried
+            chosen = choose(shown, found)
     for name, place in zip(chosen, ("best", "more", "more"), strict=False):
         found[name]["list"] = place
     for model in shown:
@@ -203,14 +246,15 @@ def match(report: dict, models: list[dict], own: tuple[str, Shape] | None = None
     if own:
         candidates.insert(0, candidate(own[0], own[1], have, kind, context, chat_tokens) | {"list": "own"})
     basis = candidates[0]
-    eta = min(1.0, max(0.01, basis["forecast_tok_s"] / basis["limit_tok_s"])) if basis["limit_tok_s"] else 0.01
+    guess = basis["forecast_tok_s"] or estimates.get(basis["model"], 0)
+    eta = min(1.0, max(0.01, guess / basis["limit_tok_s"])) if basis["limit_tok_s"] else 0.01
     answer = "yes" if chosen or (own and usable(basis)) else "no"
-    if not (have.tells_speed or always_a_number):       # the estimate has done its work: it chose. It isn't told
-        for one in candidates:
-            one["forecast_tok_s"] = None
+    if silent and own:
+        basis["forecast_tok_s"] = None
     result = Match(answer, [], {
         "fast_memory_free_gb": round(have.free_gb, 2), "bandwidth_gb_s": round(have.machine.gb_s, 1),
-        "eta": round(eta, 3), **({} if always_a_number else {"calibrated": have.calibrated}), "candidates": candidates,
+        "eta": round(eta, 3), **({} if have.speed_known else {"speed_known": False, "free_known": have.free_known}),
+        **({} if always_a_number else {"calibrated": have.calibrated}), "candidates": candidates,
         **({"companions": [companion(one, have) for one in sorted(
             companions, key=lambda one: (one["kind"], -one["rank"]))]} if companions else {})},
         round(sum(gb for _, gb in have.programs), 1), [{"name": name, "gb": gb} for name, gb in have.programs])
@@ -228,7 +272,9 @@ def speed(found: dict) -> str:
 def _words(result: Match, have: Memory, own: bool) -> list[str]:
     candidates = result.match["candidates"]
     silent = any(found["forecast_tok_s"] is None for found in candidates)
-    lines = [f"{have.free_gb:.1f} GB free in the {have.where}, read at {have.machine.gb_s:.0f} GB/s"
+    room = f"{'' if have.free_known else 'About '}{have.free_gb:.1f} GB free in the {have.where}"
+    lines = [f"{room}. Its speed wasn't measured in this check, so nobody knows how fast an AI writes here"
+             if not have.speed_known else f"{room}, read at {have.machine.gb_s:.0f} GB/s"
              + ("" if have.calibrated else ". No AI ran on this machine yet, so "
                 + ("nobody knows its speed" if silent else "the forecast rests on usual values"))]
     if own:
@@ -254,10 +300,10 @@ def _words(result: Match, have: Memory, own: bool) -> list[str]:
 def _why_not(candidates: list[dict], have: Memory) -> str:
     listed = [found for found in candidates if found.get("list") not in ("own", "research")]
     if any(found["fits"] and found["forecast_tok_s"] is None for found in listed):
+        if not have.speed_known:
+            return "what fits is large, so it may run slowly here."
         most = max(found["limit_tok_s"] for found in listed if found["fits"])
-        return (f"the memory allows {most:.0f} tokens/s at most for what fits, and people read {READING_TOK_S:.0f}."
-                if most <= READING_TOK_S else
-                f"what fits would hardly write as fast as people read, {READING_TOK_S:.0f} tokens/s.")
+        return f"the memory allows {most:.0f} tokens/s at most for what fits, and people read {READING_TOK_S:.0f}."
     if any(found["fits"] for found in listed):
         quickest = max(found["forecast_tok_s"] for found in listed if found["fits"])
         return f"what fits would write only {quickest:.0f} tokens/s, and people read {READING_TOK_S:.0f}."

@@ -15,8 +15,8 @@ from app_flet.asking import ANSWERED
 from app_flet.calibration import Calibration
 from app_flet.library import FILTERS, MOST, UNFILTERED, Offered, told_size
 from app_flet.microphone import Microphone
-from app_flet.space import ON_PHONE, Face, missing_engine
-from app_flet.state import ALL, DEVICE, DISCOVER, MINE
+from app_flet.space import ON_PHONE, Face, Shield, missing_engine
+from app_flet.state import ALL, DEVICE, DISCOVER, KIND, MINE, on_this
 from karoptimus.engine import kinds, spill
 from karoptimus.engine.diagnostics import engine_is_here
 from karoptimus.runtimes import recipes, session, texts
@@ -90,7 +90,7 @@ class Action(ft.Container):
         await self.app.get(self.name)
 
     async def cancel(self) -> None:
-        self.app.control.library.cancel(self.name)
+        self.app.control.cancel_get(self.name)
 
     async def open(self) -> None:
         self.app.control.open_model(self.name)
@@ -102,9 +102,10 @@ class ModelCard(ft.Container):
     def __init__(self, app: App, one: Offered, strip: bool = False, **more):
         action = Action(app, one.name, one.slow, not strip)
         fits = one.wants_gb <= one.free_gb
+        free = f"{'about ' if one.about else ''}{one.free_gb:.1f} GB free"
         taken = one.needs_gb / one.free_gb if one.free_gb else 1.0
         top = ft.Row([look.glyph(one.kind, accents(one.kind)),
-                      ft.Column([look.head(one.title, 16), look.soft(one.best_for)], spacing=2, expand=True,
+                      ft.Column([look.head(one.title), look.soft(one.best_for)], spacing=2, expand=True,
                                 tight=True)], spacing=12, vertical_alignment=ft.CrossAxisAlignment.START)
         pills = [look.badge(spill.BADGE, look.WARM, ft.Icons.HOURGLASS_EMPTY) if one.slow else
                  look.badge(one.pace, look.INK, ft.Icons.BOLT)]
@@ -113,8 +114,8 @@ class ModelCard(ft.Container):
         honest = [look.head(" · ".join(part for part in (one.pace, one.why_slow) if part), 13)] if one.slow else []
         super().__init__(ft.Column([ft.Column([
             top, ft.Row(pills, wrap=True, spacing=8, run_spacing=6), *honest,
-            look.meter(taken, f"Uses {one.needs_gb:.1f} of {one.free_gb:.1f} GB free" if fits else
-                       f"Needs {one.wants_gb:.1f} GB · {one.free_gb:.1f} GB free",
+            look.meter(taken, f"Uses {one.needs_gb:.1f} of {free}" if fits else
+                       f"Needs {one.wants_gb:.1f} GB · {free}",
                        look.WARM if one.slow else look.ACCENT)], spacing=14, tight=True),
             ft.Column([look.soft(f"{one.size_gb:.1f} GB · {one.licence}", 12),
                        ft.Row([action], alignment=ft.MainAxisAlignment.END)], spacing=6, tight=True)],
@@ -133,22 +134,24 @@ class Discover(Face):
     def build(self) -> list[ft.Control]:
         self.engine = missing_engine(self.app)
         self.first = look.card(
-            look.head("First a Quick Check", 20),
+            look.head("First a Quick Check"),
             look.body(f"It measures this {DEVICE} once, in about 3 minutes. Then you see which models fit and how fast "
                       "they are."),
             ft.Row([look.primary("Run Quick Check", self.does(self.check), height=look.TOUCH)]), spacing=14)
-        self.blocked = look.card(look.head("No model is offered right now", 20), look.body(""))
+        self.blocked = look.card(look.head("No model is offered right now"), look.body(""))
         self.pills = look.Segments([*FILTERS.items(), (UNFILTERED, "Unfiltered")], ALL,
                                    lambda key: self.app.run(self.choose, key), scroll=True, side=11)
         self.care = look.soft(kinds.UNFILTERED_CARE)
         self.grid = look.Grid()
         self.every = look.quiet("", self.does(self.show_all), height=look.TOUCH)
         self.none = look.soft("", 15)
-        self.fit_head = look.head("Recommended for your machine", 20)
-        self.slow_head = ft.Column([look.head(spill.SECTION, 20), look.soft(spill.NOTE, 14)], spacing=4, tight=True)
+        self.fit_head = look.head(f"Recommended for your {DEVICE}", look.SECTION)
+        self.slow_head = ft.Column([look.head(spill.SECTION.format(DEVICE), look.SECTION), look.soft(spill.NOTE, 14)],
+                                   spacing=4, tight=True)
         self.slow = look.Grid()
         self.cards: list[ModelCard] = []
         self._drawn: tuple | None = None
+        self._match: object = None
         return [self.engine, self.first, self.blocked, self.pills, self.care, self.fit_head, self.none, self.grid,
                 ft.Row([self.every], alignment=ft.MainAxisAlignment.CENTER), self.slow_head, self.slow]
 
@@ -167,6 +170,8 @@ class Discover(Face):
     def sync(self) -> None:
         state, found = self.state, self.control.found
         self.engine.visible = not engine_is_here()
+        if state.match is not self._match:          # a new answer is always drawn anew
+            self._match, self._drawn = state.match, None
         self.first.visible = state.match is None
         blocked = state.match is not None and found is None
         self.blocked.visible = blocked
@@ -207,13 +212,15 @@ class Mine(Face):
     def build(self) -> list[ft.Control]:
         self.rows = ft.Column([], spacing=10, tight=True)
         self.total = look.soft("", 14)
-        self.none = look.card(look.head("Nothing here yet", 20), look.body("Get a model in Discover. It opens right "
+        self.none = look.card(look.head("Nothing here yet"), look.body("Get a model in Discover. It opens right "
                                                                           "here, and works without internet."),
                               ft.Row([look.primary("Go to Discover", self.does(self.discover), height=look.TOUCH)]))
         self.actions: list[Action] = []
         self._drawn: tuple | None = None
-        self.own = look.quiet("Add my own file (.gguf)", self.does(self.add), ft.Icons.ADD, height=look.TOUCH)
-        return [self.none, self.total, self.rows, ft.Row([self.own], wrap=True)]
+        self.more = ft.PopupMenuButton(icon=ft.Icons.MORE_HORIZ, icon_color=look.SOFT, tooltip="More", items=[
+            ft.PopupMenuItem("Add my own file (.gguf)", icon=ft.Icons.ADD, on_click=self.does(self.add))])
+        self.total.expand = True
+        return [ft.Row([self.total, self.more], vertical_alignment=ft.CrossAxisAlignment.CENTER), self.none, self.rows]
 
     async def discover(self) -> None:
         self.state.studio = DISCOVER
@@ -231,10 +238,9 @@ class Mine(Face):
             self._drawn, self.actions = drawn, []
             self.rows.controls = [self._row(one) for one in found]
         self.none.visible = not found
-        self.total.visible = bool(found)
         free, count = self.control.library.free_gb, sum(not one.begun for one in found)
-        self.total.value = (f"{count} model{'s' if count != 1 else ''}, "
-                            f"{sum(one.size_gb for one in found if not one.own):.1f} GB on this drive"
+        self.total.value = "" if not found else (f"{count} model{'s' if count != 1 else ''}, "
+                            f"{sum(one.size_gb for one in found if not one.own):.1f} GB {on_this(KIND)}"
                             + (f" · {free:.0f} GB free" if free is not None else ""))
         for action in self.actions:
             action.sync()
@@ -250,7 +256,7 @@ class Mine(Face):
             right.append(look.link("Uninstall", self.does(self.app.uninstall, one.name), color=look.SOFT,
                                    height=look.TOUCH))
         name = [look.glyph(one.kind, accents(one.kind), 40),
-                ft.Column([look.head(one.title, 15), look.soft(about, 12)], spacing=2, expand=True, tight=True)]
+                ft.Column([look.head(one.title), look.soft(about, 12)], spacing=2, expand=True, tight=True)]
         return ft.Container(ft.Column([ft.Row(name, spacing=12), ft.Row(right, alignment=ft.MainAxisAlignment.END)],
                                       spacing=6, tight=True) if self.narrow else ft.Row([*name, *right], spacing=12),
                             bgcolor=look.RAISED, border_radius=look.RADIUS, padding=14)
@@ -259,27 +265,28 @@ class Mine(Face):
 # ---- The workspaces ----
 
 class Workspace:
-    """The head of an open model: its speed, its proof, its memory, and the way to give that back."""
+    """The head of an open model: its speed, its proof and its memory, which it gives back by itself."""
 
     def __init__(self, app: App, tab: workspace.Tab):
         self.app, self.tab = app, tab
         self.pace = look.badge("", look.INK, ft.Icons.BOLT)
-        self.shield = look.badge("0 bytes sent online", look.GOOD, ft.Icons.SHIELD_OUTLINED)
+        self.shield = Shield()
         self.memory = look.soft("", 13)
-        self.free = look.quiet(f"Free {'' if ON_PHONE else 'GPU '}Memory", self.does(self.give_back), ft.Icons.EJECT,
-                               height=look.TOUCH)
         self.helped = look.soft("This model is larger than your free graphics memory, so your computer's main memory "
                                 "helps. It answers the same, only slower.", visible=False)
         self.error = look.body("", color=look.WARM, expand=True)
         self.wrong = ft.Container(ft.Row([ft.Icon(ft.Icons.INFO_OUTLINE, color=look.WARM), self.error], spacing=12),
                                   bgcolor=look.RAISED, border_radius=14, padding=14, visible=False)
-        self.head = ft.Row([self.pace, self.shield, self.memory, self.free, *self.more()], wrap=True, spacing=10,
+        self.head = ft.Row([self.pace, self.shield, self.memory, *self.more()], wrap=True, spacing=10,
                            run_spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER)
         self.root: ft.Control = ft.Column([self.head, self.helped, self.wrong, *self.build()], expand=True, spacing=12,
                                           horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
 
     def does(self, action, *arguments):
         return self.app.does(action, *arguments)
+
+    def reflow(self) -> None:
+        self._drawn = None
 
     @property
     def kind(self) -> str:
@@ -298,9 +305,6 @@ class Workspace:
     def pace_told(self) -> str:
         return self.app.control.library.speeds.told(self.tab.name, self.tab.modality) or ""
 
-    async def give_back(self) -> None:
-        await self.app.control.desk.free(self.tab)
-
     async def stop(self) -> None:
         self.app.control.desk.stop(self.tab)
 
@@ -309,17 +313,11 @@ class Workspace:
         told = self.pace_told()
         self.pace.visible, self.pace.content.controls[-1].value = bool(told), told
         proof = tab.egress
-        if proof and proof["status"] != "OK":
-            self.shield.content.controls[-1].value = f"NIC-05: {look.WORDS[proof['status']]}"
-            for piece in self.shield.content.controls:
-                piece.color = look.BAD
-        self.shield.tooltip = f"NIC-05: {proof['told']}" if proof else ("NIC-05 looks for every connection of the "
-                                                                       "model while it works.")
+        self.shield.show(self.app.control.fetching(), proof, "the model while it works")
         held = tab.held_gb
         self.memory.value = ("0 MB in use" if not (tab.loaded or tab.busy) else "Loaded" if held is None else
                              f"{held:.1f} GB in use" if held >= 0.05 else "" if tab.busy else "0 MB in use")
         self.helped.visible = tab.loaded and tab.shared
-        self.free.disabled = not (tab.loaded or tab.busy)
         self.wrong.visible, self.error.value = bool(tab.error), tab.error
 
 
@@ -400,7 +398,7 @@ class ChatView(Workspace):
             spacing=16, horizontal_alignment=ft.CrossAxisAlignment.CENTER, tight=True)
         self.start = ft.Container(self.empty, padding=ft.Padding.only(top=40), alignment=ft.Alignment.CENTER)
         self.calibration = Calibration(self.app, lambda: ANSWERED)
-        self.scroll = ft.Column([self.start, self.lines, self.calibration], spacing=24,
+        self.scroll = ft.Column([self.start, self.lines, self.calibration, ft.Container(height=1)], spacing=24,
                                 scroll=ft.ScrollMode.AUTO, expand=True,
                                 horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
         self.photos = ft.Row([], wrap=True, spacing=8, visible=False)
@@ -620,7 +618,7 @@ class ListenView(Workspace):
     def build(self) -> list[ft.Control]:
         self.file: Path | None = None
         self.reads = [ending for ending in workspace.RECORDINGS if hears(f"a.{ending}")]
-        self.chosen = look.head("", 16, text_align=ft.TextAlign.CENTER)
+        self.chosen = look.head("", text_align=ft.TextAlign.CENTER)
         self.pick_it = look.quiet("Choose a recording", self.does(self.pick), ft.Icons.AUDIO_FILE_OUTLINED,
                                   height=look.TOUCH)
         self.go = look.primary("Transcribe Offline", self.does(self.listen), large=True, height=56)
@@ -687,7 +685,7 @@ class SearchView(Workspace):
 
     def build(self) -> list[ft.Control]:
         middle = ft.CrossAxisAlignment.CENTER
-        self.chosen = look.head("", 16, text_align=ft.TextAlign.CENTER)
+        self.chosen = look.head("", text_align=ft.TextAlign.CENTER)
         self.told = look.soft("", 13, text_align=ft.TextAlign.CENTER)
         self.folder = look.primary("Choose a folder", self.does(self.pick_folder), ft.Icons.FOLDER_OUTLINED,
                                    height=look.TOUCH)
@@ -759,6 +757,9 @@ VIEWS = {"chat": ChatView, "vision": ChatView, "image": DrawView, "video": DrawV
          "embed": SearchView}
 
 
+PILL = 160          # each half of the switch at the top
+
+
 class Studio:
     """The space: a bar with Discover, My Models and one tab for each open model, and below it what was chosen."""
     name = "studio"
@@ -767,11 +768,12 @@ class Studio:
         self.app = app
         self.faces: dict = {DISCOVER: Discover(app), MINE: Mine(app)}
         self.two = look.Segments([(DISCOVER, "Discover"), (MINE, "My Models")], DISCOVER,
-                                 lambda key: app.run(self.choose, key))
-        self.tabs = ft.Row([], spacing=6)
-        self.bar = ft.Row([self.two, self.tabs], spacing=10, scroll=ft.ScrollMode.HIDDEN)
+                                 lambda key: app.run(self.choose, key), equal=PILL)
+        self.tabs = ft.Row([], spacing=6, tight=True)
+        self.bar = ft.Row([self.tabs], scroll=ft.ScrollMode.HIDDEN, visible=False)      # the open models
         self.body = ft.Container(expand=True)
-        self.root = ft.Column([self.bar, self.body], spacing=16, expand=True,
+        middle = ft.Row([self.two], alignment=ft.MainAxisAlignment.CENTER)
+        self.root = ft.Column([middle, self.bar, self.body], spacing=16, expand=True,
                               horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
         self._drawn: tuple = ()
 
@@ -781,6 +783,11 @@ class Studio:
 
     async def choose(self, key: str) -> None:
         self.app.control.state.studio = key
+
+    def reflow(self) -> None:
+        self._drawn = ()
+        for face in self.faces.values():
+            face.reflow()
 
     def _tab(self, tab: workspace.Tab, on: bool) -> ft.Control:
         dot = ft.Container(width=8, height=8, border_radius=4, bgcolor=look.GOOD if tab.loaded else look.SOFT,
@@ -797,7 +804,7 @@ class Studio:
         with contextlib.suppress(Exception):        # the window may just be closing
             await asyncio.sleep(0.15)               # until it stands there
             last = place == len(self.tabs.controls) - 1
-            await self.bar.scroll_to(offset=-1 if last else 220 + 190 * place, duration=200)
+            await self.bar.scroll_to(offset=-1 if last else 190 * place, duration=200)
 
     def sync(self) -> None:
         state, desk = self.app.control.state, self.app.control.desk
@@ -808,11 +815,13 @@ class Studio:
         if state.studio not in self.faces:
             tab = desk.tab(state.studio)
             self.faces[state.studio] = VIEWS[tab.modality](self.app, tab)
+        self.two.equal = min(PILL, int((self.app.page.width or look.WIDE) - 34) // 2)
         self.two.show([(DISCOVER, "Discover"), (MINE, "My Models")], state.studio)
         drawn = tuple((tab.name, tab.loaded, tab.name == state.studio) for tab in desk.tabs)
         if drawn != self._drawn:
             self._drawn = drawn
             self.tabs.controls = [self._tab(tab, tab.name == state.studio) for tab in desk.tabs]
+            self.bar.visible = bool(desk.tabs)
             if state.studio not in (DISCOVER, MINE):
                 self.app.page.run_task(self._show_tab, [tab.name for tab in desk.tabs].index(state.studio))
         face = self.faces[state.studio]

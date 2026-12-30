@@ -1,13 +1,14 @@
 """Karo's lessons: five things that people want to know, made by plain rules from their own report.
 
 No language model takes part. So a lesson is there at once, also before any download, it holds no number that isn't in
-the report, and nothing leaves the machine. A tone changes how a lesson begins and ends, never what it says.
+the report, and nothing leaves the device. Each one calls the device what it is: a phone, a tablet, a laptop, a PC.
 """
 
 from dataclasses import dataclass
 
 from karoptimus.engine import kinds, matcher, overview, reference
 from karoptimus.karo import diagrams, persona
+from karoptimus.registry.help import device_noun, for_device, form_factor
 from karoptimus.registry.load import human_name
 
 LESSONS = {"map": "Draw my map", "analogy": "Explain simply", "why": "Why did this happen?",
@@ -57,10 +58,14 @@ def teach(key: str, report: dict, telemetry: list[dict], help_codes: dict, tone:
         raise ValueError(f"unknown lesson: {key}. There are {', '.join(LESSONS)}")
     voice, whole = persona.tone(tone), report if found is None else report | {"match": found}
     lesson = {"map": _map, "analogy": _analogy, "why": _why, "apps": _apps, "quiz": _quiz}[key](
-        whole, telemetry, help_codes)
+        whole, telemetry, for_device(help_codes, form_factor(report["machine"])))
     ends = "" if lesson.cards or lesson.questions else voice.ends       # those stand below the text
     told = "\n\n".join(part for part in (voice.opens, lesson.text, ends) if part)
     return Lesson(key, LESSONS[key], told, lesson.stations, lesson.cards, lesson.questions)
+
+
+def _noun(report: dict) -> str:
+    return device_noun(form_factor(report["machine"]))
 
 
 def _values(report: dict, test_id: str) -> dict:
@@ -71,19 +76,24 @@ def _values(report: dict, test_id: str) -> dict:
 # ---- The map ----
 
 _ROLES = {
-    "power": "Everything begins at the plug", "cpu": "The processor reads your question and hands out the work",
-    "ram": "The system memory is where a model waits", "pcie": "The link carries the model over to the graphics card",
-    "gpu0": "The graphics card reads the whole model again for each word",
-    "ai": "At the end stands the AI and writes"}
+    "power": "Power comes first, because a hungry chip slows down",
+    "cpu": "The processor takes your question and shares out the work",
+    "ram": "Memory is where an AI sits while it's in use", "pcie": "This link carries the AI to the graphics card",
+    "gpu0": "The graphics card does the heavy lifting, word by word",
+    "ai": "And this is what you get out of it: an AI of your own"}
+ON_ITS_OWN = {"cpu": "The processor takes your question and works out the answer, word by word"}  # no graphics card
 
 
 def _map(report: dict, telemetry: list[dict], _: dict) -> Lesson:
     stations = diagrams.stations(report, telemetry)
-    lines = [f"{_ROLES[one.key]}{': ' if one.lines else ''}{', '.join(one.lines)}. "
-             + {"OK": "No fault was found there.", "NOT_CHECKED": "It wasn't tested in this run."}.get(
-                 one.status, f"{one.said[0].upper()}{one.said[1:]}.")
-             + (f" That's from: {one.why}." if one.why else "") for one in stations]
-    return Lesson("map", "", "\n".join(f"{number}. {line}" for number, line in enumerate(lines, 1)), stations)
+    roles = _ROLES if report["machine"]["gpus"] else _ROLES | ON_ITS_OWN
+    lines = [f"{roles[one.key]}{' (' if one.lines else ''}{', '.join(one.lines)}{')' if one.lines else ''}. "
+             + {"OK": "All well there.", "NOT_CHECKED": "This check didn't look at it."}.get(
+                 one.status, "It got warm for a moment, which is normal." if one.warm else
+                 f"{one.said[0].upper()}{one.said[1:]}: {one.why}.") for one in stations]
+    begins = f"Here is the road from your question to an answer, inside this {_noun(report)}."
+    return Lesson("map", "", "\n".join([begins, *(f"{number}. {line}" for number, line in enumerate(lines, 1))]),
+                  stations)
 
 
 # ---- The picture from everyday life ----
@@ -91,32 +101,33 @@ def _map(report: dict, telemetry: list[dict], _: dict) -> Lesson:
 def _analogy(report: dict, telemetry: list[dict], _: dict) -> Lesson:
     card, speed, ram = (_values(report, name) for name in ("VRAM-01", "VRAM-04", "RAM-05"))
     machine, peaks = reference.of_report(report), reference.peaks_c(telemetry)
-    parts = ["Think of a small restaurant kitchen. The AI model is a huge cookbook, and for each word of an answer the "
-             "cook has to leaf through all of it."]
+    noun = _noun(report)
+    parts = [f"Picture your {noun} as a small kitchen. The AI is a very thick cookbook, and the cook reads all of it "
+             "again for every single word of an answer."]
     gpus = report["machine"]["gpus"]
     if gpus and "free_gb" in card:
-        parts.append(f"The worktop next to the stove is the memory of your graphics card. It has room for "
-                     f"{gpus[0]['vram_gb']:g} GB, and {card['free_gb']:g} GB of it were free. Only a cookbook that "
-                     "fits onto the worktop is quick to read.")
+        parts.append(f"The worktop beside the stove is the memory of your graphics card: {gpus[0]['vram_gb']:g} GB in "
+                     f"all, with {card['free_gb']:g} GB free. A cookbook that fits on it is quick to read. One that "
+                     "doesn't has to be fetched from the next room, page by page.")
     elif "free_gb" in ram:
-        parts.append(f"The worktop is your system memory. {ram['free_gb']:g} GB of it were free, and the cookbook has "
-                     "to fit there.")
+        parts.append(f"The worktop is the memory of your {noun}, with {ram['free_gb']:g} GB free. The cookbook has to "
+                     "fit there, next to everything else that you have open.")
     if "measured_gb_s" in speed:
-        parts.append(f"The cook leafs through {speed['measured_gb_s']:g} GB each second. That sets how fast the words "
-                     "come, much more than how clever the cook is.")
+        parts.append(f"Your cook turns {speed['measured_gb_s']:g} GB of pages a second. That, more than cleverness, "
+                     "decides how quickly the words arrive.")
     best = next((one for one in (report.get("match") or {}).get("candidates", []) if one.get("list") == "best"), None)
     if best and best["forecast_tok_s"] is not None and report["verdict"]["ai_setup"] == "allowed":
-        parts.append(f"With the cookbook {kinds.name(best)}, which takes {best['weights_gb']:.1f} GB, that makes about "
-                     f"{best['forecast_tok_s']:.0f} small pieces of words a second. People read about "
-                     f"{matcher.READING_TOK_S:.0f}.")
+        parts.append(f"With {kinds.name(best)}, a cookbook of {best['weights_gb']:.1f} GB, you'd get about "
+                     f"{best['forecast_tok_s']:.0f} small pieces of words a second. Most people read about "
+                     f"{matcher.READING_TOK_S:.0f}, so it stays ahead of you.")
     device = next((device for device in ("cpu", "gpu0") if device in peaks), None)
     if device:
         limit = reference.limit_c(machine, device)
         near = limit is not None and peaks[device] >= limit - 3
-        parts.append(f"And a busy kitchen gets warm: your {'processor' if device == 'cpu' else 'graphics card'} "
+        parts.append(f"A busy kitchen gets warm, of course. Your {'processor' if device == 'cpu' else 'graphics card'} "
                      f"reached {peaks[device]:.0f} °C" + (f", and its limit is {limit:.0f} °C" if limit else "") + (
-                         ". At its limit it opens a window and works a bit slower for a moment. That's how it protects "
-                         "itself." if near else ". There was still room to its limit." if limit else "."))
+                         ". Near the limit it opens a window and slows down for a moment. That's good sense, not a "
+                         "fault." if near else ". It never came close." if limit else "."))
     return Lesson("analogy", "", "\n\n".join(parts))
 
 
@@ -139,30 +150,32 @@ def _why(report: dict, telemetry: list[dict], help_codes: dict) -> Lesson:
             seen = "; ".join(f"{name}: {value}" for name, value, _ in reference.highlights(report, telemetry)
                              if name.startswith(("Processor", "Graphics card,"))) or seen
             effect = calm
-            fix = f"Nothing has to be fixed. If you like: {fix.removeprefix('For a NOTE: ')}"
-        fix = fix.removeprefix(f"For a {test['status']}: ")
+            fix = f"Nothing has to be fixed. If you like: {fix[:1].lower()}{fix[1:]}"
         fix = fix[:1].upper() + fix[1:]
         cards.append(Card(human_name(test["id"]), test["status"], seen, effect, fix.rstrip(".") + "."))
     many = len(found)
-    text = ("One check has something to say. Here is why, what it does, and what to do." if many == 1 else
-            f"{many} checks have something to say. Here is why, what it does, and what to do.")
+    failed = any(test["status"] == "FAIL" for test in found)
+    text = ("One thing is" if many == 1 else f"{many} things are") + (
+        " worth your attention. Let's take it calmly: what happened, what it means, what to do first." if failed else
+        " worth knowing, and nothing is on fire. Here is what happened, what it means, and what helps.")
     if many > MOST_CARDS:
-        text += f" These are the first {MOST_CARDS}, the worst ones."
+        text += f" I've put the {MOST_CARDS} that matter most first."
     return Lesson("why", "", text, cards=tuple(cards))
 
 
 def _why_well(report: dict) -> Lesson:
     judged = [test for test in report["tests"] if test["status"] == "OK"]
     if not judged:
-        return Lesson("why", "", "This run reached no verdict, so there is nothing to explain. Run a check first.")
+        return Lesson("why", "", "This run reached no verdict, so I'd rather not guess. Run a check first, and I'll "
+                                 "walk you through it.")
     caught = report["detector_proof"]["verified"]
-    return Lesson("why", "", "No check has a note, and none failed. This is why the report says so.", cards=(Card(
-        "Why it scored well", "OK",
-        f"{len(judged)} checks compared what your parts did with what they should do, and each one was inside its "
-        "marks.", "Before the first check, four faults were planted on purpose and all four were caught. So the "
-        "detector was awake." if caught else "The proof with the planted faults isn't complete, so be careful with "
+    return Lesson("why", "", f"Good news: nothing in this {_noun(report)} needs your attention. Here is why I "
+                             "can say so.", cards=(Card("Why it did well", "OK",
+        f"{len(judged)} checks compared what the parts did with what they should do, and each one was where it should "
+        "be.", "Before the first check, four faults were hidden on purpose, and all four were found. So the "
+        "detector was wide awake." if caught else "The proof with the hidden faults isn't complete, so be careful with "
         "this result.",
-        "Nothing to do. Check again after a change of hardware, a new driver or a fall."),))
+        "Nothing at all. Check again after a big update, or if it ever takes a fall."),))
 
 
 # ---- What closing programs would give back ----
@@ -186,6 +199,8 @@ def room(report: dict) -> Room | None:
         have = matcher.memory(report)
     except matcher.CannotMatch:
         return None
+    if not have.free_known:
+        return None
     then = have.free_gb + sum(gb for _, gb in have.programs)
     found = report.get("match") or {"candidates": []}
     more = [kinds.name(one) for one in [*found["candidates"], *found.get("companions", ())]
@@ -198,23 +213,24 @@ def room(report: dict) -> Room | None:
 def _apps(report: dict, _: list[dict], __: dict) -> Lesson:
     now = room(report)
     if now is None:
-        return Lesson("apps", "", "This report didn't measure the free memory. The Quick Health Check does.")
-    test = "VRAM-01" if now.where == "graphics card" else "RAM-05"
-    lines = [f"{now.free_gb:g} GB were free in the {now.where}. That's from: {human_name(test)}."]
+        return Lesson("apps", "", "This check didn't measure the free memory. A Quick Check does, in about three "
+                                  "minutes.")
+    lines = [f"At the time of the check, {now.free_gb:g} GB were free in the {now.where}."]
     if not now.programs:
-        lines.append("The report names no program that holds a large part of it, so closing apps wouldn't bring much.")
+        lines.append("No single app was holding much of it, so closing them wouldn't change a great deal. I'd leave "
+                     "them be.")
         return Lesson("apps", "", "\n\n".join(lines))
-    lines.append("These programs held memory:\n" + "\n".join(f"•  {name}: {gb:g} GB" for name, gb in now.programs))
-    lines.append(f"Closing all of them gives back up to {now.back_gb:g} GB, so about "
+    lines.append("These were holding the most:\n" + "\n".join(f"•  {name}: {gb:g} GB" for name, gb in now.programs))
+    lines.append(f"Close all of them and you'd get up to {now.back_gb:g} GB back, so about "
                  f"{now.free_gb + now.back_gb:.1f} GB would be free.")
     if now.more:
-        lines.append(f"Then these would fit too: {', '.join(now.more[:4])}.")
+        lines.append(f"Then you'd have room for {', '.join(now.more[:4])} as well.")
     elif not (report.get("match") or {}).get("candidates"):
-        lines.append("This report holds no list of models, so it can't say which ones would fit then.")
+        lines.append("This check holds no list of models, so I can't say which ones would fit then.")
     else:
-        lines.append("No larger model of the list would fit because of that. You don't need to close anything for the "
-                     "ones that fit already.")
-    lines.append("Save your work before you close anything, and leave alone what you don't know.")
+        lines.append("It wouldn't make room for a larger model, though. The ones that fit already are fine as they "
+                     "are.")
+    lines.append("Do save your work first, and leave alone anything you don't recognise.")
     return Lesson("apps", "", "\n\n".join(lines))
 
 
@@ -244,12 +260,14 @@ def _quiz(report: dict, telemetry: list[dict], _: dict) -> Lesson:
         ask(f"How much memory was free for an AI in the {now.where}?",
             f"{now.free_gb:g} GB were free. A model and its chat have to fit in there, with 1 GB to spare.",
             f"{now.free_gb:.1f} GB", f"{now.free_gb / 3:.1f} GB", f"{now.free_gb * 2.5:.1f} GB")
-        ask("What sets how fast a local AI writes?",
-            f"For each piece of a word the whole model is read once, and your {now.where} was read at "
-            f"{matcher.memory(report).machine.gb_s:.0f} GB/s.",
+        have = matcher.memory(report)
+        ask("What decides how fast an AI writes here?",
+            "For each piece of a word the whole model is read once" + (
+                f", and your {now.where} was read at {have.machine.gb_s:.0f} GB/s." if have.speed_known else
+                f" from your {now.where}."),
             "How fast its memory is read", "The speed of your internet", "The size of the drive")
     if overview.only_the_usual_heat(report):
-        ask("Your report has one note about heat. What does it mean?", reference.banner(report)[1],
+        ask("Your check has one note about heat. What does it mean?", reference.banner(report)[1],
             "A chip protected itself, as it should", "A chip is broken", "A program is spying on you")
     counts = {status: sum(test["status"] == status for test in report["tests"]) for status in ("OK", "NOTE", "FAIL")}
     judged = sum(counts.values())
@@ -260,14 +278,15 @@ def _quiz(report: dict, telemetry: list[dict], _: dict) -> Lesson:
     if len(questions) < 3:
         ask("Why are faults planted before each check?",
             "A detector that has caught four planted faults is awake. Without that, an OK would mean nothing.",
-            "To prove that the detector is awake", "To make the machine faster", "To test your patience")
+            "To prove that the detector is awake", f"To make the {_noun(report)} faster", "To test your patience")
     if len(questions) < 3:
-        ask("Who gets to see this report?", "It stays on this machine. Only you can share it, by hand.",
-            "Only you, until you share it", "Everybody", "The maker of your computer")
+        ask("Who gets to see this report?", f"It stays on this {_noun(report)}. Only you can share it, by hand.",
+            "Only you, until you share it", "Everybody", f"The maker of your {_noun(report)}")
     if len(questions) > 3:      # the note is the one that worries people, so it stays
         questions = [questions[0], questions[1], questions[-1]]
         questions = [Question(one.text, *_turned(one, place), one.because) for place, one in enumerate(questions)]
-    return Lesson("quiz", "", "Three questions about your own machine. All answers stand in your report.",
+    return Lesson("quiz", "", f"Three quick questions about your own {_noun(report)}. No marks, I promise, just a "
+                  "chance to know it better.",
                   questions=tuple(questions[:3]))
 
 

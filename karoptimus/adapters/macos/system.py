@@ -110,6 +110,15 @@ def full_name() -> str:
     return f"{name()}, build {api.words('kern.osversion')}"
 
 
+def read_form(model: str, battery: bool) -> str:
+    """Newer ones only call themselves "Mac16,1", whatever they are. Of all Macs only a MacBook has a battery."""
+    return "laptop" if "MacBook" in model or battery else "desktop"
+
+
+def form_factor() -> str:
+    return read_form(api.words("hw.model") or "", "InternalBattery" in api.text("/usr/bin/pmset", "-g", "batt"))
+
+
 def processor() -> str:
     return api.words("machdep.cpu.brand_string") or platform.machine()
 

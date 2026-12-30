@@ -155,15 +155,15 @@ def test_nothing_runs_before_the_first_question():
     assert lease.unload() == 0.0 and lease.terminate() == 0.0 and lease.tick() is False
 
 
-def test_five_minutes_without_a_question_unload_the_worker():
+def test_two_minutes_without_a_question_unload_the_worker():
     now = [0.0]
     lease = GPULeaseArbiter(new_worker, clock=lambda: now[0], held=nothing_held)
     with lease.use() as worker:
         now[0] = 1000.0
         assert lease.tick() is False        # busy is not idle
-    now[0] = 1299.9
+    now[0] = 1119.9
     assert lease.tick() is False and lease.pid == worker.pid
-    now[0] = 1300.0
+    now[0] = 1120.0
     assert lease.tick() is True and lease.pid is None and not worker.alive and not lease_path().exists()
     with lease.use() as another:
         assert another.pid != worker.pid

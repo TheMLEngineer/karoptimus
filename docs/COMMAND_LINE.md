@@ -11,7 +11,7 @@ python3 -m venv .venv
 ```
 
 ```bash
-.venv/bin/pip install -e ".[dev]"
+.venv/bin/pip install -e ".[dev,gui]"
 ```
 
 ```bash
@@ -76,7 +76,7 @@ The first line adds the packages for the card and the language model. On Windows
 
 It knows 42 language models for chat, code, reasoning and pictures as input, and 8 more for images, sound, video and search. Each entry has its license, its size and the SHA-256 of its file. The speed of a language model is a forecast from the measured memory speed. For the other kinds the fit is calculated, and where nobody has measured a speed, none is named. `setup --report mine.zip` tries the model that fits, with four gates, and downloads only with `--download`.
 
-11 of the 42 are models whose refusals other people have taken out. They stay hidden until you ask for them, with a switch in the window or `--include-unfiltered`. Three of the 8 others, Kokoro, ACE-Step and LTX-Video, have no engine that fits into the app, so it doesn't list them, and `karoptimus guide` says how their makers run them.
+11 of the 42 are models whose refusals other people have taken out. They stay hidden until you ask for them, with a switch in the window or `--include-unfiltered`. Three of the 8 others, Kokoro, ACE-Step and LTX-Video, have no engine of their own in AI Studio, so it doesn't list them (Karo speaks with Kokoro, though), and `karoptimus guide` says how their makers run them.
 
 ## Karo
 
@@ -85,6 +85,8 @@ It knows 42 language models for chat, code, reasoning and pictures as input, and
 ```
 
 `--download` fetches Qwen3 4B (2.5 GB), or Qwen3 1.7B (1.3 GB) if less than 6 GB of the card are free. The lessons need no model and no download: `--teach map` draws the way from the plug to the answer with your own numbers, and `analogy`, `why`, `apps` and `quiz` do the rest.
+
+Karo answers in the language of the question: English, Hindi or Hinglish. `--tts karo` reads the answer aloud with the app's own voice, and `--tts-out answer.wav` writes it into a file. The names of `--tone` from older versions still work and all mean the one voice of today.
 
 ## The window
 

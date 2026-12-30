@@ -72,6 +72,8 @@ class RealMachine(Protocol):
     name: str
     platform: str       # the column of the catalog
 
+    speed_waits: str    # why no speed is judged right now, in words
+
     def attach(self, run) -> None:
         """Called once, before the first test. `run` offers sidecar, history, params, go_on and what else is shared."""
 

@@ -50,6 +50,18 @@ class Face:
     def narrow(self) -> bool:
         return (self.app.page.width or look.WIDE) < look.WIDE
 
+    @property
+    def tiny(self) -> bool:
+        return (self.app.page.width or look.WIDE) < look.TINY
+
+    @property
+    def hero_size(self) -> int:
+        return look.HERO_NARROW if (self.app.page.width or look.WIDE) < look.BREAKS[0] else look.HERO
+
+    def reflow(self) -> None:
+        """The window has another shape now. What was drawn for the old one is drawn again with the next `sync`."""
+        self._drawn = None
+
     def build(self) -> list[ft.Control]:
         raise NotImplementedError
 
@@ -60,11 +72,35 @@ class Face:
         return self.app.does(action, *arguments)
 
 
+class Shield(ft.Container):
+    """What goes online, in one line. Green only when nothing does. While something is fetched it says so instead."""
+
+    def __init__(self):
+        plain = look.badge("0 bytes sent online", look.GOOD, ft.Icons.SHIELD_OUTLINED)
+        super().__init__(plain.content, padding=plain.padding, border_radius=plain.border_radius, bgcolor=plain.bgcolor,
+                         animate=ft.Animation(300, ft.AnimationCurve.EASE_OUT))
+        self.icon, self.words = self.content.controls
+        self.busy = False
+
+    def show(self, fetching: tuple[bool, float] | None, proof: dict | None, whom: str) -> None:
+        self.busy, bad = fetching is not None, bool(proof) and proof["status"] != "OK"
+        if bad:
+            words, color = f"NIC-05: {look.WORDS[proof['status']]}", look.BAD
+        elif fetching:
+            first, share = fetching
+            words, color = f"{'Setting up your experience' if first else 'Downloading'}… {share:.0%}", look.ACCENT
+        else:
+            words, color = "0 bytes sent online", look.GOOD
+        self.words.value, self.words.color, self.icon.color, self.bgcolor = words, color, color, look.tint(color)
+        self.icon.icon = ft.Icons.DOWNLOADING if fetching and not bad else ft.Icons.SHIELD_OUTLINED
+        self.tooltip = f"NIC-05: {proof.get('told')}" if proof else f"NIC-05 looks for every connection of {whom}."
+
+
 def to_copy(app: App, name: str, told: str, line: str, after: str) -> ft.Container:
     """The one line that brings what an installation from the source lacks. A finished app never needs it."""
     async def copy() -> None:
         await app.clipboard.set(line)
-        app.control.state.message = "Copied. Paste it into a terminal, then open KarOptimus again."
+        app.toast("Copied. Paste it into a terminal.")
     return look.card(look.head(name), look.body(told), look.copied_line(line, app.does(copy)), look.soft(after))
 
 

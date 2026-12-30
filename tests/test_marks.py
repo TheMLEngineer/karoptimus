@@ -254,6 +254,10 @@ def test_the_plant_of_ai_03_must_stand_clearly_apart(planted, clean, caught):
 # ---- Less evidence: test, set of marks, clean values, and the limits on their edge and one step beyond ----
 
 LIMITED = {
+    ("PWR-01", "limited_marks"): ({"power_saver": False, "charge_pct": 85}, [
+        ({"charge_pct": 20}, OK), ({"charge_pct": below(20)}, NOTE), ({"power_saver": True}, NOTE)]),
+    ("RAM-05", "limited_marks"): ({"free_gb": 5.15, "low_memory": False}, [
+        ({"free_gb": 1.5}, OK), ({"free_gb": below(1.5)}, NOTE), ({"low_memory": True}, NOTE)]),
     ("COOL-02", "limited_marks"): ({"throttled": False}, [({"throttled": True}, NOTE)]),
     ("COOL-03", "limited_marks"): ({"any_brake": False}, [({"any_brake": True}, NOTE)]),
     ("SSD-01", "limited_marks"): ({"health_ok": True}, [({"health_ok": False}, FAIL)]),

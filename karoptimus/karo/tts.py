@@ -84,6 +84,16 @@ def _one(engine: str, text: str, out: Path | None) -> bool:
         return bool(made) and _run(*made) and wav.is_file() and _run([player, str(wav)], None)
 
 
+class Program:
+    """One of these programs in the place of Karo's own voice, for as long as that isn't there."""
+
+    def say(self, text: str, language: str, go_on: Callable[[], bool]) -> bool:
+        return go_on() and speak(text, "auto").engine is not None
+
+    def close(self) -> None:
+        """Each sentence was a program of its own, and that has ended."""
+
+
 def speak(text: str, engine: str = "none", out: Path | None = None) -> Spoken:
     """Tries the chosen engine, or with `auto` all of them in their order. Falls silent if none works."""
     if engine not in CHOICES:

@@ -71,7 +71,12 @@ def stations(report: dict, telemetry: list[dict]) -> tuple[Station, ...]:
     power = station("power", "Power", ("PWR",), [
         "" if mains is None else "plugged in" if mains else "on battery",
         f"graphics up to {watts:.0f} W" if watts else ""])
-    processor = station("cpu", "Processor", ("CPU",), [heat("cpu")])
+    # A phone tells no degrees. Then its cores and its own word about the heat stand there, so the box is never empty.
+    warm = heat("cpu") or _comfort(known, telemetry)
+    cores = machine.get("cores")
+    processor = station("cpu", "Processor", ("CPU",), [
+        f"{cores} cores · {warm}" if cores and warm and "cpu" not in peaks else warm or (
+            f"{cores} cores" if cores else machine.get("cpu", ""))])
     speed = known.get(("RAM-04", "measured_gb_s"))
     ram = station("ram", "System memory", ("RAM",), [
         f"{machine['ram_gb']:g} GB", f"{speed:g} GB/s" if _number(speed) else ""])
@@ -87,6 +92,14 @@ def stations(report: dict, telemetry: list[dict]) -> tuple[Station, ...]:
             f"{size:g} GB" + (f" at {reads:.0f} GB/s" if _number(reads) else "") if size else "", heat("gpu0")]))
     found.append(station("ai", "Local AI", ("AI",), _ai(report, known)))
     return tuple(found)
+
+
+def _comfort(known: dict, telemetry: list[dict]) -> str:
+    """The heat in a word, from what the system says about slowing down."""
+    slowed = known.get(("COOL-03", "any_brake"))
+    if slowed is None:
+        return ""
+    return "Warm" if slowed or (_peak(telemetry, "cpu", "thermal_headroom") or 0) >= 0.85 else "Cool"
 
 
 def _peak(telemetry: list[dict], device: str, sensor: str) -> float | None:
@@ -132,7 +145,9 @@ def _box(one: Station, x: float, y: float, wide: float, high: float, ink: dict[s
     parts = [f'<rect x="{x:g}" y="{y:g}" width="{wide:g}" height="{high:g}" rx="14" fill="{ink["card"]}" '
              f'stroke="{color}" stroke-width="2"/>', f'<g transform="translate({x + 14:g} {y + 13:g})">{sign}</g>',
              visuals.text(x + 46, y + 30, one.name, ink["ink"], 14.5, "start", 600)]
-    parts += [visuals.text(x + 14, y + 57 + 18 * row, line_told, ink["soft"], 12.5, "start")
+    most = int((wide - 28) / 6.4)       # letters. A name that's too long ends in dots and never at the border
+    parts += [visuals.text(x + 14, y + 57 + 18 * row, line_told if len(line_told) <= most else
+                           f"{line_told[:most - 1].rstrip()}…", ink["soft"], 12.5, "start")
               for row, line_told in enumerate(one.lines)]
     parts.append(visuals.text(x + 14, y + high - 12, f"{SIGNS[one.status]} {one.said}", color, 12, "start", 600))
     return parts

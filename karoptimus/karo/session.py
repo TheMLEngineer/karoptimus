@@ -8,18 +8,20 @@ from collections.abc import Callable
 from pathlib import Path
 
 from karoptimus.adapters.here import system
+from karoptimus.engine import overview
 from karoptimus.engine.bundle import Replay
 from karoptimus.engine.gpu_lease import IDLE_S, GPULeaseArbiter
 from karoptimus.karo import chat, context, persona
 from karoptimus.karo.egress import Proof, worst
 from karoptimus.karo.worker import CONTEXT, Worker, new_worker
 from karoptimus.registry import load as registry
-from karoptimus.registry.help import installed_help
+from karoptimus.registry.help import device_noun, form_factor, installed_help
 
 LARGE, SMALL = "qwen3-4b-instruct-2507-q4_k_m", "qwen3-1.7b-q4_k_m"
 TINY = "qwen2.5-0.5b-instruct-q4_k_m"       # reads poorly. Only for a phone that has no room for the small one
 LARGE_FROM_GB, SMALL_FROM_GB = 6.0, 3.5
 PHONE_CONTEXT = 6144        # the packet, four turns and an answer. A phone has no room to spare
+PHONE_TOKENS = 600          # of the packet. A phone reads slowly, and somebody waits for the first word meanwhile
 
 
 def default_model(free_card_gb: float | None, free_phone_gb: float | None = None) -> str:
@@ -71,12 +73,13 @@ class Session:
             go_on: Callable[[], None] = lambda: None) -> chat.Reply:
         with self.arbiter.use() as worker:
             if self._karo is None:
-                catalog = registry.read_catalog(self._opened.catalog)
-                packet = context.packet(self._opened.report, self._opened.telemetry, catalog, installed_help(),
-                                        worker.count)
+                catalog, report = registry.read_catalog(self._opened.catalog), self._opened.report
+                packet = context.packet(report, self._opened.telemetry, catalog, installed_help(),
+                                        worker.count, context.MOST_TOKENS if system.PROCESSES else PHONE_TOKENS)
                 self.packet_tokens = worker.count(packet)
                 self._karo = chat.Karo(worker, packet, self.facts, go_on,
-                                       setup=self._opened.report["verdict"]["ai_setup"])
+                                       setup=report["verdict"]["ai_setup"], headline=overview.headline(report)[0],
+                                       device=device_noun(form_factor(report["machine"])))
             self._karo.engine, self._karo.tone = worker, self.tone
             reply = self._karo.ask(question, say)
             worker.refused()        # asked now, because a worker that is ended can't tell any more

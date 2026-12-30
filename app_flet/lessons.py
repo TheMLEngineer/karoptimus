@@ -14,11 +14,16 @@ if TYPE_CHECKING:
 ROOM = 900          # from this width of the window on, the map goes in rows of three
 
 
+def map_width(app: "App") -> int:
+    """What the window has room for, beside the borders of the cards around it. So nothing is ever cut off."""
+    return int(min(max(240, (app.page.width or 390) - 72), 680))
+
+
 def system_map(app: "App", stations: tuple[diagrams.Station, ...]) -> ft.Control:
     tall = (app.page.width or ROOM) < ROOM
     return ft.Container(look.drawing(diagrams.svg(stations, look.ink(app.control.state.light), tall),
                                      diagrams.label(stations), fit=ft.BoxFit.CONTAIN),
-                        width=330 if tall else 700, alignment=ft.Alignment.CENTER)
+                        width=min(map_width(app), 420) if tall else map_width(app), alignment=ft.Alignment.CENTER)
 
 
 def inner(*parts: ft.Control, spacing: int = 10) -> ft.Control:

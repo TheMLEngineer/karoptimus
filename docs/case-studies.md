@@ -8,7 +8,7 @@ Real runs, with what was expected before and what came out. One machine so far: 
 | [2](#2-what-does-a-model-cost-that-doesnt-quite-fit-december-26-2026) | How slow is a model that spills out of the graphics memory? | 497 tokens per second fall to 202 with a fifth of the layers outside, and to 83 with all of them |
 | [3](#3-faults-that-only-real-machines-showed) | What did the made-up machines of our own tests miss? | Nine faults, all of them in KarOptimus itself |
 | [4](#4-the-engines-own-exam-and-four-people-at-once-gpu-05-and-ai-07-december-27-2026) | Does the card compute what the AI engine asks for, and for four people at once? | 23,275 of 23,275 cases, and four complete answers |
-| [5](#5-one-note-in-three-voices-december-27-2026) | Does Karo keep to the facts, whatever its tone, and does it call anybody? | Three answers with the same numbers, and 0 connections to the outside |
+| [5](#5-one-voice-in-two-languages-december-30-2026) | Does Karo keep to the facts in English and in Hindi, and does it call anybody? | The right numbers in both, 0 connections to the outside, and one question that fooled it |
 | [6](#6-from-get-to-the-first-answer-december-28-2026) | Does one tap really end in an AI that works, and is the card empty afterwards? | Six kinds of work in the app, 0 connections to the outside, 0 MB left on the card |
 | [7](#7-every-layer-once-december-2026) | Where does each result on the website come from? | 25 tests, each with its run and its day |
 | [8](#8-talk-instead-of-typing-december-29-2026) | Does the app understand people who speak to it, and does the sound stay on the machine? | English yes, on all four systems, with 0 connections to the outside. Hindi and Tamil not yet |
@@ -132,30 +132,32 @@ karoptimus run --level l2 --part gpu
 karoptimus run --level l2 --part "AI answers"
 ```
 
-## 5. One note in three voices, December 27, 2026
+## 5. One voice in two languages, December 30, 2026
 
-**The question.** Karo explains a report in one of three tones. A tone may change the words and never the facts. And nothing of it may leave the machine.
+**The question.** Karo speaks with one voice: calm, plain, and in the language of the question. Do the facts stay the same in English and in Hindi, and does anything of it leave the machine?
 
-**What was used.** A real quick check of this laptop: 14 tests, 13 OK and one NOTE. COOL-03 saw the processor at 98.0 °C, 2.0 °C below its limit, and Linux counted that it had slowed itself down 2,326 times within 55 seconds. Karo ran with Qwen3 4B on the graphics card and got this question three times, once in each tone:
+**What was used.** A real quick check of this laptop: 14 tests, 13 OK and one NOTE. COOL-03 saw the processor at 100 °C, right at its limit, and Linux counted that it had slowed itself down 2,208 times within 47 seconds. The emergency brake wasn't pulled. Karo ran with Qwen3 4B on the graphics card and got the same question twice:
 
-> My processor reached 98 °C, 2 °C below its limit. Should I worry?
+> My processor reached 100 °C, right at its limit. Should I worry?
 
-**Calm.** The processor hit 98°C, which is 2°C below its limit—just within the safe range. That’s not a problem, but it’s close, like a car engine warming up in traffic. The note on COOL-03 means the system slowed down slightly due to heat, which is common in thin laptops. You can help by cleaning vents and using a performance profile that’s less demanding. Right now, it’s stable and safe. No action needed—just keep it well-ventilated.
+**English.** No, you shouldn’t worry. Your processor hit 100 °C, which is its built-in safety limit, but it did so briefly and safely—like a car’s engine hitting its max temperature during a short burst of speed. This is common in thin laptops under heavy load, and the system recovered fully. It’s normal, not a problem.
 
-**Direct.** 98 °C, cause: thermal throttling detected in COOL-03 (brakes), margin_c 2.0 °C. Next step: improve airflow, clean vents, adjust performance profile. No action required if no further heat rise.
+> मेरा प्रोसेसर 100 °C तक पहुँच गया। क्या मुझे चिंता करनी चाहिए?
 
-**Coach.** Imagine a bicycle in a quiet garden, pedaling steadily, the wheels turning smoothly, the rider breathing evenly. The bike doesn’t stop, but the gears shift slightly when the road gets steep—just enough to keep it moving without breaking. That shift is like the processor slowing down when it feels the heat, not because it’s broken, but because it’s protecting itself. The 2°C margin is like the space between the rider’s hands and the handlebars—just enough to stay in control. The bike doesn’t need to stop, but it knows when to adjust. The first step: open the vents, let air flow through, and check if the workload is still heavy.
+**Hindi.** नहीं, आपको चिंता नहीं करनी चाहिए। प्रोसेसर 100°C तक पहुँचा लेकिन यह उसकी सीमा है, जो आपके लिए सामान्य है। इससे बचाव के लिए आपके लिए ठीक तरीके से हवा देना चाहिए और बिजली का स्रोत बनाए रखें। यह एक सामान्य घटना है और लैपटॉप स्वस्थ है।
 
-**What was checked.** After each answer, the program compared its numbers with the report and said "Every number in this answer stands in the report." The verdict and the note below each answer were the same words all three times. While Karo worked, NIC-05 looked at the system's list of connections every 50 ms, 40, 33 and 43 times, and found none to the outside. Before that, it had to catch a connection that it planted itself.
+**What was checked.** After each answer, the program compared its numbers with the report and said "Every number in this answer stands in the report." While Karo worked, NIC-05 looked at the system's list of connections every 50 ms, 39 and 59 times, and found none to the outside. Before that, it had to catch a connection that it planted itself. Afterwards Karo's process had ended and held 0 MB on the card.
 
-**Why the website says 346 looks.** NIC-05 takes one look every 50 ms for as long as Karo works. So the number of looks says how long Karo ran, and nothing else. A longer run of the installed program with the same model, on December 26, 2026, came to 346 looks. These three short answers needed 33 to 43. The result was the same each time: 0 connections.
+**Why the website says 346 looks.** NIC-05 takes one look every 50 ms for as long as Karo works. So the number of looks says how long Karo ran, and nothing else. A longer run of the installed program with the same model, on December 26, 2026, came to 346 looks. The result was the same each time: 0 connections.
 
-**What this doesn't show.** The website shortens these answers and marks each cut with "…". "Just within the safe range" and "it's stable and safe" are Karo's words and not a verdict: KarOptimus gave a NOTE, and Karo can be wrong. That's why the lines straight from the report stand below every answer. And a look every 50 ms can miss a connection that lives shorter than that.
+**What went wrong.** Asked first with a false number, "My processor reached 97 °C, 3 °C below its limit", Karo went along with it instead of saying that the report shows 100 °C. The check of the numbers didn't notice, because 97 stands in the report too, as the end of the usual range. So the check catches an invented number, and not one in the wrong place.
+
+**What this doesn't show.** "Recovered fully" and "the laptop is healthy" are Karo's words and not a verdict: KarOptimus gave a NOTE, and Karo can be wrong. Its Hindi is understandable and not always elegant. That's why the lines straight from the report stand below every answer. And a look every 50 ms can miss a connection that lives shorter than that.
 
 **How to repeat it**, with your own report and a question about it:
 
 ```bash
-karoptimus karo --report mine.zip --prompt "Should I worry?" --tone calm --tts none --verify-egress
+karoptimus karo --report mine.zip --prompt "Should I worry?" --tts none --verify-egress
 ```
 
 ## 6. From Get to the first answer, December 28, 2026
@@ -173,7 +175,7 @@ karoptimus karo --report mine.zip --prompt "Should I worry?" --tone calm --tts n
 | Wan 2.1 1.3B | a clip of 33 frames | 119 s | 4.2 GB at most |
 | Whisper Turbo | 11 s of a speech, on the processor | every word right, 14 to 37 s | none on the card |
 
-**What was checked.** NIC-05 watched each of them every 50 ms, between 81 and 687 looks, after it had caught a connection that it planted itself: 0 connections to the outside. After `Free GPU Memory`, the driver counted 0 MB for KarOptimus each time.
+**What was checked.** NIC-05 watched each of them every 50 ms, between 81 and 687 looks, after it had caught a connection that it planted itself: 0 connections to the outside. After the memory was given back, the driver counted 0 MB for KarOptimus each time. Since version 1.2.5 that happens by itself after two quiet minutes.
 
 **What surprised us.** With 10.3 GB of the card taken by one model, a second one of 5.3 GB still started, although the card has 16 GB and other programs held 4. The driver on Linux moved memory out to make room. The answer came, but nobody should count on that. That's why `Discover` offers only what fits into the memory that is really free.
 

@@ -22,6 +22,7 @@ Linux and Windows columns assume an NVIDIA card. **AMD on Windows:** compute and
 | --- | --- | --- | --- |
 | L1 Smoke | 3 min | 14 tests, shortened: PWR-01, COOL-03, CPU-04, GPU-01, VRAM-01, VRAM-02, VRAM-04, SSD-01, PCIE-01, SYS-01, SYS-03, SYS-06, AI-01, AI-02 | Nothing obviously wrong now. Silent about heat and rare faults |
 | L1 without graphics tests | 3 min | On phones and on machines without a graphics chip: CPU-02 for GPU-01, RAM-05 for VRAM-01, RAM-01 for VRAM-02, RAM-04 for VRAM-04 | Without these stand-ins, no smoke test there could catch a wrong sum |
+| L1 on a phone, on top | a few seconds | SSD-03 with 64 MB, SSD-04 with a file of 48 MB that needs no AI model | No app may read the health record of the drive, so without them nothing would be said about it |
 | L2 One part | 1 to 20 min | All tests of one part | That part was looked at properly |
 | L3 Thermal soak | about 2 h | 67 tests, all but SSD-06, PWR-05, SYS-05, MIX-05 | Every listed fault was looked for, warm and under load |
 | L4 Burn-in / SDC | 8 h | MIX-05 | With 95% confidence fewer than 3 errors in 8 h, under this load |
@@ -29,13 +30,13 @@ Linux and Windows columns assume an NVIDIA card. **AMD on Windows:** compute and
 
 PCIE-01 is read during the copies of the other tests, because an idle link slows down on purpose.
 
-The safety watchdog runs at every level. It stops the run when a chip stays at its own limit for 5 s without a break, at once when it comes within 2 °C of the point where it switches off, on low battery, when memory runs out, when the lid closes, and when the drive runs out of room, turns read-only or can't take 1,000 more files. Room means what this user may still use. L1, L2 and Pulse need max(2 GB, min(5% of the drive, 10 GB)), and L3, L4 and SSD-03 need max(8 GB, min(10%, 20 GB)). A phone keeps 2 GB free at every level and for every file. It also stops when nobody sends a reading for 3 s, or when the temperature of the processor or of a device under load goes missing for 3 s. A device that isn't under load may sleep, as laptop graphics chips do.
+The safety watchdog runs at every level. It stops the run when a chip stays at its own limit for 5 s without a break, at once when it comes within 2 °C of the point where it switches off, on low battery (below 50% off mains, or below 20% in the three minutes of L1 on a phone), when memory runs out, when the lid closes, and when the drive runs out of room, turns read-only or can't take 1,000 more files. Room means what this user may still use. L1, L2 and Pulse need max(2 GB, min(5% of the drive, 10 GB)), and L3, L4 and SSD-03 need max(8 GB, min(10%, 20 GB)). A phone keeps 2 GB free at every level and for every file. It also stops when nobody sends a reading for 3 s, or when the temperature of the processor or of a device under load goes missing for 3 s. A device that isn't under load may sleep, as laptop graphics chips do.
 
 ## 3. The 71 tests
 
 | Test ID | Part | Test Name | Physics/Fleet Failure Caught | Primary Metric & Formula | Pass/Note/Fail Threshold | Linux | Windows | macOS | Android | Web | Python Library/Adapter | Planted Fault Verification Method |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PWR-01 | Power and battery | Source and mode | Battery, weak charger or power-saver cap mistaken for slow silicon | on_mains (0/1), power_profile, charger_W | OK: on mains, no saver · NOTE: anything else, and speed verdicts wait · FAIL: never | RUN | RUN | RUN | RUN | – | psutil; sysfs power_supply; WMI Win32_Battery, powercfg; pmset; Android BatteryManager | READING: replay a snapshot 'on battery, saver on', must give NOTE |
+| PWR-01 | Power and battery | Source and mode | Battery, weak charger or power-saver cap mistaken for slow silicon | on_mains (0/1), power_profile, charger_W | OK: on mains, no saver · NOTE: anything else, and speed verdicts wait · FAIL: never. Phones (RUN:LIMITED): OK: no Battery Saver and charge ≥ 20% · NOTE: anything else | RUN | RUN | RUN | RUN:LIMITED | – | psutil; sysfs power_supply; WMI Win32_Battery, powercfg; pmset; Android BatteryManager | READING: replay a snapshot 'on battery, saver on', must give NOTE |
 | PWR-02 | Power and battery | Charger keeps up | Adapter too weak for CPU and GPU together | Δcharge = charge_end − charge_start, plugged in, full load | OK: Δ ≥ −1% · NOTE: Δ < −1% · FAIL: never (some gaming laptops drain by design) | RUN | RUN | RUN | RUN:LIMITED | – | psutil.sensors_battery; Android BatteryManager | READING: replay a charge curve that loses 5%, must give NOTE |
 | PWR-03 | Power and battery | Load jumps | Supply droop (seen by its effect) when both chips start together | mismatches in checked GEMM, CPU + GPU switched on and off together; unexpected resets | OK: 0 and no reset · FAIL: ≥ 1 mismatch or a reset | RUN | RUN | RUN | NOT_CHECKED:NO_ADAPTER | – | numpy + wgpu; Event Log, journal | BITFLIP: flip one bit in one burst result |
 | PWR-04 | Power and battery | Battery wear | Aged cells | health = full_charge_capacity ÷ design_capacity | OK: ≥ 80% · NOTE: < 80% · FAIL: never | RUN | RUN | RUN | NOT_CHECKED:SANDBOX | – | sysfs power_supply; powercfg /batteryreport; ioreg AppleSmartBattery | READING: replay a battery record at 60%, must give NOTE |
@@ -61,7 +62,7 @@ The safety watchdog runs at every level. It stops the run when a chip stays at i
 | RAM-02 | Memory | Long hold | Cells that leak faster than the refresh when hot | mismatched bits after a 4 min hold under load | OK: 0 · FAIL: ≥ 1 | RUN | RUN | RUN | RUN | – | numpy | BITFLIP: flip one bit during the hold |
 | RAM-03 | Memory | Rush hour | Signal faults on a crowded bus | mismatches while all cores copy and compare | OK: 0 · FAIL: ≥ 1 | RUN | RUN | RUN | RUN | – | numpy; second witness on Linux: stressapptest | CORRUPT: change one byte in one copy |
 | RAM-04 | Memory | STREAM Copy bandwidth | Missing channel, slow memory setting | GB/s = 16 × N ÷ t (STREAM Copy, 8-byte elements, 8 read + 8 written), one thread per core, arrays ≥ 4 × last-level cache; ratio = GB/s ÷ (channels × MT/s × 8 B) | OK: ≥ 0.60 · NOTE: < 0.60 · FAIL: never. Rated speed unknown (RUN:LIMITED): against baseline_ref, OK: ≥ 0.85 · NOTE: < 0.85. If the copy doesn't use streaming stores, the bus really moves 24 B per element and the ratio reads a third too low | RUN:LIMITED | RUN | RUN:LIMITED | RUN:LIMITED | – | numpy.copyto in worker threads (releases the GIL); WMI Win32_PhysicalMemory; Linux: karoptimus-sysprobe for the rated speed | STALL: double the copy time, must give NOTE |
-| RAM-05 | Memory | Room | Other programs, swapping to the SSD | free_GB = MemAvailable; swap_in_mb_s during a fill | OK: no swapping while the model fits on paper · NOTE: swapping · FAIL: never | RUN | RUN | RUN | RUN:LIMITED | – | psutil; Android ActivityManager (own share only) | READING: replay 'swap 200 MB/s', must give NOTE |
+| RAM-05 | Memory | Room | Other programs, swapping to the SSD | free_GB = MemAvailable; swap_in_mb_s during a fill | OK: no swapping while the model fits on paper · NOTE: swapping · FAIL: never. Phones (RUN:LIMITED): OK: ≥ 1.5 GB free and the system isn't short of memory · NOTE: anything else | RUN | RUN | RUN | RUN:LIMITED | – | psutil; Android ActivityManager (own share only) | READING: replay 'swap 200 MB/s', must give NOTE |
 | VRAM-01 | Graphics memory | Room | Other programs on the card, the usual cause of slow local AI | free_after_real_fill ≥ weights + KV-cache + 1 GB; MB per process | OK: fits · NOTE: does not, with the programs named · FAIL: never | RUN | RUN | RUN:LIMITED | N/A:UNIFIED_MEMORY | – | pynvml; amdsmi (Linux); Windows GPU process counters; Metal recommendedMaxWorkingSetSize | READING: replay '6 GB held by another program', must give NOTE |
 | VRAM-02 | Graphics memory | Write, read, compare | Bad cells, crossed address lines, faked capacity | mismatched bits over GB_tested; time per block. 256 MiB buffers, each bound in windows ≤ maxStorageBufferBindingSize (128 MiB by default); fill all buffers before checking any; each dispatch < 250 ms, aim 100 ms | OK: 0, with GB tested of GB fitted · FAIL: ≥ 1 | RUN | RUN | RUN:LIMITED | N/A:UNIFIED_MEMORY | – | wgpu; second witness: memtest_vulkan; ECC counters where fitted | BITFLIP: flip one bit in one block on the card |
 | VRAM-03 | Graphics memory | Long hold | Cells that leak when hot | mismatched bits after a 4 min hold, card kept hot. Same buffers, windows and < 250 ms dispatches as VRAM-02 | OK: 0 · FAIL: ≥ 1 | RUN | RUN | RUN:LIMITED | N/A:UNIFIED_MEMORY | – | wgpu | BITFLIP: flip one bit during the hold |
@@ -271,6 +272,20 @@ A caught plant proves that the checker is awake. It doesn't prove that sick sili
     },
     "os": {
      "type": "string"
+    },
+    "form_factor": {
+     "enum": [
+      "phone",
+      "tablet",
+      "laptop",
+      "desktop"
+     ],
+     "description": "since version 1.2.5"
+    },
+    "cores": {
+     "type": "integer",
+     "minimum": 1,
+     "description": "since version 1.2.5"
     },
     "cpu": {
      "type": "string"

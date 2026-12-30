@@ -102,10 +102,10 @@ The pattern is worth more than the list: a bare number would have passed in most
 
 ## Where the evidence ends
 
-- **One machine.** The spec wants ten before a mark counts as confirmed. This is 1 of 10, and every mark is a proposal.
+- **One machine.** The spec wants ten before a mark counts as confirmed. So far there is one, and every mark is a proposal.
 - **No broken hardware.** Only planted faults were caught.
 - **Windows and macOS** ran on GitHub's virtual machines. Heat, battery, fans and drive health of a real PC or Mac are unproven there.
-- **Android** ran on emulators only.
+- **Android** ran on emulators and, in version 1.2.4, on one real phone. That phone showed faults that no emulator had shown.
 - **The microphone** was tried with recordings that a machine played into the input: on GitHub's Windows and Mac through a virtual sound card, on an emulated phone, and on Linux through a file. Nobody has judged it with real rooms and real voices on all four yet.
 - **A single machine at a time.** There is no scheduler, no fleet view and no test of the links between machines. A fleet would need all three, and statistics over many machines instead of marks from one.
 

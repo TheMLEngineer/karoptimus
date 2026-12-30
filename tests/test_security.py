@@ -4,6 +4,7 @@ half of their parts: each of them ends in one clear sentence and never in a trac
 import ast
 import getpass
 import io
+import lzma
 import re
 import shutil
 import socket
@@ -391,6 +392,8 @@ def texts():
         if path.suffix == ".zip":
             with zipfile.ZipFile(path) as archive:
                 yield from ((f"{name}/{inner}", archive.read(inner).decode("utf-8")) for inner in archive.namelist())
+        elif path.suffix == ".xz":
+            yield name, lzma.decompress(path.read_bytes()).decode("utf-8")
         elif path.suffix not in (".png", ".webp", ".ico", ".wasm", ".gz"):
             yield name, path.read_text(encoding="utf-8")
 

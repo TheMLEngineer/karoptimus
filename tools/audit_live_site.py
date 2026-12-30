@@ -54,11 +54,12 @@ STORY = ("Test My Machine", "Built for everyday certainty.", "Karo draws your ma
          "Check it. Get an AI. Ask Karo.",
          "What do you want an AI for?", "A smoke alarm nobody tested", "Break it yourself.",
          "Proven on real silicon.", "Every layer verified.", "Browse all 71 checks", "All 71 tests. And Karo.",
-         "Open a report that you already have", "Help calibrate the 10-machine standard.")
+         "Open a report that you already have", "Building the world's first open hardware-trust standard.")
 LAYERS = ["Compute & Math", "Memory & Speed", "Cooling & Power", "Storage & Links", "Privacy & AI"]
-HELP = ["★ Star KarOptimus on GitHub", "Share a scrubbed PC report ›"]
+HELP = ["★ Star KarOptimus on GitHub", "Share Report ›"]
 SYSTEMS = ["Linux", "Windows", "macOS", "Android"]
-TONES = ["Calm", "Direct", "Coach"]
+OLD = ("machines calibrated", "1 of 10", "Three voices", "a real phone comes next",
+       "gives all the graphics memory back")
 ARCHIVES = ("karoptimus-linux-x64.tar.gz", "karoptimus-windows-x64.zip", "karoptimus-macos-arm64.zip",
             "karoptimus-android.apk")
 ENGINE = re.compile(r"(?:^|/)(?:llama_cpp/lib|lib/arm64-v8a)/(?:lib)?llama\.(?:so|dll|dylib)$")
@@ -411,7 +412,7 @@ class Visitor:
         self.reads_well("the page")
         self.break_it()
         self.systems()
-        self.tones()
+        self.karo()
         self.layers()
         if text := self.check(saved / "web_report.json"):
             self.fits("/ with a result")
@@ -484,25 +485,20 @@ class Visitor:
                                f" === ({line}); }})()"), f"{name}: something else was copied")
         self.look(until(lambda: self.run(f"{button}.innerText") == before, 4), f"{name}: the button doesn't come back")
 
-    def tones(self) -> None:
-        """Karo's three voices on the page: the same facts in other words, without a server."""
-        every = "[...document.querySelectorAll('#karo-tones button')]"
-        names = self.run(f"{every}.map(one => one.innerText)")
-        if not self.look(names == TONES, f"the voices of Karo to try are {names}"):
-            return
-        chosen = f"{every}.filter(one => one.getAttribute('aria-pressed') === 'true').map(one => one.innerText)"
-        asked, said = len(self.browser.addresses()), []
-        self.look(self.run(chosen) == TONES[:1], "Karo doesn't begin calmly")
-        for place, name in enumerate(TONES):
-            self.run(f"document.querySelectorAll('#karo-tones button')[{place}].click()")
-            self.look(self.run(chosen) == [name], f"a press on {name} doesn't choose it")
-            said.append(self.run("document.getElementById('karo-said').innerText"))
-        facts = self.run("document.getElementById('karo').innerText")
-        for fact in ("COOL-03", "98 °C", "2 °C", "0 "):
-            self.look(fact in facts, f"Karo's preview doesn't name {fact}")
-        self.look(len(set(said)) == 3 and min(map(len, said)) > 60, "the three voices don't differ")
-        self.look(len(self.browser.addresses()) == asked, "a change of the voice asks a server")
-        self.run("document.querySelector('#karo-tones button').click()")
+    def karo(self) -> None:
+        """One voice in two languages, with the engineering one tap below, and no older promise left on the page."""
+        said = self.run("[...document.querySelectorAll('#karo .said')].map(one => one.innerText)")
+        self.look(len(said) == 2 and min(map(len, said), default=0) > 60, f"Karo gives {len(said)} answers")
+        self.look(self.run("document.querySelectorAll('#karo .said[lang=hi]').length") == 1, "no answer in Hindi")
+        self.look(self.run("document.querySelectorAll('#karo-tones').length") == 0, "there are tones to choose again")
+        self.run("document.querySelector('#karo .deeper summary').click()")
+        self.look(self.run("document.querySelector('#karo .deeper').open"), "the Engineering Breakdown stays shut")
+        self.run("document.querySelector('#karo .deeper summary').click()")
+        words = self.run("document.body.textContent")
+        for old in OLD:
+            self.look(old not in words, f"the page still says {old!r}")
+        steps = self.run("[...document.querySelectorAll('#get .first')].map(one => one.querySelectorAll('li').length)")
+        self.look(steps == [2] * len(SYSTEMS), f"the steps of the first launch are {steps}")
 
     def layers(self) -> None:
         """The explorer: five tabs, five cards each, and the whole list behind one press."""

@@ -2,7 +2,7 @@
 proof.
 
 The window shows these four and does nothing else with them. A workspace holds nothing while nobody uses it. The
-first question starts the worker, whoever else held the card has to go first, and after 5 minutes of quiet it's free.
+first question starts the worker, whoever else held the card has to go first, and after 2 minutes of quiet it's free.
 """
 
 import json

@@ -4,20 +4,26 @@ import ast
 import asyncio
 import json
 import os
+import re
 import subprocess
 import sys
 import time
 from functools import partial
+from types import SimpleNamespace
 
+import flet as ft
 import pytest
 from conftest import ROOT
 
+from app_flet import look, sheets, space
 from app_flet.control import Busy, Control
 from app_flet.jobs import CANCELLED, Job, Mailbox
-from app_flet.library import Library
+from app_flet.library import Getting, Library
+from app_flet.main import App
 from app_flet.state import DISCOVER, LEVELS, State, Working
-from karoptimus.engine import reference, spill
+from karoptimus.engine import gpu_lease, reference, spill
 from karoptimus.engine.bundle import BundleError, replay
+from karoptimus.karo import voice
 from karoptimus.karo.worker import WorkerDied
 
 # A stand-in for the command line. It says what the real one says, and ends when its input ends. With "until" it goes on
@@ -336,7 +342,7 @@ class Talk:
     made = []
 
     def __init__(self, opened, path, watch_me):
-        self.arbiter, self.closed, self.tone, self.tones = Arbiter(), False, "calm", []
+        self.arbiter, self.closed, self.tone, self.tones = Arbiter(), False, "", []
         Talk.made.append(self)
 
     def ask(self, question, say):
@@ -374,16 +380,14 @@ def test_karo_answers_and_shows_the_proof(karo):
     assert karo.facts()[0] == reference.with_names(karo.state.report["verdict"]["line"])
 
 
-def test_the_tone_counts_from_the_next_answer_and_stays_for_the_next_window(karo, demo, tmp_path):
-    asyncio.run(karo.ask("How is it?"))
-    karo.set_tone("direct")
-    asyncio.run(karo.ask("And now?"))
-    assert Talk.made[0].tones == ["calm", "direct"] and len(Talk.made) == 1     # the same conversation goes on
+@pytest.mark.parametrize("kept", ["calm", "direct", "coach", "loud"])
+def test_karo_has_one_voice_whatever_an_older_version_kept(karo, kept):
+    """Version 1.2.4 had three to choose from. Its file must not bring back a voice that's gone, nor stop the window."""
+    (karo._folder.parent / "karo.json").write_text(f'{{"tone": "{kept}"}}', encoding="utf-8")
     again = Control(folder=karo._folder)
-    assert again.state.tone == "direct"
-    with pytest.raises(ValueError):
-        karo.set_tone("loud")
-    assert karo.state.tone == "direct"
+    assert again.state.tone == "alfred" and not hasattr(again, "set_tone")
+    asyncio.run(karo.ask("How is it?"))
+    assert Talk.made[0].tones == ["alfred"] and not karo.state.speaking
 
 
 def test_the_button_frees_the_card(karo):
@@ -550,16 +554,62 @@ def test_each_note_gets_its_own_advice(window, demo):
     for test in tests:
         test["status"] = "OK" if test["status"] == "NOTE" else test["status"]
     state.report["verdict"]["status"] = "OK"
-    assert window.to_do() == [] and state.headline().startswith("SYNTHETIC: All ")
+    assert window.to_do() == [] and state.headline()[0].startswith("Example: your ") and "healthy and ready for" in \
+        state.headline()[0]
     first, second = [test for test in tests if test["status"] == "OK"][:2]
     first["status"] = state.report["verdict"]["status"] = "NOTE"
-    assert f"checks with a note: {window.state.known[first['id']]['name']}" in state.headline()
+    assert "healthy, with 1 thing worth knowing." in state.headline()[0]
     second["status"] = "FAIL"
     state.report["verdict"]["status"] = "FAIL"
     assert [test["id"] for test, _ in window.to_do()] == [second["id"], first["id"]]
-    assert all(told["next"] and test["name"] for test, told in window.to_do()) and "failed: " in state.headline()
+    assert all(told["next"] and test["name"] for test, told in window.to_do())
+    assert "1 hardware issue needs attention before running AI." in state.headline()[0]
     state.report["verdict"]["status"] = "NOT_CHECKED"
-    assert "can't tell" in state.headline()
+    assert "can't tell" in state.headline()[0]
+
+
+CODE = re.compile(r"\b(KO-)?[A-Z]{3,5}-\d\d\b")
+
+
+def words_of(control) -> list[str]:
+    """Every text of a control and of what it holds, in the order of the screen."""
+    found = [getattr(control, "value", None)] if isinstance(control, ft.Text) else []
+    for name in ("title", "subtitle", "leading", "content", "controls", "actions"):
+        inside = getattr(control, name, None)
+        for one in inside if isinstance(inside, list) else [inside]:
+            if isinstance(one, ft.Control):
+                found += words_of(one)
+            elif isinstance(one, str):
+                found.append(one)
+    return [one for one in found if one]
+
+
+def test_the_first_words_of_a_result_hold_no_code(window, demo):
+    window.open(demo)
+    before = json.dumps(window.state.report["verdict"], sort_keys=True)
+    headline, behind = window.state.headline()
+    assert not CODE.search(headline + behind) and "note" not in headline and "FAIL" not in headline
+    assert behind.endswith(" · 4/4 self-tests verified") and "none failed" in behind
+    assert json.dumps(window.state.report["verdict"], sort_keys=True) == before
+
+
+def test_a_finding_shows_what_was_measured_and_the_whole_proof_below(window, demo):
+    window.open(demo)
+    app = SimpleNamespace(control=window, close_sheet=lambda *_: None)
+    test, told = window.to_do()[0]
+    sheet = sheets.advice(app, test, told)
+    rows = sheet.content.content.controls
+    folded = [one for one in rows if isinstance(one, ft.ExpansionTile)]
+    assert len(folded) == 1 and folded[0].title.value == "Engineering Breakdown"
+    assert folded[0].subtitle.value == "Raw telemetry, thresholds & fault-proof trace"
+    above = "\n".join(text for one in rows if one is not folded[0] for text in words_of(one))
+    assert "Measured in this check" in above and "GB free on the card" in above and "Expected: " in above
+    assert not CODE.search(above) and told["means"] in above
+    below = "\n".join(words_of(folded[0]))
+    assert all(metric["name"] in below and str(metric["value"]) in below for metric in test["metrics"])
+    for wanted in (f"{test['id']} · {test['part']}", "RUN:FULL", "caught before this verdict", "4/4 planted faults",
+                   test["coverage"], window.state.report["verdict"]["line"], "karoptimus replay"):
+        assert wanted in below, wanted
 
 
 def test_the_line_for_the_missing_engine_is_the_one_of_the_install_page():
@@ -581,3 +631,135 @@ def test_the_window_is_dark_until_somebody_wants_it_light(window, demo, tmp_path
         assert not (tmp_path / "light").exists()
     finally:
         again.close()
+
+
+# ---- The first setup, the badge and the memory ----
+
+class Line:
+    """A connection that somebody pays for, or not. Every fetch is only written down."""
+
+    def __init__(self, window, monkeypatch, costs=False):
+        self.costs, self.asked, self.window = costs, [], window
+        window._metered = lambda: self.costs
+        monkeypatch.setattr(window.library, "get", lambda name, metered_ok=False: self.asked.append((name, metered_ok)))
+        monkeypatch.setattr("app_flet.control.enough_for", lambda folder, size: self.no_room)
+        self.no_room = None
+
+
+@pytest.fixture
+def line(window, monkeypatch):
+    return Line(window, monkeypatch)
+
+
+def test_the_first_setup_fetches_karos_parts_without_a_question(window, line):
+    wanted = window.missing()
+    assert window.known_karo_model()[0] in wanted and voice.NAME in wanted
+    window.set_up()
+    assert line.asked == [(name, False) for name in wanted] and not window.state.setup_waits
+
+
+def test_the_first_setup_waits_on_mobile_data_until_somebody_says_yes(window, line):
+    line.costs = True
+    window.set_up()
+    assert not line.asked and window.state.setup_waits
+    window.set_up(metered_ok=True)
+    assert line.asked and all(agreed for _, agreed in line.asked) and not window.state.setup_waits
+
+
+@pytest.mark.parametrize("why", ["offline", "no room"])
+def test_the_first_setup_does_nothing_offline_or_without_room(window, line, why):
+    window.state.offline, line.no_room = why == "offline", "too little room" if why == "no room" else None
+    window.set_up()
+    assert not line.asked and not window.state.setup_waits and not window.state.message
+
+
+def test_what_somebody_cancelled_never_comes_back_by_itself(window, line):
+    window.cancel_get(voice.NAME)
+    assert voice.NAME not in window.missing()
+    window.set_up()
+    assert voice.NAME not in [name for name, _ in line.asked]
+    window.get(voice.NAME)                      # until the person asks for it
+    assert voice.NAME in window.missing()
+
+
+def test_the_badge_says_setup_first_and_zero_bytes_afterwards(window):
+    badge = space.Shield()
+    window._kit = {"mind": 900, "voice": 100}
+    mind, ear = Getting("mind", "Mind", at=450, size=900), Getting("voice", "Voice")
+    window.library.queue[:] = [mind, ear]
+    badge.show(window.fetching(), None, "Karo")
+    assert badge.words.value == "Setting up your experience… 45%" and badge.words.color == look.ACCENT
+    window.library.queue[:] = [ear]             # the first one is here, so the number never goes back
+    badge.show(window.fetching(), None, "Karo")
+    assert badge.words.value == "Setting up your experience… 90%"
+    window.library.queue.clear()
+    badge.show(window.fetching(), None, "Karo")
+    assert badge.words.value == "0 bytes sent online" and badge.words.color == look.GOOD
+    window.library.queue[:] = [Getting("other", "Other", at=1, size=4)]     # a model that somebody wanted
+    badge.show(window.fetching(), None, "Karo")
+    assert badge.words.value == "Downloading… 25%"
+    window.library.queue.clear()
+    badge.show(None, {"status": "FAIL", "told": "1"}, "Karo")
+    assert "NIC-05" in badge.words.value and badge.words.color == look.BAD
+
+
+def test_good_news_goes_by_itself_and_only_trouble_stays(window):
+    name = window.known_karo_model()[0]
+    window.mail.put({"kind": "got", "name": name, "status": "ok", "detail": ""})
+    window.mail.put({"kind": "got", "name": voice.NAME, "status": "ok", "detail": ""})
+    window.deliver()
+    assert len(window.state.toasts) == 2 and window.state.toasts[1] == "Karo's voice is ready."
+    assert window.state.message == ""
+    window.mail.put({"kind": "got", "name": name, "status": "corrupt", "detail": ""})
+    window.deliver()
+    assert "damaged" in window.state.message and len(window.state.toasts) == 2
+    assert name not in window.missing()         # a file that arrives damaged isn't fetched every minute
+
+
+def app_of(window) -> tuple[App, list]:
+    app, began = App.__new__(App), []
+    app.control, app.page = window, SimpleNamespace(run_task=lambda action, *more: began.append(action))
+    app.run = lambda action, *more: began.append(action)
+    app.sync = lambda: None
+    return app, began
+
+
+@pytest.mark.parametrize("gone", [ft.AppLifecycleState.HIDE, ft.AppLifecycleState.PAUSE, ft.AppLifecycleState.DETACH])
+def test_leaving_the_app_frees_karo_and_the_studio(karo, gone):
+    app, began = app_of(karo)
+    asyncio.run(karo.ask("Is it fine?"))
+    tab = SimpleNamespace(name="chat", busy=False, loaded=True, held_gb=3.0, stopped=False,
+                          room=SimpleNamespace(arbiter=Arbiter(), close=lambda: None))
+    tab.room.arbiter.pid, tab.room.free = 7, tab.room.arbiter.unload
+    karo.desk.tabs.append(tab)
+    app.leave(SimpleNamespace(state=gone))
+    assert began == [karo.release_memory]
+    asyncio.run(began[0]())
+    assert karo.state.karo_gb == 0.0 and Talk.made[0].arbiter.pid is None and tab.room.arbiter.pid is None
+
+
+def test_the_engineering_proof_counts_the_memory_of_the_ais(karo):
+    assert "right now: 0 MB." in karo.idle_told() and "120 quiet seconds" in karo.idle_told()
+    asyncio.run(karo.ask("Is it fine?"))
+    assert "right now: 4.1 GB." in karo.idle_told()
+    asyncio.run(karo.release_memory())
+    assert "right now: 0 MB." in karo.idle_told()
+
+
+def test_going_from_karo_to_health_frees_him_unless_he_is_talking(karo):
+    app, began = app_of(karo)
+    karo.state.space, karo.state.asking = "karo", True
+    app.go("health")
+    assert not began
+    karo.state.space, karo.state.asking = "karo", False
+    app.go("studio")
+    assert not began
+    karo.state.space = "karo"
+    app.go("health")
+    assert began == [karo.unload]
+
+
+def test_no_button_asks_a_person_to_free_memory():
+    for file in (ROOT / "app_flet").glob("*.py"):
+        assert not re.search(r"Free (GPU |\{.*\})?Memory", file.read_text(encoding="utf-8")), file.name
+    assert gpu_lease.IDLE_S == 120.0

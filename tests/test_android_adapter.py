@@ -4,6 +4,7 @@ The run of all 71 tests happens in a process of its own, because Python has to b
 KarOptimus is imported. See fake_phone.py.
 """
 
+import contextlib
 import math
 import os
 import socket
@@ -21,17 +22,17 @@ from fake_phone import ROUTER, FakePhone, Things, connect, ended
 from tiny_gguf import gguf
 
 from karoptimus.adapters import here
-from karoptimus.adapters.android import api, logs, move_in, network, sensors, storage, system
+from karoptimus.adapters.android import api, logs, move_in, network, sensors, share, storage, system
 from karoptimus.adapters.android import bench as phone_bench
 from karoptimus.adapters.android.probes import ai as own_ai
-from karoptimus.adapters.android.probes import past
+from karoptimus.adapters.android.probes import everyday, past
 from karoptimus.adapters.android.probes import storage as small_reads
 from karoptimus.adapters.base import NotChecked
 from karoptimus.adapters.shared import clock, models
 from karoptimus.adapters.shared.bench import Bench
 from karoptimus.adapters.shared.doors import going_out, open_listeners
 from karoptimus.adapters.shared.engine import Answer
-from karoptimus.adapters.shared.probes import ai, drive
+from karoptimus.adapters.shared.probes import ai, drive, host
 from karoptimus.engine import bundle, downloader
 from karoptimus.engine.judge import judge_test
 from karoptimus.engine.telemetry import Sidecar
@@ -47,8 +48,8 @@ REASONS = {
     "NO_LINK": "PCIE-01 PCIE-02 PCIE-03 PCIE-04 PCIE-05",
     "NO_FAN": "COOL-06", "WEAR": "SSD-06", "LOW_MEMORY": "AI-07", "UNATTENDED": "MIX-05"}
 CODED = {test_id: reason for reason, ids in REASONS.items() for test_id in ids.split()}
-LIMITED = set("PWR-02 PWR-05 COOL-02 COOL-03 CPU-01 CPU-04 CPU-05 RAM-04 RAM-05 SSD-04 SSD-05 NIC-04 SYS-02 AI-03 "
-              "AI-05 MIX-01".split())
+LIMITED = set("PWR-01 PWR-02 PWR-05 COOL-02 COOL-03 CPU-01 CPU-04 CPU-05 RAM-04 RAM-05 SSD-04 SSD-05 NIC-04 SYS-02 "
+              "AI-03 AI-05 MIX-01".split())
 ALL = [test["id"] for test in installed()["tests"]]
 # These need an earlier run, 30 starts, or ten healthy phones that confirm the mark. Their values are on record anyway.
 FIRST_RUN = {"RAM-04", "SYS-05", "SYS-06", "MIX-04", "AI-03"}
@@ -95,7 +96,7 @@ def runs(tmp_path_factory) -> list[SimpleNamespace]:
 
 
 def test_the_split_is_the_ordered_one():
-    assert len(ALL) == 71 and len(CODED) == 32 and len(LIMITED) == 16 and len(set(ALL) - set(CODED)) == 39
+    assert len(ALL) == 71 and len(CODED) == 32 and len(LIMITED) == 17 and len(set(ALL) - set(CODED)) == 39
     column = {test["id"]: test["platforms"]["android"] for test in installed()["tests"]}
     for test_id in ALL:
         told = column[test_id]
@@ -179,6 +180,98 @@ def test_a_quick_check_uses_the_stand_ins():
     ids = ids_for_level(installed(), "L1_SMOKE", graphics=phone_bench.Phone.has_graphics(SimpleNamespace(gpu=None)))
     assert {"CPU-02", "RAM-05", "RAM-01", "RAM-04"} <= set(ids)
     assert not {"GPU-01", "VRAM-01", "VRAM-02", "VRAM-04"} & set(ids)
+    on_a_phone = ids_for_level(installed(), "L1_SMOKE", graphics=False, platform="android")
+    assert on_a_phone == [*ids, "SSD-03", "SSD-04"]
+    assert ids_for_level(installed(), "L3_SOAK", platform="android") == ids_for_level(installed(), "L3_SOAK")
+
+
+# ---- A healthy phone in somebody's hand: not plugged in, and most of its memory full of closed apps ----
+
+def judged(test_id: str, found) -> tuple:
+    test = next(test for test in installed()["tests"] if test["id"] == test_id)
+    return judge_test(test, 10, *({"metrics": one.metrics, **one.fields()} for one in (found.plant, found.real)), False)
+
+
+@pytest.fixture
+def in_the_hand(phone, monkeypatch, phone_storage) -> SimpleNamespace:
+    """16 GB, 85% charge, no charger. The bench is the real one, only its run is made up."""
+    phone.__dict__.update(level=85, plugged=0, free=int(5.15e9), all=int(16e9))
+    made = phone_bench.Phone.__new__(phone_bench.Phone)
+    history = SimpleNamespace(reference=lambda *_, **__: None)
+    looks = [{"swap_in_mb_s": 40.0}]        # packed memory comes back all the time, and that's no finding
+    sidecar = SimpleNamespace(since=lambda start, device: looks, now=time.perf_counter, period_s=0.01)
+    run = SimpleNamespace(writes_allowed=True, seen={}, catalog=installed(), go_on=lambda: None, values={},
+                          history=history, level="L1_SMOKE", sidecar=sidecar, name_programs=False)
+    made.__dict__.update(run=run, sensors=sensors.Sensors(), shorter=1.0, _header=None)
+    made.sensors.room = lambda: Reading("ssd0", drive_free_gb=90.0, drive_total_gb=256.0)
+    monkeypatch.setattr(host, "Field", lambda gb: contextlib.nullcontext(SimpleNamespace(fill=lambda *_: None)))
+    monkeypatch.setattr(host, "pause", lambda seconds, go_on: None)
+    monkeypatch.setattr(made, "model_gb", lambda: 0.6, raising=False)
+    monkeypatch.setattr(small_reads, "storage", drive.storage)
+    monkeypatch.setattr(drive.storage, "bus", lambda: "the phone's own storage", raising=False)
+    return SimpleNamespace(bench=made, phone=phone)
+
+
+def test_a_phone_on_its_battery_is_fine(in_the_hand):
+    bench, phone = in_the_hand.bench, in_the_hand.phone
+    assert judged("PWR-01", everyday.source_and_mode(bench)) == ("OK", None) and not bench.speed_must_wait()
+    for change, waits in (({"saver": True}, True), ({"saver": False, "level": 19}, True), ({"level": 20}, False),
+                          ({"level": 100, "plugged": 1}, False)):
+        phone.__dict__.update(change)
+        assert bench.speed_must_wait() == waits
+        assert judged("PWR-01", everyday.source_and_mode(bench))[0] == ("NOTE" if waits else "OK"), change
+    assert "Battery Saver" in bench.speed_waits and "mains" in Bench.speed_waits
+
+
+def test_closed_apps_in_the_memory_are_no_finding(in_the_hand):
+    bench, phone = in_the_hand.bench, in_the_hand.phone
+    found = everyday.room_in_memory(bench)
+    told = {one["name"]: one["value"] for one in found.real.metrics}
+    assert judged("RAM-05", found) == ("OK", None) and told["free_gb"] == 5.15 and told["swap_in_mb_s"] == 40
+    phone.low = True
+    assert judged("RAM-05", everyday.room_in_memory(bench)) == ("NOTE", None)
+    phone.low, phone.free = False, int(1.4e9)
+    assert judged("RAM-05", everyday.room_in_memory(bench)) == ("NOTE", None)
+
+
+@pytest.mark.parametrize("best, wanted", [(None, "OK"), (0.001, "OK"), (900.0, "NOTE")])
+def test_the_storage_is_checked_before_any_model_is_here(in_the_hand, best, wanted):
+    """Really written, really read back, and nothing stays."""
+    bench = in_the_hand.bench
+    bench.run.history.reference = lambda *_, **__: best
+    found = small_reads.loading_speed(bench)
+    told = {one["name"]: one["value"] for one in found.real.metrics}
+    assert judged("SSD-04", found) == (wanted, None) and told["mismatches"] == 0 and told["free_gb"] == 90.0
+    assert bench.run.values[small_reads.QUICK_GB_S] > 0
+    assert not list((models.folder().parent / "scratch").iterdir())
+
+
+def test_changed_data_gets_no_speed(in_the_hand, monkeypatch):
+    monkeypatch.setattr(drive, "write_random", lambda bench, file, size: (file.write(small_reads.aligned(size), 0),
+                                                                          [1] * (size // drive.PIECE))[1])
+    with pytest.raises(NotChecked, match="came back changed"):
+        small_reads.loading_speed(in_the_hand.bench)
+
+
+def test_a_full_phone_gets_no_file_at_all(in_the_hand):
+    bench = in_the_hand.bench
+    bench.sensors.room = lambda: Reading("ssd0", drive_free_gb=2.1, drive_total_gb=256.0)
+    with pytest.raises(NotChecked) as told:
+        small_reads.loading_speed(bench)
+    assert told.value.reason_code == "LOW_STORAGE"
+
+
+def test_the_quick_check_writes_and_compares_a_little(in_the_hand):
+    found = drive.write_and_read_back(in_the_hand.bench)
+    assert judged("SSD-03", found) == ("OK", None)
+    assert next(one["value"] for one in found.real.metrics if one["name"] == "gb_tested") == 0.07
+
+
+@pytest.mark.parametrize("quick, charge, stops", [(True, 45, False), (True, 20, False), (True, 19, True),
+                                                  (False, 45, True), (False, 50, False)])
+def test_only_the_quick_check_of_a_phone_goes_below_half_a_battery(quick, charge, stops):
+    dog = Watchdog(installed()["watchdog"], drive_tier="phone", quick_phone=quick)
+    assert bool(dog.see(Reading(charge_pct=charge, on_mains=False))) == stops
 
 
 # ---- Heat: never asked more often than every ten seconds ----
@@ -219,7 +312,7 @@ def test_the_forecast_of_the_heat_is_asked_every_ten_seconds_at_most(monkeypatch
 
 
 @pytest.mark.parametrize("headroom, state, flags", [
-    (0.4, 0, []), (0.99, 0, []), (1.0, 0, ["THERMAL"]), (0.4, 1, ["THERMAL"]), (None, 3, ["THERMAL"]),
+    (0.4, 0, []), (0.99, 0, []), (1.0, 0, ["THERMAL"]), (0.4, 1, []), (0.4, 2, ["THERMAL"]), (None, 3, ["THERMAL"]),
     (None, None, None), (1.2, None, ["THERMAL"])])
 def test_when_a_phone_holds_itself_back(headroom, state, flags):
     assert sensors.read_heat(headroom, state) == flags
@@ -448,7 +541,7 @@ def test_both_planted_faults_are_still_caught_in_the_quick_check(ai_bench):
 
 
 def test_a_computer_never_asks_less():
-    assert Bench.quick == {} and phone_bench.Phone.quick.keys() == {"AI-01", "AI-02"}
+    assert Bench.quick == {} and phone_bench.Phone.quick.keys() == {"AI-01", "AI-02", "SSD-03"}
 
 
 def test_a_computer_with_the_same_drive_keeps_more(phone_storage):
@@ -696,3 +789,108 @@ def test_the_apps_own_bytes_show_a_call_that_no_look_has_seen(monkeypatch, sends
     found = roads.nothing_leaves(SimpleNamespace(engine=lambda: engine, sent_bytes=lambda: counted.pop(0),
                                                  run=SimpleNamespace(go_on=lambda: None, offline=False)))
     assert {one["name"]: one["value"] for one in found.real.metrics} == {"outside_connections": calls}
+
+
+# ---- The share sheet ----
+
+class Shelf:
+    """The shared downloads of Android 10 and later, and the screen that opens the list of apps."""
+
+    def __init__(self, breaks: str = ""):
+        self.breaks, self.files, self.rows, self.opened, self.closed = breaks, {}, {}, [], 0
+
+    def insert(self, table, values):
+        assert table == "content://downloads"
+        if self.breaks == "insert":
+            return None
+        address = f"content://downloads/{len(self.rows) + 1}"
+        self.rows[address], self.files[address] = dict(values), b""
+        return address
+
+    def openOutputStream(self, address):  # noqa: N802
+        def write(data):
+            if self.breaks == "write":
+                raise OSError("the storage is full")
+            self.files[address] += data
+
+        def close():
+            self.closed += 1
+        return SimpleNamespace(write=write, flush=lambda: None, close=close)
+
+    def delete(self, address, where, more):
+        del self.rows[address], self.files[address]
+
+    def startActivity(self, intent):  # noqa: N802
+        if self.breaks == "sheet":
+            raise RuntimeError("no app can take it")
+        self.opened.append(intent)
+
+
+class Intent:
+    ACTION_SEND, EXTRA_STREAM, FLAG_GRANT_READ_URI_PERMISSION = "send", "stream", 1
+
+    def __init__(self, action):
+        self.action, self.kind, self.extra, self.flags, self.clip = action, "", {}, 0, None
+
+    def setType(self, kind):  # noqa: N802
+        self.kind = kind
+
+    def putExtra(self, key, value):  # noqa: N802
+        self.extra[key] = value
+
+    def addFlags(self, flags):  # noqa: N802
+        self.flags |= flags
+
+    def setClipData(self, clip):  # noqa: N802
+        self.clip = clip
+
+    @staticmethod
+    def createChooser(intent, title):  # noqa: N802
+        return intent, title
+
+
+class Values(dict):
+    def put(self, key, value):
+        self[key] = value
+
+
+def share_on(monkeypatch, shelf: Shelf, sdk: int = 36) -> bool:
+    classes = {"android.os.Build$VERSION": SimpleNamespace(SDK_INT=sdk), "android.content.Intent": Intent,
+               "android.content.ContentValues": Values, "java.lang.String": str,
+               "android.content.ClipData": SimpleNamespace(newRawUri=lambda name, address: (name, address)),
+               "android.provider.MediaStore$Downloads": SimpleNamespace(EXTERNAL_CONTENT_URI="content://downloads")}
+    java = api.Java(classes.__getitem__, lambda kind, thing: thing, SimpleNamespace(getContentResolver=lambda: shelf),
+                    SimpleNamespace(mActivity=shelf))
+    monkeypatch.setattr(api._Line, "java", java)
+    monkeypatch.setattr(api._Line, "asked", True)
+    return share.share("karoptimus-hardware-report.zip", b"PK report", "Share hardware report")
+
+
+def test_a_report_lands_in_the_downloads_and_the_person_chooses_the_app(monkeypatch):
+    shelf = Shelf()
+    assert share_on(monkeypatch, shelf)
+    ((address, row),) = shelf.rows.items()
+    assert row == {"_display_name": "karoptimus-hardware-report.zip", "mime_type": "application/zip",
+                   "relative_path": "Download/KarOptimus"}
+    assert shelf.files[address] == b"PK report" and shelf.closed == 1
+    ((intent, title),) = shelf.opened
+    assert (intent.action, intent.kind, intent.extra, intent.flags) == ("send", "application/zip",
+                                                                       {"stream": address}, 1)
+    assert title == "Share hardware report" and intent.clip == ("karoptimus-hardware-report.zip", address)
+
+
+@pytest.mark.parametrize(("breaks", "sdk"), [("", 28), ("insert", 36), ("write", 36), ("sheet", 36)])
+def test_a_phone_that_cannot_share_says_so_and_keeps_no_half_file(monkeypatch, breaks, sdk):
+    shelf = Shelf(breaks)
+    assert not share_on(monkeypatch, shelf, sdk)
+    assert not shelf.rows and not shelf.files and not shelf.opened
+
+
+def test_without_java_nothing_is_shared(no_java):
+    assert not share.share("a.zip", b"", "Share")
+
+
+def test_sharing_asks_for_no_permission():
+    text = (Path(share.__file__).parents[3] / "pyproject.toml").read_text(encoding="utf-8")
+    assert text.count("EXTERNAL_STORAGE") == 2 and text.count('EXTERNAL_STORAGE" = false') == 2
+    assert "FileProvider" not in text

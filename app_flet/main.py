@@ -5,6 +5,7 @@ import asyncio
 import contextlib
 import os
 import sys
+import time
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
@@ -31,10 +32,12 @@ from karoptimus.engine import atomic, desktop_entry, diagnostics
 
 ON_PHONE = here.NAME == "android"
 BEAT_S, QUICK_BEAT_S = 0.3, 0.1     # how often the window looks into the mailbox, and while an answer is written
-TOAST_S = 2.5
+TOAST_S = 3.0
+SETUP_AGAIN_S = 60.0                # so often it looks whether Wi-Fi is there now
 SPACES = (("health", "Health", ft.Icons.MONITOR_HEART_OUTLINED),
           ("studio", "AI Studio", ft.Icons.AUTO_AWESOME_OUTLINED),
           ("karo", "Karo", ft.Icons.FORUM_OUTLINED))
+RESIZED = 160           # dp. A window that got this much wider or narrower is drawn anew
 LABELS_FROM = 900       # a narrower sidebar shows its signs only
 
 
@@ -42,7 +45,8 @@ class Place(ft.Container):
     """One of the three spaces in the sidebar, or at the bottom of a phone."""
 
     def __init__(self, name: str, icon: ft.IconData, on_click: Callable):
-        self.sign, self.word = ft.Icon(icon, size=22), ft.Text(name, size=14, weight=ft.FontWeight.W_600)
+        self.sign, self.word = ft.Icon(icon, size=22), ft.Text(name, size=14, weight=ft.FontWeight.W_600,
+                                                                         no_wrap=True, overflow=ft.TextOverflow.VISIBLE)
         self._pair = [self.sign, self.word]
         super().__init__(border_radius=12, on_click=on_click, ink=True, tooltip=name, animate=look.QUICK)
 
@@ -50,7 +54,7 @@ class Place(ft.Container):
         """`form`: line (sign and word), sign, or tab (the word below the sign)."""
         self.sign.color = look.ACCENT if on else look.SOFT
         self.word.color = look.INK if on else look.SOFT
-        self.word.visible, self.word.size = form != "sign", 14 if form == "line" else 12
+        self.word.visible, self.word.size = form != "sign", 14 if form == "line" else look.TAB
         self.bgcolor = look.RAISED_2 if on and form != "tab" else None
         self.expand, self.height = form == "tab", 56 if form == "tab" else look.TOUCH
         if form == "line":
@@ -59,7 +63,7 @@ class Place(ft.Container):
         else:
             self.content = ft.Column(self._pair, spacing=2, alignment=ft.MainAxisAlignment.CENTER,
                                      horizontal_alignment=ft.CrossAxisAlignment.CENTER)
-            self.padding = ft.Padding.symmetric(horizontal=4)
+            self.padding = 0            # "AI Studio" in large letters needs all of a quarter of a small phone
             self.alignment = ft.Alignment.CENTER
 
 
@@ -82,7 +86,7 @@ class App:
                                  visible=False, border_radius=14, bgcolor=look.RAISED_2,
                                  padding=ft.Padding.only(left=16, right=6, top=4, bottom=4))
         self.trouble_told = ft.Container(look.card(
-            look.head("Something didn't work here", 20),
+            look.head("Something didn't work here"),
             look.body("Your reports are safe, and nothing was sent. You can go on. If it happens again, copy the "
                       "details and report it."),
             ft.Row([look.primary("Copy diagnostic details", self.does(self.copy_details), ft.Icons.CONTENT_COPY,
@@ -93,13 +97,17 @@ class App:
                    wrap=True, spacing=12, run_spacing=12)), visible=False)
         self.body = ft.Container(expand=True)
         self.open_now, self.form = True, "line"
+        self._shape, self._wide = None, 0.0     # what the faces are drawn for
+        self.sets_up = "KAROPTIMUS_PROOF" not in os.environ     # the tools that try out this window fetch nothing
+        self._toast_until, self._next_setup = 0.0, 0.0
 
     def show(self) -> None:
         self.brand = ft.Row([look.monogram(28), look.head("KarOptimus", 16)], spacing=10)
         self.side = ft.Container(border=ft.Border.only(right=ft.BorderSide(1, look.LINE)), bgcolor=look.SIDE)
         self.bottom = ft.Container(border=ft.Border.only(top=ft.BorderSide(1, look.LINE)), bgcolor=look.SIDE,
                                    padding=ft.Padding.symmetric(vertical=4, horizontal=4))
-        self.room = ft.Container(ft.Column([self.told, self.trouble_told, self.body], expand=True, spacing=12),
+        self.room = ft.Container(ft.Column([self.told, self.trouble_told, self.body], expand=True, spacing=12,
+                                           horizontal_alignment=ft.CrossAxisAlignment.STRETCH),
                                  expand=True)
         middle = ft.Row([self.side, self.room], expand=True, spacing=0,
                         vertical_alignment=ft.CrossAxisAlignment.STRETCH)
@@ -124,12 +132,35 @@ class App:
         await asyncio.to_thread(self.control.desk.tidy)
         await asyncio.to_thread(self.control.talk.look)
         self.sync()                     # now the microphone may be there
+        await self.set_up()
+
+    async def set_up(self) -> None:
+        """Karo's parts, in the background. Tried again now and then, because Wi-Fi may come later."""
+        self._next_setup = time.monotonic() + SETUP_AGAIN_S
+        if self.sets_up:
+            await asyncio.to_thread(self.control.set_up)
+            self.sync()
+
+    async def set_up_now(self) -> None:
+        """Somebody said yes to mobile data."""
+        await asyncio.to_thread(self.control.set_up, True)
 
     def fit(self) -> None:
         """The spaces stand at the side of tablets and computers, and at the bottom of phones. Called again whenever
         somebody turns, folds or resizes it."""
         wide, high = self.page.width or look.WIDE, self.page.height or look.TALL
+        band = sum(wide >= at for at in look.BREAKS)
+        before = self.form
         self.form = "tab" if wide < look.WIDE or high < look.TALL else "line" if wide >= LABELS_FROM else "sign"
+        if (band, self.form) != self._shape or abs(wide - self._wide) >= RESIZED:
+            self._wide = wide
+            for face in self.faces.values():        # the ones behind it too, so they fit when somebody opens them
+                face.reflow()
+        self._shape = band, self.form
+        if self.side.content is not None or self.bottom.content is not None:
+            if before == self.form:             # the same places as before, only a little wider or narrower
+                self.sync()
+                return
         side = self.form != "tab"
         self.side.visible, self.bottom.visible = side, not side
         self.room.padding = ft.Padding.only(left=28, right=28, top=20, bottom=16) if side else \
@@ -162,6 +193,9 @@ class App:
         self.page.run_task(self.do, action, *arguments)
 
     def go(self, space: str) -> None:
+        state = self.control.state
+        if state.space == "karo" and space == "health" and not (state.asking or state.speaking):
+            self.run(self.control.unload)       # nobody talks to him any more
         self.control.show(space)
         self.sync()
 
@@ -242,7 +276,7 @@ class App:
                 await self.do(chosen)
             return go
         self.show_sheet(ft.AlertDialog(
-            title=look.head(title, 20), content=ft.Container(look.body(text), width=420), modal=False,
+            title=look.head(title, look.SECTION), content=ft.Container(look.body(text), width=420), modal=False,
             bgcolor=look.RAISED, shape=ft.RoundedRectangleBorder(radius=20),
             actions=[look.link("Not now", self.close_sheet, height=look.TOUCH),
                      *([look.quiet(other[0], goes(other[1]), height=look.TOUCH)] if other else []),
@@ -285,6 +319,13 @@ class App:
         except Exception as error:
             self.trouble(error)
 
+    def _toasts(self) -> None:
+        """One after the other, each for three seconds. A sheet that is open comes first."""
+        toasts = self.control.state.toasts
+        if toasts and not self.sheet and time.monotonic() > self._toast_until:
+            self._toast_until = time.monotonic() + TOAST_S + 0.5
+            self.toast(toasts.pop(0))
+
     def _sync(self) -> None:
         state = self.control.state
         self.control.talk.seen(self.control.place)
@@ -307,15 +348,19 @@ class App:
 
     async def beat(self) -> None:
         while self.open_now:
-            busy = self.control.desk.busy or self.control.talk.phase
+            busy = self.control.desk.busy or self.control.talk.phase or self.control.state.speaking
             await asyncio.sleep(QUICK_BEAT_S if busy or self.control.state.asking else BEAT_S)
             state = self.control.state
             before = state.karo_gb, state.karo_loaded
             try:
                 self.control.look_at_karo()
-                news = self.control.deliver() | self.control.desk.look()
+                news = self.control.deliver() | self.control.desk.look() | self.control.look_at_voice()
                 if news or busy or (state.karo_gb, state.karo_loaded) != before:
                     self.sync()
+                self._toasts()
+                if time.monotonic() > self._next_setup > 0 and not state.working:
+                    self.page.run_task(self.set_up)
+                    self._next_setup = time.monotonic() + SETUP_AGAIN_S
             except Exception as error:      # without this the window would never hear of anything again
                 self.trouble(error)
             try:
@@ -324,8 +369,9 @@ class App:
                 print(f"awake: {type(error).__name__}: {error}", file=sys.stderr, flush=True)
 
     def leave(self, event: ft.AppLifecycleStateChangeEvent) -> None:
-        if event.state in (ft.AppLifecycleState.HIDE, ft.AppLifecycleState.PAUSE):
+        if event.state in (ft.AppLifecycleState.HIDE, ft.AppLifecycleState.PAUSE, ft.AppLifecycleState.DETACH):
             self.control.left_the_screen()
+            self.page.run_task(self.control.release_memory)
 
     async def back(self, _: ft.ControlEvent) -> None:
         await self.page.views[0].confirm_pop(self.control.back())
@@ -392,17 +438,26 @@ class App:
     async def share_by_hand(self) -> None:
         """A file for the person, the folder it lies in, and the page where they may drag it. KarOptimus sends it
         nowhere."""
+        state = self.control.state
         if ON_PHONE:
-            if not await self.save(asking.FILE, await asyncio.to_thread(self.control.by_hand)):
+            data = await asyncio.to_thread(self.control.by_hand)
+            if await asyncio.to_thread(here.share_sheet(), asking.FILE, data, asking.CHOOSER):
+                where = "in Downloads/KarOptimus"
+            elif await self.save(asking.FILE, data):        # Android 8 and 9, or a phone without the shared folder
+                where = "where you put it"
+            else:
                 return
-            where = "on your phone"
-        else:
-            file = await asyncio.to_thread(self.control.hand_over, asking.FILE, await self.downloads())
-            await asyncio.to_thread(self.reveal, file, here.NAME)
-            where = f"in {file.parent.name}"
+            state.toasts.append("Saved · Ready to share")
+            state.shared = f"{asking.FILE} is {where}. KarOptimus itself sent it nowhere. Thank you."
+            self.control.stop_asking()
+            return
+        folder = await self.downloads()
+        file = await asyncio.to_thread(self.control.hand_over, asking.FILE, folder)
+        await asyncio.to_thread(self.reveal, file, here.NAME)
         self.control.stop_asking()
-        self.control.state.shared = (f"{asking.FILE} is {where}. Look into it, then attach it to the page that "
-                                     "has just opened. Thank you.")
+        state.toasts.append(asking.SAVED if file.parent == folder else "Saved · Ready to attach")
+        state.shared = (f"{asking.FILE} is in {file.parent.name}. Look into it, then attach it to the page that "
+                        "has just opened. Thank you.")
         await self.browse(diagnostics.SHARE_HARDWARE)
 
     async def run_part(self, part: str) -> None:

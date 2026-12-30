@@ -196,8 +196,10 @@ class Inside(Worker):
         self.pid = os.getpid()
         self._server, self._say = (kind or Server)(self._piece, make or Model), None
         self._lock, self._gone = threading.Lock(), False
-        self.watcher = egress.Watcher(lambda: egress.outside_of(self.pid), subject=self)
+        self._works = True              # between two questions the app may fetch a model, and that's no leak of Karo's
+        self.watcher = egress.Watcher(lambda: egress.outside_of(self.pid) if self._works else None, subject=self)
         self.watcher.__enter__()
+        self._works = False
 
     def stop(self) -> None:
         self._server.stop.set()
@@ -218,7 +220,7 @@ class Inside(Worker):
         if method == "load":        # loaded before the door closes, because loading a library may write its cache
             _load_libraries()
         with self._lock, egress.door_closed():
-            self._say = say
+            self._say, before, self._works = say, self._works, True
             self._server.stop.clear()
             try:
                 return getattr(self._server, method)(**params)
@@ -226,6 +228,8 @@ class Inside(Worker):
                 raise
             except Exception as error:
                 raise WorkerError(f"{type(error).__name__}: {error}"[:500]) from error
+            finally:
+                self._works = before
 
     def quit(self, wait_s: float = 5) -> None:
         self._stop_watching()
@@ -267,7 +271,7 @@ class Model:
                 "thinks": self._loaded.thinks, "may_think": getattr(self._loaded.engine, "may_think", False)}
 
     def answer(self, messages: list[dict], most: int, say: Callable[[str], None]) -> tuple[tuple[int, ...], str]:
-        return self._loaded.engine.answer(messages, most, self._guard.go_on, say)
+        return self._loaded.engine.answer(messages, most, self._guard.go_on, say, fresh=False)
 
     def chat(self, messages: list[dict], most: int, say: Callable[[str], None], go_on: Callable[[], bool],
              **more: object) -> dict:

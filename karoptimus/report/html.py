@@ -11,6 +11,7 @@ import statistics
 
 from karoptimus.engine import glance, kinds, matcher, overview, reference
 from karoptimus.karo import diagrams
+from karoptimus.registry.help import for_device, form_factor
 from karoptimus.registry.load import human_name, plain_what
 from karoptimus.report import curves, mark, visuals
 from karoptimus.runtimes import manager
@@ -63,8 +64,8 @@ font-weight:600;white-space:nowrap;background:var(--raised);color:var(--soft)}
 .pill.warning{background:var(--warning-wash);color:var(--warning-ink)}
 .pill.critical{background:var(--critical-wash);color:var(--critical-ink)}
 .word{font-size:.95rem;padding:7px 16px}
-.rings{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;margin:28px 0 0;padding:28px 12px;list-style:none;
-text-align:center}
+.rings{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:20px;margin:28px 0 0;padding:28px 12px;
+list-style:none;text-align:center}
 .rings svg{max-width:112px;margin:0 auto 10px}
 .rings b,.rings span{display:block}
 p.also{margin:16px 0 0}
@@ -173,7 +174,8 @@ def _drawer(name: str, told: str, inside: str, opened: bool = False) -> str:
 
 def _rings(report: dict) -> str:
     listed = "".join(f"<li>{visuals.ring(one, visuals.PAGE)}<b>{one.name}</b>"
-                     f'<span class="soft small">{_text(one.told)}</span></li>' for one in overview.rings(report))
+                     f'<span class="soft small">{_text(one.told)}</span></li>'
+                     for one in overview.shown(overview.rings(report)))
     also = "".join(_status(one.status, f"{one.name}: {_text(one.told)}") for one in overview.others(report))
     return (f'<ul class="rings card">{listed}</ul>'
             + (f'<p class="soft small also">Also checked: {also}</p>' if also else ""))
@@ -510,6 +512,7 @@ def _footer(report: dict) -> str:
 
 def render(report: dict, telemetry: list[dict], catalog: dict, help_codes: dict) -> bytes:
     """`report` is the report without this page, because no page can hold its own hash."""
+    help_codes = for_device(help_codes, form_factor(report["machine"]))
     proof = [_machine(report), _proof(report), _pulse(report), _telemetry(telemetry, reference.of_report(report)),
              _tests(report, catalog, help_codes), _models(report)]
     body = "\n".join(part for part in (

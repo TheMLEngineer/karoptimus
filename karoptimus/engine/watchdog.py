@@ -62,8 +62,12 @@ def _too_little(free: float | None, total: float | None, min_gb: float, min_shar
 class Watchdog:
     """Feed it with `see` and ask it with `look`. Both return the reason for a stop, or None."""
 
-    def __init__(self, limits: dict, clock: Callable[[], float] = time.monotonic, drive_tier: str = "light"):
+    def __init__(self, limits: dict, clock: Callable[[], float] = time.monotonic, drive_tier: str = "light",
+                 quick_phone: bool = False):
         self.limits, self._clock, self._drive_tier = limits, clock, drive_tier
+        # Three minutes on a phone that isn't plugged in are its everyday life. Every longer run keeps the usual limit.
+        self._battery_min = limits.get("battery_phone_quick_min_pct" if quick_phone else "",
+                                       limits["battery_min_pct"])
         self._lock = threading.Lock()
         self._last_seen = clock()
         self._hot_since: dict[str, float] = {}
@@ -133,8 +137,8 @@ class Watchdog:
                     return f"{reading.device} at its own heat limit for {limits['temp_hold_s']:g} s"
             else:
                 self._hot_since.pop(reading.device, None)
-        if _known(reading.charge_pct) and reading.charge_pct < limits["battery_min_pct"] and not reading.on_mains:
-            return f"battery below {limits['battery_min_pct']:g}% and not on mains"
+        if _known(reading.charge_pct) and reading.charge_pct < self._battery_min and not reading.on_mains:
+            return f"battery below {self._battery_min:g}% and not on mains"
         if _too_little(reading.memory_free_gb, reading.memory_total_gb,
                        limits["memory_free_min_gb"], limits["memory_free_min_share"]):
             return "too little memory free"

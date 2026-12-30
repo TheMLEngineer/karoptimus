@@ -36,6 +36,10 @@ idna                         BSD-3-Clause            2013-2026 Kim Davies and co
 certifi                      MPL-2.0                 Kenneth Reitz; the list itself comes from Mozilla
 llama-cpp-python             MIT                     2023 Andrei Betlen
   with llama.cpp and ggml    MIT                     2023-2026 the ggml authors
+onnxruntime                  MIT                     Microsoft Corporation
+flatbuffers                  Apache-2.0              Google LLC
+protobuf                     BSD-3-Clause            2008 Google Inc.
+packaging                    Apache-2.0 or BSD       Donald Stufft and individual contributors
 diskcache                    Apache-2.0              2016-2022 Grant Jenks
 Jinja2, MarkupSafe           BSD-3-Clause            2007-2010 Pallets
 typing-extensions, CPython   PSF-2.0                 2001-2026 Python Software Foundation
@@ -56,5 +60,43 @@ built from the source of its makers by packaging/build_ears.py, together with it
 
 The models behind the microphone are fetched with `Get` and not contained: Whisper (MIT, 2022 OpenAI) and the Silero
 voice detector (MIT, 2020 Silero Team), both in the format of whisper.cpp.
+
+Karo's voice is fetched with `Get` and not contained: Kokoro-82M (Apache-2.0, 2025 hexgrad), in the ONNX format of the
+onnx-community. How English words are said comes from the CMU Pronouncing Dictionary, which is contained in a packed form
+in karoptimus/karo/words_en.xz, under this license:
+
+  Copyright (C) 1993-2015 Carnegie Mellon University. All rights reserved.
+
+  Redistribution and use in source and binary forms, with or without
+  modification, are permitted provided that the following conditions
+  are met:
+
+  1. Redistributions of source code must retain the above copyright
+     notice, this list of conditions and the following disclaimer.
+     The contents of this file are deemed to be source code.
+
+  2. Redistributions in binary form must reproduce the above copyright
+     notice, this list of conditions and the following disclaimer in
+     the documentation and/or other materials provided with the
+     distribution.
+
+  This work was supported in part by funding from the Defense Advanced
+  Research Projects Agency, the Office of Naval Research and the National
+  Science Foundation of the United States of America, and by member
+  companies of the Carnegie Mellon Sphinx Speech Consortium. We acknowledge
+  the contributions of many volunteers to the expansion and improvement of
+  this dictionary.
+
+  THIS SOFTWARE IS PROVIDED BY CARNEGIE MELLON UNIVERSITY ``AS IS'' AND
+  ANY EXPRESSED OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO,
+  THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+  PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL CARNEGIE MELLON UNIVERSITY
+  NOR ITS EMPLOYEES BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+  SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+  LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+  DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+  THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+  (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+  OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 No language model is contained. Each one that you download comes from its own publisher, under its own license.

@@ -37,7 +37,7 @@ from karoptimus.engine.gguf_meta import read_header
 from karoptimus.engine.history import History, default_path
 from karoptimus.engine.judge import judge
 from karoptimus.engine.recorder import Recorder, utc_now
-from karoptimus.karo import chat, persona, session, teacher, tts
+from karoptimus.karo import chat, persona, session, teacher, tts, voice
 from karoptimus.registry import load as registry
 from karoptimus.registry.help import installed_help, installed_reasons
 from karoptimus.registry.models import installed_companions, installed_models
@@ -456,6 +456,14 @@ def set_up(arguments: argparse.Namespace) -> int:
     return 0 if done.outcome == "ready" else 1
 
 
+def _aloud(text: str, engine: str, out: Path | None) -> tts.Spoken:
+    """Karo's own voice first. Without its files one of the programs, and without those it stays silent."""
+    if engine in ("karo", "auto") and (told := voice.aloud(text, out)):
+        return tts.Spoken("karo", told)
+    return tts.Spoken(None, "Karo's voice isn't here. The app gets it in its settings") if engine == "karo" else \
+        tts.speak(text, engine, out)
+
+
 def karo(arguments: argparse.Namespace) -> int:
     """One question with --prompt, or a conversation. Exit code 1 if anything tried to leave this machine."""
     _not_as_root()
@@ -463,7 +471,7 @@ def karo(arguments: argparse.Namespace) -> int:
     help_codes = installed_help()
     facts = chat.plain_facts(opened.report, help_codes, opened.telemetry)
     if arguments.tts_out and arguments.tts in ("none", "spd-say"):
-        raise ValueError("--tts-out needs a speech program that writes files: piper-cli, sherpa-cli or espeak-ng")
+        raise ValueError("--tts-out needs a voice that writes files: karo, piper-cli, sherpa-cli or espeak-ng")
     tone = arguments.tone or persona.saved(default_path().parent)
     if arguments.tone:
         persona.save(default_path().parent, tone)
@@ -478,7 +486,7 @@ def karo(arguments: argparse.Namespace) -> int:
         for question in [arguments.prompt] if arguments.prompt else _questions():
             live = (lambda piece: None) if arguments.json else (lambda piece: print(piece, end="", flush=True))
             reply = talk.ask(question, live)
-            spoken = tts.speak(reply.text, arguments.tts, arguments.tts_out)
+            spoken = _aloud(reply.text, arguments.tts, arguments.tts_out)
             replies.append({"question": question, "answer": reply.text, "speech": spoken.told,
                             "numbers_in_report": reply.numbers_in_report,
                             "numbers_not_in_report": reply.numbers_not_in_report,
@@ -669,10 +677,10 @@ def _parser() -> argparse.ArgumentParser:
     talk.add_argument("--model", type=Path,
                       help="a GGUF model. Without it Qwen3 4B answers, or 1.7B below 6 GB of free card memory")
     talk.add_argument("--download", action="store_true", help="fetch that model if it isn't here yet")
-    talk.add_argument("--tone", choices=tuple(persona.TONES),
-                      help="how Karo talks: calm (the usual one), direct, or coach. The facts stay the same. Your "
-                           "choice is kept for next time, also in the window")
-    talk.add_argument("--tts", choices=tts.CHOICES, default="none", help="speech, by a program that you installed")
+    talk.add_argument("--tone", choices=persona.NAMES,
+                      help="kept for older scripts. Karo has one voice now, and every name here means that one")
+    talk.add_argument("--tts", choices=("karo", *tts.CHOICES), default="none",
+                      help="read the answer aloud: karo is the voice of the app, the others are programs of yours")
     talk.add_argument("--tts-out", type=Path, help="write the speech into this .wav file")
     talk.add_argument("--verify-egress", action="store_true", help="exit code 1 if the proof isn't complete")
     for name in ("fetch", "setup", "karo"):

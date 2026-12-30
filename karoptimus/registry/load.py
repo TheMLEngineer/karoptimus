@@ -19,7 +19,8 @@ LIMITS_OF_COMPUTERS = (
     "temp_hold_s", "temp_shutdown_margin_c", "battery_min_pct", "memory_free_min_gb", "memory_free_min_share",
     "drive_light_least_gb", "drive_light_share", "drive_light_most_gb",
     "drive_heavy_least_gb", "drive_heavy_share", "drive_heavy_most_gb", "drive_files_min", "max_silence_s")
-LIMITS = (*LIMITS_OF_COMPUTERS, "drive_phone_least_gb")     # bundles of registry 4 don't know the last one yet
+LIMITS_BEFORE_PHONES_ON_BATTERY = (*LIMITS_OF_COMPUTERS, "drive_phone_least_gb")      # registry 5 and 6
+LIMITS = (*LIMITS_BEFORE_PHONES_ON_BATTERY, "battery_phone_quick_min_pct")
 TEST_KEYS = {"id", "part", "name", "threshold_text", "platforms", "marks", "plant", "suspect", "blocks_ai",
              "needs_machines", "help_code"}
 # Marks for a run with less evidence, and the values that the plant shows in that mode.
@@ -142,7 +143,8 @@ def _check_catalog(catalog: object) -> None:
         _need(set(fault) == {"class", "injected_into", "simulated", "expect", "marks"}, "a detector fault is broken")
         _need(fault["expect"] in STATUSES, f"{fault['class']}: expect")
         _check_marks(fault["class"], fault["marks"])
-    _need(set(catalog["watchdog"]) in (set(LIMITS), set(LIMITS_OF_COMPUTERS), set(LIMITS_BEFORE)),
+    _need(set(catalog["watchdog"]) in (
+        set(LIMITS), set(LIMITS_BEFORE_PHONES_ON_BATTERY), set(LIMITS_OF_COMPUTERS), set(LIMITS_BEFORE)),
           "the watchdog limits are incomplete")
     _need(all(_is_number(limit) and limit > 0 for limit in catalog["watchdog"].values()), "a watchdog limit is broken")
     _need(all(isinstance(catalog["lines"].get(name), str) for name in LINES), "a sentence is missing")
@@ -232,8 +234,10 @@ def loop_hz_for(catalog: dict, level: str) -> float:
     return catalog["levels"].get(level, {}).get("loop_hz", MAX_LOOP_HZ)
 
 
-def ids_for_level(catalog: dict, level: str, part: str | None = None, graphics: bool = True) -> list[str]:
-    """The test IDs of one level. Without graphics tests, the stand-ins take over."""
+def ids_for_level(catalog: dict, level: str, part: str | None = None, graphics: bool = True,
+                  platform: str = "") -> list[str]:
+    """The test IDs of one level. Without graphics tests, the stand-ins take over. A phone gets a few on top, for what
+    a computer tells in another way."""
     rule = catalog["levels"][level]
     ids = [test["id"] for test in catalog["tests"]]
     if rule.get("one_part"):
@@ -244,4 +248,5 @@ def ids_for_level(catalog: dict, level: str, part: str | None = None, graphics: 
     if "all_except" in rule:
         return [test_id for test_id in ids if test_id not in rule["all_except"]]
     stand_ins = {} if graphics else rule.get("without_graphics", {})
-    return [stand_ins.get(test_id, test_id) for test_id in rule["tests"]]
+    on_top = rule.get("on_phones", []) if platform == "android" else []
+    return [stand_ins.get(test_id, test_id) for test_id in rule["tests"]] + on_top

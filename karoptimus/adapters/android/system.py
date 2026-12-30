@@ -98,6 +98,10 @@ def full_name() -> str:
     return f"{name()}, API {told['sdk']}, {told['model']}" if told else name()
 
 
+def form_factor() -> str:
+    return api.form_factor()
+
+
 def processor() -> str:
     return api.phone().get("chip") or platform.machine() or sys.platform
 

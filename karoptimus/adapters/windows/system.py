@@ -14,6 +14,7 @@ PINNING = True          # a program may choose its core
 PROCESSES = True        # a program may start others of its own
 GROUP = 64              # Windows counts processors in groups of so many
 CORES, CACHES = 0, 2    # what GetLogicalProcessorInformationEx can tell
+NO_BATTERY = 128
 SAVER = "a1841308-3541-4fab-bc81-f71556f20b4a"              # the power plan of this name
 SAVER_OVERLAY = "961cc777-2547-4f9d-8174-7d86181b8a7a"      # the power mode "best power efficiency"
 POWER_KEY = r"SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes"
@@ -150,16 +151,21 @@ def power_saver() -> bool | None:
     return saves_power(plan, mode, now.saver)
 
 
-def memory_modules() -> dict | None:
-    """The table of the firmware that WMI's Win32_PhysicalMemory is made from. Everybody may read it here."""
+def _firmware() -> bytes:
+    """The SMBIOS table that WMI makes its answers from. Everybody may read it here."""
     ask = api.function("kernel32", "GetSystemFirmwareTable", wintypes.UINT, wintypes.DWORD, wintypes.DWORD,
                        ctypes.c_void_p, wintypes.DWORD)
     size = ask(0x52534D42, 0, None, 0)      # "RSMB"
     if not size:
-        return None
+        return b""
     table = ctypes.create_string_buffer(size)
     ask(0x52534D42, 0, table, size)
-    return {"memory": sysprobe.memory_modules(table.raw[8:])}       # 8 bytes of Windows stand before the table
+    return table.raw[8:]        # 8 bytes of Windows stand before the table
+
+
+def memory_modules() -> dict | None:
+    table = _firmware()
+    return {"memory": sysprobe.memory_modules(table)} if table else None
 
 
 # ---- Programs. Only names, never command lines ----
@@ -276,6 +282,17 @@ def name() -> str:
 
 def full_name() -> str:
     return f"{name()}, build {_build()[1]}"
+
+
+def read_form(chassis: int | None, battery: int) -> str:
+    """The case that the firmware names, else the battery. Bit 128 means there's none, or nobody knows."""
+    if chassis is not None:
+        return "laptop" if chassis in sysprobe.LAPTOPS else "desktop"
+    return "desktop" if battery & NO_BATTERY else "laptop"
+
+
+def form_factor() -> str:
+    return read_form(sysprobe.chassis(_firmware()), power().battery)
 
 
 def processor() -> str:

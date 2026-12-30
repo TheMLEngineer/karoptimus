@@ -105,7 +105,8 @@ def models_intact(bench: Bench) -> Found:
 
 @probe("SSD-03")
 def write_and_read_back(bench: Bench) -> Found:
-    gb = max(0.25, bench.file_gb * bench.shorter)
+    small = bench.numbers("SSD-03").get("mib")
+    gb = small * MIB / 1e9 if small else max(0.25, bench.file_gb * bench.shorter)
 
     def compare(size: int, spoil: bool) -> Measurement:
         start = time.perf_counter()
@@ -125,7 +126,7 @@ def write_and_read_back(bench: Bench) -> Found:
         return Measurement([metric("mismatches", wrong, "count"), metric("gb_tested", size / 1e9, "GB", 2)],
                            round(time.perf_counter() - start, 1),
                            f"{size / 1e9:.1f} GB of random data, written and read back past the system's cache")
-    return Found(compare(64 * MIB, True), compare(int(gb * 1e9) // PIECE * PIECE, False))
+    return Found(compare(64 * MIB, True), compare(round(gb * 1e9) // PIECE * PIECE, False))
 
 
 def read_gb_s(bench: Bench, file: storage.DirectFile, size: int, held_to: float | None = None) -> float:

@@ -135,12 +135,14 @@ def served(monkeypatch):
 
 # ---- What runs where ----
 
+EVERYTHING = {"chat", "code", "reasoning", "vision", "embed", "image", "video", "audio", "dictate", "speak"}
+
+
 @pytest.mark.parametrize("system, arch, may", [
-    ("linux", "x86_64", {"chat", "code", "reasoning", "vision", "embed", "image", "video", "audio", "dictate"}),
-    ("windows", "AMD64", {"chat", "code", "reasoning", "vision", "embed", "image", "video", "audio", "dictate"}),
-    ("macos", "arm64", {"chat", "code", "reasoning", "vision", "embed", "image", "video", "dictate"}),
-    ("linux", "aarch64", {"chat", "code", "reasoning", "vision", "embed"}),
-    ("android", "aarch64", {"chat", "code", "reasoning", "dictate"}),
+    ("linux", "x86_64", EVERYTHING), ("windows", "AMD64", EVERYTHING),
+    ("macos", "arm64", {"chat", "code", "reasoning", "vision", "embed", "image", "video", "dictate", "speak"}),
+    ("linux", "aarch64", {"chat", "code", "reasoning", "vision", "embed", "speak"}),
+    ("android", "aarch64", {"chat", "code", "reasoning", "dictate", "speak"}),
     ("windows", "ARM64", set()), ("macos", "x86_64", set()), ("web", "wasm32", set())])
 def test_a_get_only_where_an_engine_runs(system, arch, may):
     assert {kind for kind in [*manager.MODALITIES, "music"]

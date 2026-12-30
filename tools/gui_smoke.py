@@ -49,7 +49,6 @@ from app_flet.look import TOUCH  # noqa: E402
 from app_flet.main import App, configure_page  # noqa: E402
 from app_flet.state import DISCOVER, MINE, Working  # noqa: E402
 from karoptimus.engine import diagnostics, glance  # noqa: E402
-from karoptimus.karo.persona import TONES  # noqa: E402
 from karoptimus.karo.teacher import LESSONS  # noqa: E402
 from karoptimus.runtimes import dictation  # noqa: E402
 
@@ -67,6 +66,7 @@ parser.add_argument("folder", type=Path)
 parser.add_argument("--size", default="1200x800")
 parser.add_argument("--real", action="store_true")
 parser.add_argument("--cold", action="store_true")
+parser.add_argument("--resize", action="store_true", help="only drag the open window through all sizes and back")
 parser.add_argument("--sharp", action="store_true", help="pictures with twice as many points, for the website")
 parser.add_argument("--recording", type=Path, help="for the dictation")
 parser.add_argument("--get", action="append", default=[], help="a model to fetch, open and use")
@@ -123,10 +123,14 @@ def spoken(hear: Callable[[bytes], None], go_on: Callable[[], bool]) -> None:
         time.sleep(0.05)
 
 
+DRAGGED = [(390, 844), (768, 1024), (1200, 800), (1920, 1080), (1200, 800), (390, 844)]
+
+
 class Walk:
     def __init__(self, page: ft.Page):
         self.page, self.folder = page, asked.folder
         self.app = App(page)
+        self.app.sets_up = False            # nothing is fetched here
         self.state, self.control = self.app.control.state, self.app.control
         self.opened: list[str] = []         # nothing here opens a real browser or writes into real downloads
         self.app.reveal = lambda file, system: self.opened.append(file.name)
@@ -289,6 +293,14 @@ class Walk:
             await self.look(f"lesson_{key}")
         state.chat.clear()
         await self.sheet("settings", app.settings)
+        app.control.state.language = "hi"           # with everything that this row can ever show
+        app.control.talk.hindi = True
+
+        def voice_open() -> None:
+            app.settings()
+            app.settings_open.voice.fold.expanded = True
+        await self.sheet("voice", voice_open)
+        app.control.state.language, app.control.talk.hindi = "auto", False
         for module in (studio, karo):           # as on a machine without the AI engine
             module.engine_is_here = lambda: False
         app.go("karo")
@@ -419,14 +431,14 @@ class Walk:
             await control.desk.listen(tab, asked.recording)
             await self.worked("real_dictation", tab)
         app.go("karo")
-        for tone in TONES if control.karo_model()[1] else ():
-            control.set_tone(tone)
-            await app.do(control.ask, "Can I trust this machine with an AI?")
+        questions = {"english": "Can I trust this machine with an AI?", "hinglish": "Mera laptop kaisa hai?"}
+        for name, question in questions.items() if control.karo_model()[1] else ():
+            await app.do(control.ask, question)
             await app.faces["karo"].to_the_end()
-            print(f"Karo, {tone}: {state.chat[-1].text}\n{state.egress} {state.karo_gb:.1f} GB", flush=True)
-            await self.picture(f"real_karo_{tone}")
+            print(f"Karo, {name}: {state.chat[-1].text}\n{state.egress} {state.karo_gb:.1f} GB", flush=True)
+            await self.picture(f"real_karo_{name}")
             if not state.karo_gb or state.egress["status"] != "OK":
-                failed.append(f"Karo's proof isn't right with the tone {tone}")
+                failed.append(f"Karo's proof isn't right after the question in {name}")
         await app.do(control.unload)
         if state.karo_gb:
             failed.append("Karo still holds memory of the card")
@@ -537,10 +549,29 @@ class Walk:
         if tab.error or not tab.egress or tab.egress["status"] != "OK" or tab.egress["external_connections"]:
             failed.append(f"{name}: {tab.error} {tab.egress}")
         await self.control.desk.free(tab)
-        print(f"{name}: {tab.egress}, {tab.held_gb} GB after Free GPU Memory", flush=True)
+        print(f"{name}: {tab.egress}, {tab.held_gb} GB after it was freed", flush=True)
         if tab.held_gb:
             failed.append(f"{name}: the card still counts {tab.held_gb} GB")
         self.app.sync()
+
+    async def resized(self) -> None:
+        """Every space stays open while the window grows from a phone to a large screen and shrinks again."""
+        self.control.open(asked.report)
+        for space in ("health", "studio", "karo"):
+            self.app.go(space)
+            if space == "karo" and not self.state.chat:
+                await self.app.do(self.app.faces["karo"].teach, "map")
+            for number, (width, height) in enumerate(DRAGGED):
+                for _ in range(20):
+                    self.page.window.width, self.page.window.height = width, height
+                    self.page.update()
+                    await asyncio.sleep(0.4)
+                    if abs((self.page.width or 0) - width) < 4:
+                        break
+                else:
+                    failed.append(f"the window stayed at {self.page.width} instead of {width}")
+                root = self.app.faces["result" if space == "health" else space].root
+                await self.look(f"resize_{space}_{number}_{width}", root)
 
     async def walk(self, page_came: float) -> None:
         try:
@@ -562,7 +593,7 @@ class Walk:
                 await self.until(lambda: self.state.mine, 20, "the last report")
                 await self.get_and_open(name)
             if not asked.get:
-                await (self.cold() if asked.cold else self.warm())
+                await (self.cold() if asked.cold else self.resized() if asked.resize else self.warm())
             if asked.voice:
                 await self.speak()
             if asked.real:

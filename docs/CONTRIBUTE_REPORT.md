@@ -1,6 +1,6 @@
 # Share a report by hand
 
-The quick way: press `Share Scrubbed Report (By Hand)` below a result in the app. It saves `karoptimus-hardware-report.zip` without the names of your programs, shows you the folder and opens [this form on GitHub](https://github.com/TheMLEngineer/karoptimus/issues/new?template=hardware_report.md). Nothing is sent. You drag the file into the form, or you don't.
+The quick way: press `Share Report` below a result in the app. It saves `karoptimus-hardware-report.zip` without the names of your programs, shows you the folder and opens [this form on GitHub](https://github.com/TheMLEngineer/karoptimus/issues/new?template=hardware_report.md). Nothing is sent. You drag the file into the form, or you don't. A phone saves it in `Downloads/KarOptimus` and lets you choose an app.
 
 KarOptimus never sends a report. If you want to help, you can hand one over yourself. This page says why it helps, what a bundle holds, and how to look into it first.
 
@@ -8,7 +8,7 @@ KarOptimus never sends a report. If you want to help, you can hand one over your
 
 AI-03 asks the processor and the graphics card the same question and compares how likely each next word is. The distance is called KL. The proposed mark is 0.10, and a flipped bit in the model has to stand far above it. On the machine this was built on, a clean run gives about 0.002 and the planted fault more than 20.
 
-One machine can't show that 0.10 is right for others. So until ten different machines have confirmed it, AI-03 writes its value down and says `NOT_CHECKED:NO_BASELINE`. It stands at **1 of 10**: the laptop that KarOptimus was built on is the first, and nine others are missing.
+One machine can't show that 0.10 is right for others. So until ten different machines have confirmed it, AI-03 writes its value down and says `NOT_CHECKED:NO_BASELINE`. So far only the laptop that KarOptimus was built on has done so. Your report helps to grow the verified device library.
 
 ## 1. Make the bundle
 
@@ -18,7 +18,7 @@ This takes about a minute with a graphics card. It fetches a small language mode
 karoptimus run --level l2 --part ai --download-ref-model --no-program-names --html --bundle ai.zip
 ```
 
-In the window or on a phone: `More checks`, then the part "AI answers", then `Share Scrubbed Report (By Hand)`. It leaves out the names of your programs.
+In the window or on a phone: `More checks`, then the part "AI answers", then `Share Report`. It leaves out the names of your programs.
 
 ## 2. Look into it
 

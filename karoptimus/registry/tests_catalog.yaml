@@ -16,7 +16,7 @@
 # How marks are read: FAIL first, then NOTE. Several rules with the same status mean "any of them".
 # The conditions inside `all` must all be true. OK is what remains, but only if every value a mark needs was measured.
 
-registry_version: "6"
+registry_version: "7"
 
 # The four faults the detector must catch before a run. The clean_ values come from the same check on clean data.
 detector:
@@ -53,6 +53,7 @@ watchdog:
   temp_hold_s: 5             # at or above the chip's own limit for this long, without a break
   temp_shutdown_margin_c: 2  # this close to the point where the chip switches off, it stops at once
   battery_min_pct: 50        # below this while not on mains
+  battery_phone_quick_min_pct: 20    # the same for the three minutes of a quick check on a phone, and only there
   memory_free_min_gb: 1
   memory_free_min_share: 0.05
   # Room that this user may still use: max(least, min(share of the drive, most)). Heavy: long runs, and SSD-03's file.
@@ -106,6 +107,7 @@ levels:
     time: "3 min"
     loop_hz: 10
     tests: [PWR-01, COOL-03, CPU-04, GPU-01, VRAM-01, VRAM-02, VRAM-04, SSD-01, PCIE-01, SYS-01, SYS-03, SYS-06, AI-01, AI-02]
+    on_phones: [SSD-03, SSD-04]     # no app may ask the drive for its health, so it's written and read a little
     without_graphics: {GPU-01: CPU-02, VRAM-01: RAM-05, VRAM-02: RAM-01, VRAM-04: RAM-04}
   L2_PART: {time: "1 to 20 min", loop_hz: 10, one_part: true}
   L3_SOAK: {time: "about 2 h", loop_hz: 1, drive_floor: heavy, all_except: [SSD-06, PWR-05, SYS-05, MIX-05]}
@@ -163,17 +165,23 @@ tests:
   name: "Source and mode"
   human_name: "Power source & performance mode"
   plain_what: "Is it plugged in, and is power saving off? Speed is judged only then."
-  threshold_text: "OK: on mains, no saver · NOTE: anything else, and speed verdicts wait · FAIL: never"
-  platforms: {linux: RUN, windows: RUN, macos: RUN, android: RUN, web: null}
+  threshold_text: "OK: on mains, no saver · NOTE: anything else, and speed verdicts wait · FAIL: never. Phones (RUN:LIMITED): OK: no Battery Saver and charge ≥ 20% · NOTE: anything else"
+  platforms: {linux: RUN, windows: RUN, macos: RUN, android: "RUN:LIMITED", web: null}
   marks:
     - {status: NOTE, all: [{metric: on_mains, op: "==", value: false}]}
     - {status: NOTE, all: [{metric: power_saver, op: "==", value: true}]}
+  limited_marks:             # a phone lives on its battery
+    - {status: NOTE, all: [{metric: power_saver, op: "==", value: true}]}
+    - {status: NOTE, all: [{metric: charge_pct, op: "<", value: 20}]}
   plant:
     fault_class: READING
     expect: NOTE
     metrics:
       - {name: on_mains, value: false, unit: bool}
       - {name: power_saver, value: true, unit: bool}
+    limited_metrics:
+      - {name: power_saver, value: true, unit: bool}
+      - {name: charge_pct, value: 10, unit: "%"}
   suspect: load
   blocks_ai: false
   needs_machines: 0
@@ -706,15 +714,21 @@ tests:
   name: "Room"
   human_name: "Free system memory check"
   plain_what: "Is there enough free memory, without the slow detour over the drive?"
-  threshold_text: "OK: no swapping while the model fits on paper · NOTE: swapping · FAIL: never"
+  threshold_text: "OK: no swapping while the model fits on paper · NOTE: swapping · FAIL: never. Phones (RUN:LIMITED): OK: ≥ 1.5 GB free and the system isn't short of memory · NOTE: anything else"
   platforms: {linux: RUN, windows: RUN, macos: RUN, android: "RUN:LIMITED", web: null}
   marks:
     - {status: NOTE, all: [{metric: swap_in_mb_s, op: ">", value: 0}]}
+  limited_marks:             # Android keeps closed apps in packed memory on purpose, so swapping says nothing there
+    - {status: NOTE, all: [{metric: free_gb, op: "<", value: 1.5}]}
+    - {status: NOTE, all: [{metric: low_memory, op: "==", value: true}]}
   plant:
     fault_class: READING
     expect: NOTE
     metrics:
       - {name: swap_in_mb_s, value: 200, unit: MB/s}
+    limited_metrics:
+      - {name: free_gb, value: 0.4, unit: GB}
+      - {name: low_memory, value: true, unit: bool}
   suspect: load
   blocks_ai: false
   needs_machines: 0

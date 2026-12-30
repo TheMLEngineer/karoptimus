@@ -20,6 +20,7 @@ from app_flet.state import DEVICE
 if TYPE_CHECKING:
     from app_flet.main import App
 
+ORB = 56                            # points, for a thumb
 LOWEST, HIGHEST = 4, 28             # of a bar
 MANY, FEW = 56, 16                  # bars
 BESIDE, EACH = 200, 6               # points: what stands beside them in a narrow window, and what one of them takes
@@ -27,13 +28,22 @@ SAID = {talk.OPENING: "Opening the microphone", talk.LISTENING: "Listening", tal
 
 
 class Microphone:
-    """`button` stands beside the field, `line` in place of it, and `card` above it."""
+    """`face`, which holds `button`, stands beside the field, `line` in place of it, and `card` above it."""
 
-    def __init__(self, app: App, field: ft.TextField, place: Callable[[], str]):
+    def __init__(self, app: App, field: ft.TextField, place: Callable[[], str], orb: bool = False):
+        """`orb`: the large round one with a ring of light, where talking comes before writing."""
         self.app, self.field, self._place, self._offered = app, field, place, False
+        self.spoke = False                  # what stands in the field came from the microphone, at least in part
         self.button = ft.IconButton(ft.Icons.MIC_NONE_ROUNDED, tooltip=talk.TITLE, on_click=app.does(self.tap),
                                     width=look.TOUCH, height=look.TOUCH, bgcolor=look.RAISED_2, icon_color=look.INK,
                                     visible=False)
+        self.face: ft.Control = self.button
+        if orb:
+            self.button.icon_size, self.button.width, self.button.height = 26, ORB - 5, ORB - 5
+            self.face = ft.Container(self.button, width=ORB, height=ORB, border_radius=ORB / 2, visible=False,
+                                     alignment=ft.Alignment.CENTER, gradient=ft.SweepGradient(
+                                         colors=[look.SAPPHIRE, look.SKY, look.EMERALD, look.SAPPHIRE]),
+                                     shadow=ft.BoxShadow(blur_radius=18, color=look.tint(look.SKY, 0.35)))
         self.bars = [ft.Container(width=3, height=LOWEST, border_radius=2, bgcolor=look.ACCENT,
                                   animate=ft.Animation(90, ft.AnimationCurve.LINEAR)) for _ in range(MANY)]
         self.wave = ft.Row(self.bars, spacing=3, alignment=ft.MainAxisAlignment.END, expand=3,
@@ -84,8 +94,10 @@ class Microphone:
                 await self.button.focus()
             return
         self._offered = False
+        await self.app.control.fall_silent()        # or it would write down what Karo is saying
         if said := await self.talk.listen(self._place()):
             self.field.value = talk.joined(self.field.value or "", said, self.field.max_length)
+            self.spoke = True
             if self.app.control.place == self._place() and not ON_PHONE:    # there a keyboard would cover it all
                 self.app.sync()             # first the field has to be back. Then it can take the cursor
                 await self.field.focus()
@@ -100,7 +112,7 @@ class Microphone:
         await self.app.get(self.talk.model)
 
     async def halt(self) -> None:
-        self.app.control.library.cancel(self.talk.model)
+        self.app.control.cancel_get(self.talk.model)
 
     async def close(self) -> None:
         self._offered = False
@@ -110,7 +122,7 @@ class Microphone:
     def sync(self, wanted: bool, free: bool = True) -> None:
         """`wanted`: the field is there. `free`: nothing else of this place is at work."""
         phase = self.talk.phase if self.open else talk.OFF
-        self.button.visible = wanted and self.talk.possible and not phase
+        self.button.visible = self.face.visible = wanted and self.talk.possible and not phase
         self.button.disabled = not free or bool(self.talk.phase)
         self.line.visible = bool(phase)
         self._offer(wanted and self._offered and self.talk.possible and not phase)

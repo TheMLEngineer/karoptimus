@@ -6,8 +6,10 @@ from pathlib import Path
 
 from karoptimus.adapters.linux.files import cpu_list, number, text
 from karoptimus.adapters.linux.sensors import words
+from karoptimus.sysprobe import LAPTOPS
 
 CPUS, PROC = Path("/sys/devices/system/cpu"), Path("/proc")
+CHASSIS, SUPPLIES = Path("/sys/class/dmi/id/chassis_type"), Path("/sys/class/power_supply")
 CARDS = (("DiscreteGPU", "Vulkan"),)        # kinds of card and ways to talk to them, the best first
 PINNING = True          # a program may choose its core
 PROCESSES = True        # a program may start others of its own
@@ -115,6 +117,14 @@ def name() -> str:
 
 def full_name() -> str:
     return f"{name()}, Linux {platform.release()}"
+
+
+def form_factor() -> str:
+    """The firmware knows its case by a number, and everybody may read it. Else a battery inside tells it."""
+    try:
+        return "laptop" if int(text(CHASSIS) or "") in LAPTOPS else "desktop"
+    except ValueError:
+        return "laptop" if any(SUPPLIES.glob("BAT*")) else "desktop"
 
 
 def processor() -> str:

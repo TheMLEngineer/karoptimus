@@ -13,6 +13,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 
 HEAT_EVERY_S = 10.0     # "calling this API more than once every 10 seconds" gives NaN, says Android's own guide
+TABLET_FROM_DP = 600
 FORECAST_S = 10         # how far ahead the forecast of the heat looks
 ACTIVITY = "MAIN_ACTIVITY_HOST_CLASS_NAME"      # Flet writes the class that holds the activity into this variable
 CRASHES = {4: "Java crash", 5: "native crash"}      # ApplicationExitInfo.REASON_CRASH and REASON_CRASH_NATIVE
@@ -125,12 +126,12 @@ heat = EveryTenSeconds(_heat)
 
 # ---- Memory, traffic, network ----
 
-def memory() -> tuple[int, int] | None:
-    """Bytes for new programs, and all."""
-    def ask(java: Java) -> tuple[int, int]:
+def memory() -> tuple[int, int, bool] | None:
+    """Bytes for new programs, all bytes, and whether the system itself calls that little."""
+    def ask(java: Java) -> tuple[int, int, bool]:
         told = java.find("android.app.ActivityManager$MemoryInfo")()
         java.service("activity", "android.app.ActivityManager").getMemoryInfo(told)
-        return told.availMem, told.totalMem
+        return told.availMem, told.totalMem, bool(told.lowMemory)
     return _ask(ask)
 
 
@@ -167,6 +168,16 @@ def gateway() -> str | None:
                 return address
         return None
     return _ask(ask)
+
+
+def form_factor() -> str:
+    """Android counts the shorter side of the screen in its own units, and from 600 on it lays out for a tablet."""
+    def ask(java: Java) -> int:
+        return java.find("android.content.res.Resources").getSystem().getConfiguration().smallestScreenWidthDp
+    try:
+        return "tablet" if (_ask(ask) or 0) >= TABLET_FROM_DP else "phone"
+    except Exception:       # whatever Java throws, a word for the screen is never worth an app that doesn't start
+        return "phone"
 
 
 # ---- The past of this app, and what the phone is ----

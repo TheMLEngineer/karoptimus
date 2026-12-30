@@ -7,11 +7,14 @@ whoever shows this shows that verdict too. No test is left out: what belongs to 
 from dataclasses import dataclass
 
 from karoptimus.engine import reference
+from karoptimus.registry.help import MOBILE, device_noun, form_factor
 
 RINGS = (("Compute", "Processor, graphics, links and AI", ("CPU", "GPU", "PCIE", "AI", "TRAIN")),
          ("Memory", "System and graphics memory", ("RAM", "VRAM")),
          ("Thermals", "Heat, fans and power", ("COOL", "PWR")),
          ("Storage", "The drive", ("SSD",)))
+ON_A_PHONE = {"Compute": "Processor and AI", "Memory": "The memory of all apps", "Thermals": "Heat and battery",
+              "Storage": "Where your apps and models lie"}
 OTHERS = (("System", ("SYS",)), ("Network", ("NIC",)), ("Everything at once", ("MIX",)))
 ORDER = ("OK", "NOTE", "FAIL")
 HEALTHY, LOOK, ATTENTION, NOTHING = "HEALTHY", "WORTH A LOOK", "NEEDS ATTENTION", "NO VERDICT"
@@ -68,6 +71,48 @@ def only_the_usual_heat(report: dict) -> bool:
     return noted == ["COOL-03"] and bool(reference.banner(report)[1])
 
 
+WHOLE = ("L1_SMOKE", "L3_SOAK", "L4_BURN_IN")       # a report of one part doesn't speak for the whole device
+
+
+def _took(seconds: float) -> str:
+    return f"{seconds:.0f}s" if seconds < 120 else f"{seconds / 60:.0f} min" if seconds < 7200 else \
+        f"{seconds / 3600:.1f} h"
+
+
+def headline(report: dict, noun: str = "") -> tuple[str, str]:
+    """The verdict as a person would say it, and one calm line with how much stands behind it. No code of a test, and
+    no name of one either: these are one tap away. The strict line never changes and stays in the proof.
+    `noun` is what the device is called, if the report is too old to say it."""
+    verdict, made_up = report["verdict"], report["verdict"]["line"].startswith(reference.SYNTHETIC)
+    if report["run"]["exit_code"] in (2, 3):
+        return verdict["line"], ""
+    tests, kind = report["tests"], form_factor(report["machine"])
+    device = device_noun(kind) if kind else noun or device_noun(None)
+    judged = [test for test in tests if test["status"] in ORDER]
+    if verdict["status"] == "NOT_CHECKED" or not judged:
+        return "This check can't tell. No answer is better than a wrong one.", ""
+    failed = sum(test["status"] == "FAIL" for test in judged)
+    noted = [test["id"] for test in judged if test["status"] == "NOTE"]
+    if reference.banner(report)[1]:             # the usual heat at peak load is no news
+        noted.remove("COOL-03")
+    if failed:
+        told = f"{failed} hardware {'issue needs' if failed == 1 else 'issues need'} attention before running AI."
+    elif noted:
+        told = f"Your {device} is healthy, with {len(noted)} {'thing' if len(noted) == 1 else 'things'} worth knowing."
+    elif report["run"]["level"] in WHOLE and verdict["ai_setup"] == "allowed":
+        told = f"Your {device} is healthy and ready for offline AI."
+    else:
+        told = "Everything in this check is healthy."
+    checks, faults = f"{len(judged)} check{'s' * (len(judged) > 1)}", report["detector_proof"]["faults"]
+    took = _took(sum(test.get("seconds") or 0 for test in judged))
+    passed = sum(test["status"] == "OK" for test in judged)
+    line = f"{'All ' * (len(judged) > 1)}{checks} passed in {took}" if passed == len(judged) else \
+        f"{checks}, none failed, in {took}" if not failed else f"{passed} of {checks} passed in {took}"
+    if faults and all(fault["caught"] for fault in faults):
+        line += f" · {len(faults)}/{len(faults)} self-tests verified"
+    return (f"Example: {told[0].lower()}{told[1:]}" if made_up else told), line
+
+
 def _ring(report: dict, name: str, what: str, parts: tuple[str, ...]) -> Ring:
     found = [test for test in report["tests"] if test["id"].split("-")[0] in parts]
     counts = tuple(sum(test["status"] == status for test in found) for status in ORDER)
@@ -76,7 +121,14 @@ def _ring(report: dict, name: str, what: str, parts: tuple[str, ...]) -> Ring:
 
 
 def rings(report: dict) -> list[Ring]:
-    return [_ring(report, *one) for one in RINGS]
+    said = ON_A_PHONE if form_factor(report["machine"]) in MOBILE else {}
+    return [_ring(report, name, said.get(name, what), parts) for name, what, parts in RINGS]
+
+
+def shown(found: list[Ring]) -> list[Ring]:
+    """Without the groups that this run didn't touch: an empty ring looks like a fault. If nothing was judged at all,
+    all of them stay."""
+    return [one for one in found if one.judged] or found
 
 
 def others(report: dict) -> list[Ring]:

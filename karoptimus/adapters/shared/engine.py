@@ -138,10 +138,13 @@ class Engine:
         return Answer(tuple(tokens), tuple(map(_logprob_of_the_best, answers)), first, tuple(gaps))
 
     def answer(self, messages: list[dict], most: int, go_on: Callable[[], None] = lambda: None,
-               say: Callable[[str], None] = lambda piece: None) -> tuple[tuple[int, ...], str]:
-        """A chat in the model's own form, always with the most likely token. Returns the tokens and the text."""
+               say: Callable[[str], None] = lambda piece: None, fresh: bool = True) -> tuple[tuple[int, ...], str]:
+        """A chat in the model's own form, always with the most likely token. Returns the tokens and the text.
+        A test begins `fresh`, so every run does the same work. A conversation doesn't: what the model has read once,
+        such as a whole report, isn't read again for the next question."""
         llama, pieces = self._llama, []
-        llama.reset()
+        if fresh:
+            llama.reset()
         begin = None
         for chunk in llama.create_chat_completion(messages, temperature=0.0, seed=42, max_tokens=most, stream=True):
             go_on()

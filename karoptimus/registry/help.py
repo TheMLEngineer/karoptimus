@@ -1,11 +1,50 @@
 """Reads the plain-English help: what a code means, and what a person can do."""
 
+import re
 from functools import cache
 from importlib.resources import files
 
 import yaml
 
 from karoptimus.registry.load import CatalogError, _Loader, _need, installed
+
+WORDS = {"means", "next"}
+DEVICES = {"phone", "desktop"}      # the words of an entry are for a laptop. These may have words of their own
+NOUNS = {"phone": "phone", "tablet": "tablet", "laptop": "laptop", "desktop": "desktop PC"}
+MOBILE = ("phone", "tablet")
+
+
+def form_factor(machine: dict) -> str | None:
+    """What kind of device a report is about. Reports from before version 1.2.5 only tell it for Android."""
+    return machine.get("form_factor") or ("phone" if machine.get("os", "").startswith("Android") else None)
+
+
+def device_noun(kind: str | None) -> str:
+    """What people call it. "computer" if nobody knows."""
+    return NOUNS.get(kind, "computer")
+
+
+def for_device(help_codes: dict[str, dict], kind: str | None) -> dict[str, dict]:
+    """The same entries in the words for this kind of device, with nothing in them but `means` and `next`."""
+    own = "phone" if kind in MOBILE else kind
+
+    def words(text: str) -> str:
+        return re.sub(r"\b([Pp])hone\b", lambda found: "Tablet" if found[1] == "P" else "tablet", text) \
+            if kind == "tablet" else text
+    chosen = {code: entry.get(own, entry) for code, entry in help_codes.items()}
+    return {code: {"means": words(entry["means"]), "next": [words(step) for step in entry["next"]]}
+            for code, entry in chosen.items()}
+
+
+def _check(code: str, entry: object, also: set[str]) -> None:
+    _need(isinstance(entry, dict) and set(entry) >= WORDS and set(entry) <= WORDS | also,
+          f"{code}: missing or unknown keys")
+    steps = entry["next"]
+    _need(isinstance(steps, list) and 1 <= len(steps) <= 3, f"{code}: one to three steps")
+    _need(all(isinstance(text, str) and 10 <= len(text) <= 300 for text in (entry["means"], *steps)),
+          f"{code}: a text is empty or too long")
+    for device in sorted(set(entry) & also):
+        _check(f"{code}, {device}", entry[device], set())
 
 
 def read_help(data: bytes, codes: set[str], reasons: set[str] | None = None) -> dict[str, dict]:
@@ -21,11 +60,7 @@ def read_help(data: bytes, codes: set[str], reasons: set[str] | None = None) -> 
     _need(isinstance(more, dict), "no help for a test without a verdict")
     _need(reasons is None or set(more) <= reasons, "help for a reason code that the catalog doesn't know")
     for code, entry in [*entries.items(), *more.items()]:
-        _need(isinstance(entry, dict) and set(entry) == {"means", "next"}, f"{code}: missing or unknown keys")
-        steps = entry["next"]
-        _need(isinstance(steps, list) and 1 <= len(steps) <= 3, f"{code}: one to three steps")
-        _need(all(isinstance(text, str) and 10 <= len(text) <= 300 for text in (entry["means"], *steps)),
-              f"{code}: a text is empty or too long")
+        _check(code, entry, DEVICES)
     return entries if reasons is None else more
 
 

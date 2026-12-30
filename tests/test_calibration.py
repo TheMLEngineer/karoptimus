@@ -1,5 +1,6 @@
 """The card that asks for a report by hand and for a star: where it may stand, what it hands over, and that it goes."""
 
+import asyncio
 import json
 import os
 import subprocess
@@ -10,7 +11,9 @@ import pytest
 from conftest import ROOT
 from test_gui_state import demo, window, window_of  # noqa: F401
 
-from app_flet import asking
+from app_flet import asking, main
+from app_flet.main import App
+from karoptimus.adapters import here
 from karoptimus.adapters.shared import reveal
 from karoptimus.engine import bundle, diagnostics
 
@@ -91,13 +94,57 @@ def test_the_handed_over_file_replays_and_names_nobody(window, tmp_path, monkeyp
 
 
 def test_the_words_promise_only_what_is_true():
-    """Nothing is sent, the receipt doesn't say "only", and the count is the one of the documents."""
-    assert "Nothing sent automatically" in asking.RECEIPT and " only" not in asking.RECEIPT
-    assert asking.BAR == "1 of 10 machines calibrated"
+    """Nothing is sent. The test of the handed over file shows that it names nobody."""
+    assert "No names, paths, or serial numbers" in asking.RECEIPT and "Nothing sent automatically" in asking.RECEIPT
+    assert asking.WHY == "Building the world's first open hardware-trust standard."
+    assert asking.GROW == "Help grow the verified device library" and asking.BY_HAND == "Share Report"
     assert diagnostics.SHARE_HARDWARE == f"{diagnostics.REPOSITORY}/issues/new?template=hardware_report.md"
     source = "".join((ROOT / f"app_flet/{name}.py").read_text(encoding="utf-8") for name in ("asking", "calibration"))
     assert not [word for word in ("urllib", "requests", "http.client", "socket") if word in source]
     assert not [word for word in ("donate", "tip jar", "sponsor", "buy") if word in source.lower()]
+
+
+def test_the_app_counts_no_machines():
+    for file in [*(ROOT / "app_flet").glob("*.py"), *(ROOT / "karoptimus/engine").glob("*.py")]:
+        text = file.read_text(encoding="utf-8")
+        assert "machines calibrated" not in text and "1 of 10" not in text and "By Hand)" not in text, file.name
+
+
+def shared(window, demo, downloads, monkeypatch, phone=None, saves=True):  # noqa: F811
+    """One tap on Share Report. Gives back what happened, in its order."""
+    went_well(window, demo)
+    app, did = App.__new__(App), []
+
+    async def note(*what):
+        did.append(what[0])
+        return saves
+
+    async def folder():
+        return downloads
+    app.control, app.downloads, app.browse, app.save = window, folder, note, note
+    app.reveal = lambda file, system: did.append(file)
+    monkeypatch.setattr(main, "ON_PHONE", phone is not None)
+    monkeypatch.setattr(here, "share_sheet", lambda: lambda name, data, title: did.append(title) or phone)
+    asyncio.run(app.share_by_hand())
+    return did
+
+
+def test_a_computer_saves_shows_the_folder_and_opens_the_page(window, demo, tmp_path, monkeypatch):  # noqa: F811
+    did = shared(window, demo, tmp_path, monkeypatch)
+    assert did == [tmp_path / asking.FILE, diagnostics.SHARE_HARDWARE]
+    assert window.state.toasts == ["Saved in Downloads · Ready to attach"] and asking.FILE in window.state.shared
+
+
+def test_a_phone_opens_its_own_share_sheet(window, demo, tmp_path, monkeypatch):  # noqa: F811
+    assert shared(window, demo, tmp_path, monkeypatch, phone=True) == ["Share hardware report"]
+    assert "Downloads/KarOptimus" in window.state.shared and window.state.toasts
+
+
+@pytest.mark.parametrize("saves", [True, False])
+def test_an_older_phone_asks_for_a_place_instead(window, demo, tmp_path, monkeypatch, saves):  # noqa: F811
+    assert shared(window, demo, tmp_path, monkeypatch, phone=False, saves=saves) == ["Share hardware report",
+                                                                                    asking.FILE]
+    assert bool(window.state.toasts) is saves and bool(window.state.shared) is saves
 
 
 def test_the_address_of_the_page_holds_nothing_about_the_machine():

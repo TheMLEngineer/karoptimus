@@ -84,6 +84,25 @@ def temperature(machine: dict, device: str, value: float) -> Glance:
     return _card(key, label, value, f"{value:.0f} °C", f"Expected: {band[0]:g}–{band[1]:g} °C", pill, (low, high), band)
 
 
+def comfort(headroom: float | None, slowed: bool) -> Glance:
+    """For a system that tells no degrees. Android forecasts the heat: at 1.0 it slows the device down for certain.
+    Without a forecast, only the state is told, and the bar has just two places."""
+    said = "Warm · Easing speed" if slowed else "Cool · Plenty of headroom" if (headroom or 0) < 0.85 else "Warm · Fine"
+    if headroom is None:
+        return _card("comfort", "Thermal Comfort", float(slowed), said, "Expected: no slowing down",
+                     BELOW if slowed else ON_TARGET, (-0.5, 1.5), (-0.5, 0.5))
+    return _card("comfort", "Thermal Comfort", headroom, said,
+                 f"Heat at {headroom:.0%} of the point where it slows down", BELOW if slowed else ON_TARGET,
+                 (0.0, 1.2), (0.0, 1.0))
+
+
+def headroom_peak(telemetry: list[dict]) -> float | None:
+    """The highest forecast of the heat in this run, without planted values."""
+    told = [line["values"]["thermal_headroom"] for line in telemetry if line["kind"] == "sample"
+            and not line.get("planted") and _known(line.get("values", {}).get("thermal_headroom"))]
+    return max(told, default=None)
+
+
 # ---- Speed ----
 
 def _speed(key: str, label: str, value: float, unit: str, band: tuple[float, float] | None,
@@ -148,6 +167,28 @@ def vram_free(free_gb: float, total_gb: float, needed_gb: float) -> Glance:
                  (0.0, max(total_gb, needed_gb)), (needed_gb, max(total_gb, needed_gb)))
 
 
+ROOM_GB = 1.5               # as in the marks of RAM-05 for a phone
+
+
+def memory_ready(free_gb: float, total_gb: float | None) -> Glance:
+    """The main memory of a device without a graphics card, where an AI will live."""
+    most = max(total_gb or 0, free_gb, ROOM_GB)
+    return _card("ram_free", "Memory Ready for AI", free_gb, f"{free_gb:.1f} GB free",
+                 f"Expected: {ROOM_GB} GB or more" + (f" of {total_gb:.0f}" if total_gb else ""),
+                 ON_TARGET if free_gb >= ROOM_GB else BELOW, (0.0, most), (ROOM_GB, most))
+
+
+def storage_speed(gb_s: float, bus: str | None = None) -> Glance:
+    """Where this drive should be depends on what it is, as in the marks of SSD-04."""
+    least = {"nvme": 1.5, "sata": 0.4}.get(bus or "", 0.2)
+
+    def told(value: float) -> str:
+        return f"{value:.1f} GB/s" if value >= 1 else f"{1000 * value:.0f} MB/s"
+    most = max(gb_s * 1.25, 2 * least)
+    return _card("storage_speed", "Storage Speed", gb_s, told(gb_s), f"Expected: {told(least)} or more",
+                 ON_TARGET if gb_s >= least else BELOW, (0.0, most), (least, most))
+
+
 def ssd_wear(value: float) -> Glance:
     most = reference.installed_profiles()["guide"]["drive_wear_pct"]
     return _card("ssd_wear", "Drive Wear", value, f"{value:g}%", f"Expected: below {most}%",
@@ -171,8 +212,11 @@ def pcie_link(lanes: float, gen: float, lanes_max: float, gen_max: float) -> Gla
 
 # ---- A whole report ----
 
-ORDER = ("cpu_temp", "gpu_temp", "vram_speed", "ai_speed", "cpu_speed", "vram_free", "ssd_temp", "ssd_wear",
-         "pcie_link", "ram_speed", "battery")
+ORDER = ("cpu_temp", "gpu_temp", "vram_speed", "ram_free", "ai_speed", "cpu_speed", "vram_free", "ssd_temp", "ssd_wear",
+         "pcie_link", "ram_speed", "storage_speed", "comfort", "battery")
+
+
+PLAIN = {"ram_speed": "Memory Speed", "ai_speed": "AI Speed"}     # with one memory for everything, no word sorts it
 
 
 def no_better_than(card: Glance, status: str | None) -> Glance:
@@ -223,6 +267,16 @@ def of_report(report: dict, telemetry: list[dict]) -> list[Glance]:
     if free is not None and needed is not None:
         total = next((card.get("vram_gb") for card in machine.get("gpus") or [] if _known(card.get("vram_gb"))), free)
         found.append(no_better_than(vram_free(free, max(total, free), needed), status("VRAM-01")))
+    if "vram_free" not in [card.key for card in found]:     # no graphics card of its own
+        found = [replace(card, label=PLAIN.get(card.key, card.label)) for card in found]
+        if (ready := seen("RAM-05", "free_gb")) is not None:
+            found.append(no_better_than(memory_ready(ready, machine.get("ram_gb")), status("RAM-05")))
+        if speed := seen("SSD-04", "read_gb_s"):
+            bus = values.get(("SSD-04", "bus"))
+            found.append(no_better_than(storage_speed(speed, bus), status("SSD-04")))
+        if not peaks and status("COOL-03") in ("OK", "NOTE", "FAIL"):
+            slowed = status("COOL-03") != "OK"
+            found.append(no_better_than(comfort(headroom_peak(telemetry), slowed), status("COOL-03")))
     if (wear := seen("SSD-01", "percentage_used")) is not None:
         found.append(no_better_than(ssd_wear(wear), status("SSD-01")))
     link = [seen("PCIE-01", name) for name in ("lanes_now", "gen_now", "lanes_max", "gen_max")]

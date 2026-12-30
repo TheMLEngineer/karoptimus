@@ -29,6 +29,7 @@ WRITES_WITHIN_S = 300.0
 LEVELS = 64                             # how many of the last loudnesses are kept for the window
 MOST_THREADS = 16                       # more of them hardly help
 STRONG_CORES, STRONG_GB = 12, 12.0      # from here on the better model writes within a few seconds
+HINDI_GB = 7.0                          # of a computer, for the large one that knows Hindi well
 WEAK_GB = 3.5                           # a phone below this has no room for more than the smallest
 
 _MAKER = "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/"
@@ -44,13 +45,16 @@ def _entry(name: str, title: str, file: str, size: int, sha256: str) -> dict:
 
 
 TINY, BASE, SMALL = "whisper-tiny-q5_1", "whisper-base-q5_1", "whisper-small-q8_0"
+TURBO = "whisper-turbo-q5_0-microphone"         # the same file as Whisper Turbo in AI Studio, so it's fetched once
 ENTRIES = {entry["id"]: entry for entry in (
     _entry(TINY, "Whisper Tiny", "ggml-tiny-q5_1.bin", 32_152_673,
            "818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7"),
     _entry(BASE, "Whisper Base", "ggml-base-q5_1.bin", 59_707_625,
            "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898"),
     _entry(SMALL, "Whisper Small", "ggml-small-q8_0.bin", 264_464_607,
-           "49c8fb02b65e6049d5fa6c04f81f53b867b5ec9540406812c643f177317f779f"))}
+           "49c8fb02b65e6049d5fa6c04f81f53b867b5ec9540406812c643f177317f779f"),
+    _entry(TURBO, "Whisper Turbo for the microphone", "ggml-large-v3-turbo-q5_0.bin", 574_041_195,
+           "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2"))}
 
 
 def choose(count: int, memory_gb: float, phone: bool, fast_chip: bool = True) -> str:
@@ -61,6 +65,18 @@ def choose(count: int, memory_gb: float, phone: bool, fast_chip: bool = True) ->
     if phone:
         return BASE if memory_gb >= WEAK_GB and fast_chip else TINY
     return SMALL if count >= STRONG_CORES and memory_gb >= STRONG_GB else BASE
+
+
+def choose_for_hindi(memory_gb: float, phone: bool) -> str:
+    """Only for somebody who has set Karo to Hindi. Turbo writes Hindi down nearly word for word, and Small gets the
+    sense but misspells. A phone would need minutes for Turbo."""
+    return SMALL if phone or memory_gb < HINDI_GB else TURBO
+
+
+def for_hindi_here() -> str:
+    from karoptimus.adapters import here
+    memory = here.sensors().memory_gb()
+    return choose_for_hindi(memory[1] if memory else 0.0, here.NAME == "android")
 
 
 def chosen_here() -> str:

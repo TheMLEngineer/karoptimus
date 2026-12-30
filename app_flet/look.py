@@ -12,7 +12,7 @@ import flet as ft
 from karoptimus.engine import glance as glances
 from karoptimus.engine import reference
 from karoptimus.engine.glance import Glance
-from karoptimus.engine.overview import Ring
+from karoptimus.engine.overview import Ring, shown
 from karoptimus.report import mark, visuals
 
 # ---- Tokens ----
@@ -22,6 +22,8 @@ BLUE, GREEN, YELLOW, RED = "#2997ff", "#30d158", "#ffd60a", "#ff453a"
 INK_1, INK_2, HAIRLINE = "#f5f5f7", "#8e8e93", "#14ffffff"      # the last one is white at 8%
 RADIUS, PADDING, GAP = 18, 24, 16
 WIDE, TALL = 700, 480       # from this size on the spaces stand at the side. A phone has them at the bottom
+BREAKS = (600, 992, 1440)   # where a layout may change: phone, tablet, laptop, large screen
+TINY = 360                  # the smallest phones
 TOUCH = 48                  # a finger needs this much, in dp. Material Design and Android's own checks ask for it
 READ = 760                  # no column of text is wider
 
@@ -42,8 +44,8 @@ QUICK = ft.Animation(220, ft.AnimationCurve.EASE_OUT)
 def themes() -> tuple[ft.Theme, ft.Theme]:
     """Light and dark. The window begins dark, and the settings have a switch for bright places."""
     light = ft.ColorScheme(
-        primary="#0066cc", on_primary="#ffffff", secondary="#8a5a00", on_secondary="#ffffff", tertiary="#177a36",
-        on_tertiary="#ffffff", error="#c9201a", on_error="#ffffff", surface="#ffffff", on_surface="#1d1d1f",
+        primary="#0059b3", on_primary="#ffffff", secondary="#7a4f00", on_secondary="#ffffff", tertiary="#14702f",
+        on_tertiary="#ffffff", error="#b51b16", on_error="#ffffff", surface="#ffffff", on_surface="#1d1d1f",
         on_surface_variant="#636368", surface_container_lowest="#f5f5f7", surface_container_low="#f5f5f7",
         surface_container="#ffffff", surface_container_high="#e8e8ed", surface_container_highest="#e8e8ed",
         outline="#86868b", outline_variant="#1f000000", secondary_container="#e8e8ed",
@@ -66,17 +68,27 @@ def tint(color: str, share: float = 0.14) -> str:
 
 # ---- Type ----
 
-def hero(text: str, size: int = 32, **more) -> ft.Text:
+MONO = "monospace"
+SAPPHIRE, SKY, EMERALD = "#2997ff", "#5ac8fa", "#30d158"      # the glow of Karo, out of our own sign
+
+
+HERO, HERO_NARROW, SECTION, CARD_HEAD, TAB = 32, 26, 22, 17, 11       # body is 15, and what stands behind it 13
+
+
+def large(size: int) -> ft.TextStyle:
     """Large type sits tighter than small type."""
-    return ft.Text(text, style=ft.TextStyle(size=size, weight=ft.FontWeight.W_700, letter_spacing=-0.6, height=1.15),
-                   **more)
+    return ft.TextStyle(size=size, weight=ft.FontWeight.W_700, letter_spacing=-0.6, height=1.15)
+
+
+def hero(text: str, size: int = HERO, **more) -> ft.Text:
+    return ft.Text(text, style=large(size), **more)
 
 
 def title(text: str, **more) -> ft.Text:
-    return hero(text, 26, **more)
+    return hero(text, SECTION, **more)
 
 
-def head(text: str, size: int = 17, **more) -> ft.Text:
+def head(text: str, size: int = CARD_HEAD, **more) -> ft.Text:
     return ft.Text(text, size=size, weight=ft.FontWeight.W_600, **more)
 
 
@@ -89,6 +101,14 @@ def soft(text: str, size: int = 13, **more) -> ft.Text:
 
 
 # ---- Drawings out of karoptimus/report. The page of a report shows the same ones ----
+
+def glow(color: str, soft_color: str, **place) -> ft.Container:
+    """A soft light in a corner. It takes no tap, and its strength moves slowly when Karo listens or speaks."""
+    return ft.Container(width=460, height=460, ignore_interactions=True, opacity=0.1,
+                        animate_opacity=ft.Animation(600, ft.AnimationCurve.EASE_IN_OUT),
+                        gradient=ft.RadialGradient(colors=[color, tint(soft_color, 0.35), tint(soft_color, 0.0)],
+                                                   stops=[0.0, 0.45, 1.0], radius=0.5), **place)
+
 
 def drawing(svg: str, told: str = "", **more) -> ft.Image:
     named = svg.replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ', 1)
@@ -104,8 +124,11 @@ def ink(light: bool) -> dict[str, str]:
     return visuals.LIGHT if light else visuals.DARK
 
 
-def rings(found: Sequence[Ring], light: bool, narrow: bool, size: int = 104) -> list[ft.Control]:
-    """The verdicts of the four groups of tests, side by side. On a phone the words below them are in the tooltip."""
+def rings(found: Sequence[Ring], light: bool, narrow: bool, size: int = 104, tiny: bool = False) -> list[ft.Control]:
+    """The verdicts of the groups of tests, side by side. On a phone the words below them are in the tooltip. A group
+    that this check didn't touch has no ring, because an empty one looks like a fault. `tiny`: two in a row, or their
+    names would be cut."""
+    found = shown(list(found))
     middle = {"text_align": ft.TextAlign.CENTER}
     return [ft.Container(ft.Column([
         drawing(visuals.ring(one, ink(light)), f"{one.name}: {one.told}", width=60 if narrow else size,
@@ -113,7 +136,7 @@ def rings(found: Sequence[Ring], light: bool, narrow: bool, size: int = 104) -> 
         head(one.name, 12 if narrow else 15, no_wrap=narrow, **middle),
         *([] if narrow else [soft(one.told, 12, **middle)])],
         spacing=4, tight=True, horizontal_alignment=ft.CrossAxisAlignment.CENTER), alignment=ft.Alignment.CENTER,
-        tooltip=one.told if narrow else None, col=3) for one in found]
+        tooltip=one.told if narrow else None, col=6 if tiny else 12 // max(1, len(found))) for one in found]
 
 
 def glyph(kind: str, accents: tuple[str, ...], size: int = 44) -> ft.Image:
@@ -164,7 +187,9 @@ class Segments(ft.Container):
     """One choice out of a few, all of them in sight, like the switch at the top of a Mac window."""
 
     def __init__(self, names: Sequence[tuple[str, str]], chosen: str, on_pick: Callable[[str], None],
-                 scroll: bool = False, side: int = 16, size: int = 14):
+                 scroll: bool = False, side: int = 16, size: int = 14, equal: int | None = None):
+        """`equal`: each choice is this wide, whatever its word is."""
+        self.equal = equal
         self._on_pick, self.buttons, self._side, self._size = on_pick, {}, side, size
         self.row = ft.Row([], spacing=2, tight=True, scroll=ft.ScrollMode.HIDDEN if scroll else None)
         super().__init__(self.row, bgcolor=RAISED, border_radius=26, padding=2)
@@ -182,6 +207,7 @@ class Segments(ft.Container):
                                           text_style=ft.TextStyle(size=self._size, weight=ft.FontWeight.W_600),
                                           padding=ft.Padding.symmetric(horizontal=self._side))
             button.tooltip = "Shown now" if on else None
+            button.width = self.equal
 
 
 # ---- Cards ----
@@ -194,7 +220,7 @@ class Grid(ft.Column):
         self._gap, self._shown = gap, None
 
     def show(self, cards: Sequence[ft.Control], width: float | None) -> None:
-        columns = 3 if (width or 0) >= 992 else 2 if (width or 0) >= 576 else 1
+        columns = 3 if (width or 0) >= BREAKS[1] else 2 if (width or 0) >= BREAKS[0] else 1
         shown = (columns, [id(card) for card in cards])
         if shown == self._shown:
             return
@@ -303,7 +329,7 @@ def line_to(icon: ft.IconData, name: str, told: str, on_click: Callable | None, 
 
 def copied_line(line: str, copy: Callable) -> ft.Container:
     """Something to copy, with its button. It breaks onto more lines instead of running out of a phone."""
-    return ft.Container(ft.Column([ft.Text(line, size=13, font_family="monospace", selectable=True),
+    return ft.Container(ft.Column([ft.Text(line, size=13, font_family=MONO, selectable=True),
                                    quiet("Copy", copy, ft.Icons.CONTENT_COPY)], spacing=8, tight=True),
                         padding=14, border_radius=12, bgcolor=RAISED_2)
 
@@ -311,12 +337,19 @@ def copied_line(line: str, copy: Callable) -> ft.Container:
 def sheet(name: str, content: list[ft.Control], close: Callable, wide: int = 560) -> ft.AlertDialog:
     """A sheet in front of the window. Esc, `Done` and a tap beside it close it. A long one scrolls below its name."""
     return ft.AlertDialog(
-        title=head(name, 20), content=ft.Container(ft.Column(content, spacing=14, tight=True), width=wide),
+        title=head(name, SECTION), content=ft.Container(ft.Column(content, spacing=14, tight=True), width=wide),
         scrollable=True, actions=[link("Done", close, height=TOUCH)], bgcolor=RAISED, elevation=0,
         shape=ft.RoundedRectangleBorder(radius=20), title_padding=ft.Padding.only(left=24, right=24, top=22, bottom=10),
         content_padding=ft.Padding.symmetric(horizontal=24), actions_padding=ft.Padding.symmetric(horizontal=16,
                                                                                                   vertical=10),
         inset_padding=ft.Padding.symmetric(horizontal=16, vertical=24), barrier_color="#99000000")
+
+
+def folded(name: str, told: str, inside: ft.Control, **more) -> ft.ExpansionTile:
+    """One line that opens with a tap, for what most people never need."""
+    return ft.ExpansionTile(title=body(name), subtitle=soft(told), controls=[inside], tile_padding=ft.Padding.all(0),
+                            shape=ft.RoundedRectangleBorder(), collapsed_shape=ft.RoundedRectangleBorder(),
+                            icon_color=SOFT, controls_padding=ft.Padding.only(top=8, bottom=16), **more)
 
 
 value = reference.value

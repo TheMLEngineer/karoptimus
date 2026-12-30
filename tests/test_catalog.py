@@ -62,7 +62,7 @@ def test_marks_only_use_what_the_text_offers(test):
 
 def test_which_tests_have_marks_for_less_evidence():
     assert {name: [test["id"] for test in TESTS.values() if name in test] for name in LIMITED_SETS} == {
-        "limited_marks": ["COOL-02", "COOL-03", "SSD-01", "PCIE-03", "SYS-06"],
+        "limited_marks": ["PWR-01", "COOL-02", "COOL-03", "RAM-05", "SSD-01", "PCIE-03", "SYS-06"],
         "baseline_marks": ["CPU-04", "RAM-04", "VRAM-04", "SSD-04", "SSD-05"],
         "first_day_marks": ["CPU-04", "SSD-04", "SSD-05"]}
     for test in TESTS.values():
@@ -125,7 +125,7 @@ def test_the_counts_of_section_1():
     assert counts["macos"] == {"RUN": 48, "RUN:LIMITED": 14, "N/A:NO_LINK": 5, "NOT_CHECKED:NO_SENSOR": 2,
                                "NOT_CHECKED:PRIVILEGE": 1, "N/A:NO_PINNING": 1}
     assert counts["android"] == {
-        "RUN": 23, "RUN:LIMITED": 16, "NOT_CHECKED:NO_ADAPTER": 12, "NOT_CHECKED:SANDBOX": 6, "N/A:UNIFIED_MEMORY": 5,
+        "RUN": 22, "RUN:LIMITED": 17, "NOT_CHECKED:NO_ADAPTER": 12, "NOT_CHECKED:SANDBOX": 6, "N/A:UNIFIED_MEMORY": 5,
         "N/A:NO_LINK": 5, "N/A:NO_FAN": 1, "NOT_CHECKED:WEAR": 1, "NOT_CHECKED:LOW_MEMORY": 1,
         "NOT_CHECKED:UNATTENDED": 1}
     assert counts["web"] == {None: 65, "RUN:LIMITED": 6}
@@ -219,6 +219,7 @@ def test_how_often_the_loop_asks(catalog):
 def test_the_limits_of_the_watchdog():
     assert installed()["watchdog"] == {
         "temp_hold_s": 5, "temp_shutdown_margin_c": 2, "battery_min_pct": 50,
+        "battery_phone_quick_min_pct": 20,
         "memory_free_min_gb": 1, "memory_free_min_share": 0.05,
         "drive_light_least_gb": 2, "drive_light_share": 0.05, "drive_light_most_gb": 10,
         "drive_heavy_least_gb": 8, "drive_heavy_share": 0.10, "drive_heavy_most_gb": 20,
@@ -229,6 +230,9 @@ def test_the_limits_of_the_watchdog():
 
 def test_a_bundle_from_before_the_new_drive_limits_can_still_be_read():
     text = installed_bytes().decode("utf-8")
+    newest = next(line for line in text.splitlines(True) if "battery_phone_quick_min_pct" in line)
+    text = text.replace(newest, "")
+    assert "battery_phone_quick_min_pct" not in read_catalog(text.encode())["watchdog"]        # registry 6
     last = text.replace(next(line for line in text.splitlines(True) if "drive_phone_least_gb" in line), "")
     assert "drive_phone_least_gb" not in read_catalog(last.encode())["watchdog"]       # registry 4
     begin, end = text.index("  temp_shutdown_margin_c"), text.index("  battery_min_pct")
@@ -268,7 +272,7 @@ def test_the_four_fault_classes_and_the_metric_names():
     ("    limited_metrics:", "    limited_values:"),
     ("limited_without: rise_c", "limited_without: moon_phase"),
     ("limited_expect: NOTE", "limited_expect: FINE"),
-    ("  help_code: KO-PWR-01", "  limited_without: on_mains\n  help_code: KO-PWR-01"),
+    ("  help_code: KO-PWR-02", "  limited_without: charge_change_pct\n  help_code: KO-PWR-02"),
     ("  first_day_marks:", "  second_day_marks:"),
     ("unconfirmed: NO_BASELINE", "unconfirmed: NO_IDEA"),
     ("needs_machines: 10\n  help_code: KO-AI-03", "needs_machines: 0\n  help_code: KO-AI-03"),
@@ -276,9 +280,9 @@ def test_the_four_fault_classes_and_the_metric_names():
     ("GPU-05: 0, ", ""),
     ("blocks_ai: true", "blocks_ai: maybe"),
     ("class: STALL", "class: BITFLIP"),
-    ('registry_version: "6"', 'registry_version: "6"\nregistry_version: "7"'),
-    ('registry_version: "6"', "registry_version: !!python/object/apply:os.getcwd []"),
-    ('registry_version: "6"', "registry_version: &a [1]\nother: *a"),
+    ('registry_version: "7"', 'registry_version: "7"\nregistry_version: "8"'),
+    ('registry_version: "7"', "registry_version: !!python/object/apply:os.getcwd []"),
+    ('registry_version: "7"', "registry_version: &a [1]\nother: *a"),
     ("\ntests:\n", "\nother:\n"),
     ('  human_name: "Power source & performance mode"\n', ""),
     ("  plain_what: ", "  plain_why: "),
@@ -320,7 +324,7 @@ def test_an_older_catalog_has_no_such_names_and_still_reads():
     text = re.sub(r"(?m)^  (human_name|plain_what): .*\n", "", installed_bytes().decode("utf-8"))
     with pytest.raises(CatalogError):
         read_catalog(text.encode("utf-8"))
-    old = read_catalog(text.replace('registry_version: "6"', 'registry_version: "5"').encode("utf-8"))
+    old = read_catalog(text.replace('registry_version: "7"', 'registry_version: "5"').encode("utf-8"))
     assert human_name(old["tests"][0]) == "Power source & performance mode"      # it gets the name of today
     assert human_name({"id": "OLD-99", "name": "Gone since"}) == "Gone since" and human_name("OLD-99") == "OLD-99"
 

@@ -8,16 +8,17 @@ import re
 import statistics
 from collections.abc import Callable
 
-from karoptimus.engine import reference
+from karoptimus.engine import overview, reference
 from karoptimus.karo import diagrams
+from karoptimus.registry.help import device_noun, for_device, form_factor
 from karoptimus.registry.load import human_name
 
 MOST_TOKENS = 2500
 KEY_TESTS = ("AI-01", "VRAM-01", "VRAM-04", "SYS-01", "GPU-01", "CPU-04", "COOL-01", "PCIE-03", "SSD-01", "SSD-04",
              "RAM-04", "RAM-05", "AI-02", "AI-05", "PWR-01")
 UNITS = {"ratio": "", "count": "", "bool": "", "text": "", "C": " °C", "pct": "%"}
-MAY_AN_AI = {"allowed": "By this report an AI may be set up on this machine.",
-             "blocked": "By this report no AI should be set up on this machine yet."}
+MAY_AN_AI = {"allowed": "By this report an AI may be set up on this {device}.",
+             "blocked": "By this report no AI should be set up on this {device} yet."}
 SENSORS = (("temp_c", "°C"), ("power_w", "W"), ("clock_mhz", "MHz"))
 _NUMBER = re.compile(r"(?<![\w.])\d+(?:,\d{3})*(?:\.\d+)?")
 
@@ -56,15 +57,19 @@ def _finding(test: dict, names: dict[str, str], help_codes: dict, steps: int) ->
 
 def packet(report: dict, telemetry: list[dict], catalog: dict, help_codes: dict,
            count: Callable[[str], int] = rough_tokens, most: int = MOST_TOKENS) -> str:
-    names = {test["id"]: human_name(test) for test in catalog["tests"]}
+    kind = form_factor(report["machine"])
+    names, help_codes = {test["id"]: human_name(test) for test in catalog["tests"]}, for_device(help_codes, kind)
     tests, machine, run = {test["id"]: test for test in report["tests"]}, report["machine"], report["run"]
     by_status = {status: [test for test in report["tests"] if test["status"] == status]
                  for status in ("FAIL", "NOTE", "OK", "NOT_CHECKED")}
     lines = [
         "HARDWARE REPORT",
         f"Verdict: {report['verdict']['line']}",
+        f"For people: {overview.headline(report)[0]}",
+        f"This device is a {device_noun(kind)}. Always call it that.",
         *([f"In plain words: {calm}"] if (calm := reference.banner(report)[1]) else []),
-        f"AI setup: {report['verdict']['ai_setup']}. {MAY_AN_AI[report['verdict']['ai_setup']]}",
+        f"AI setup: {report['verdict']['ai_setup']}. "
+        f"{MAY_AN_AI[report['verdict']['ai_setup']].format(device=device_noun(kind))}",
         f"Exit code {run['exit_code']}. Level {run['level']}, "
         f"begun {run['started_utc']}.",
         "Tests: " + ", ".join(f"{len(found)} {status}" for status, found in by_status.items()) + ".",

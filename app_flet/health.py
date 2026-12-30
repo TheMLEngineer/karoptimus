@@ -10,7 +10,7 @@ from app_flet.calibration import Calibration
 from app_flet.space import ON_PHONE, Face, missing_card
 from app_flet.state import DEVICE
 from app_flet.studio import ModelCard
-from karoptimus.engine import overview
+from karoptimus.engine import overview, reading, reference
 
 
 def greeting(hour: int, first_time: bool) -> str:
@@ -34,7 +34,7 @@ class Idle(Face):
     def build(self) -> list[ft.Control]:
         middle = ft.MainAxisAlignment.CENTER
         self.above = ft.Container(height=20)
-        self.hello = look.hero("", 30, text_align=ft.TextAlign.CENTER)
+        self.hello = look.hero("", text_align=ft.TextAlign.CENTER)
         self.last = look.soft("", 14, text_align=ft.TextAlign.CENTER)
         self.rings = ft.ResponsiveRow([], spacing=4, run_spacing=16)
         self.before = ft.Container(ft.Column([self.rings, self.last], spacing=16, tight=True,
@@ -64,16 +64,16 @@ class Idle(Face):
     def sync(self) -> None:
         state = self.state
         self.hello.value = greeting(time.localtime().tm_hour, state.first_time)
-        self.hello.size, self.above.visible = (24, False) if self.narrow else (30, True)
+        self.hello.style, self.above.visible = look.large(self.hero_size), not self.narrow
         self.start.disabled = self.busy
         self.before.visible = state.mine is not None
-        drawn = (id(state.mine), state.light, id(state.pulse), self.busy, self.narrow)
+        drawn = (id(state.mine), state.light, id(state.pulse), self.busy, self.narrow, self.tiny)
         if drawn == self._drawn:
             return
         self._drawn = drawn
         if state.mine:
             report = state.mine.report
-            self.rings.controls = look.rings(overview.rings(report), state.light, self.narrow, 84)
+            self.rings.controls = look.rings(overview.rings(report), state.light, self.narrow, 84, self.tiny)
             self.last.value = f"Last check: {when(report['run']['started_utc'])}"
         self.pulse.visible = state.pulse is not None
         self.pulse.content = self._pulse(state.pulse) if state.pulse else None
@@ -102,7 +102,7 @@ class Live(Face):
                                     semantics_label="Progress of the check")
         self.share = look.hero("", 44)
         self.title = look.soft("", 14, text_align=ft.TextAlign.CENTER)
-        self.step = look.hero("", 24, text_align=ft.TextAlign.CENTER)
+        self.step = look.hero("", look.SECTION, text_align=ft.TextAlign.CENTER)
         self.asked = look.badge("", look.WARM, ft.Icons.PAN_TOOL_OUTLINED)
         self.asked_row = ft.Row([self.asked], alignment=middle, visible=False)
         self.zones = look.Grid()
@@ -145,8 +145,8 @@ class Result(Face):
     def build(self) -> list[ft.Control]:
         self.when = look.soft("", 14, expand=True)
         self.top = ft.Row([look.small(ft.Icons.ARROW_BACK, "Back to the start", self.does(self.leave)), self.when])
-        self.word, self.headline = ft.Container(), look.hero("", 30)
-        self.strict = look.soft("", 13)
+        self.word, self.headline = ft.Container(), look.hero("")
+        self.behind = look.soft("", 14)
         self.rings = ft.ResponsiveRow([], spacing=4, run_spacing=16)
         self.no_card = ft.Container()
         self.look_at = ft.Container()
@@ -163,7 +163,7 @@ class Result(Face):
         self._offered: list | None = None
         return [
             self.top,
-            ft.Column([self.word, self.headline, self.strict], spacing=12, tight=True),
+            ft.Column([self.word, self.headline, self.behind], spacing=12, tight=True),
             look.card(self.rings, padding=ft.Padding.symmetric(vertical=24, horizontal=8)),
             self.no_card, self.look_at, self.grid, self.calibration, self.ai,
             ft.Row([look.quiet("Ask Karo", self.does(self.karo), ft.Icons.FORUM_OUTLINED, height=look.TOUCH),
@@ -186,21 +186,19 @@ class Result(Face):
         self._sync_ai()
         self.calibration.show(state.is_mine and self.control.may_ask)
         self.grid.show(self.glances, self.app.page.width)
-        drawn = (id(state.opened), state.light, self.narrow)
+        drawn = (id(state.opened), state.light, self.narrow, self.tiny)
         if drawn == self._drawn:
             return
         self._drawn, report = drawn, state.report
-        verdict = report["verdict"]
         made_up = any("SYNTHETIC" in (test.get("adapter") or "") for test in report["tests"])
         self.when.value = ("Example with made-up values" if made_up else when(report["run"]["started_utc"])
                            if self._is_from_here() else f"Another computer: {report['machine']['cpu']}")
         word, tone = overview.word(report)
         self.word.content = ft.Row([look.badge(word, *look.STATUS[tone])])
-        self.headline.value = state.headline()
-        self.strict.value = "" if verdict["line"] == state.headline() else verdict["line"]
-        self.strict.visible = bool(self.strict.value)
-        self.rings.controls = look.rings(state.rings(), state.light, self.narrow)
-        self.headline.size = 24 if self.narrow else 30
+        self.headline.value, self.behind.value = state.headline()
+        self.behind.visible = bool(self.behind.value)
+        self.rings.controls = look.rings(state.rings(), state.light, self.narrow, tiny=self.tiny)
+        self.headline.style = look.large(self.hero_size)
         self.no_card.content = missing_card(self.app)
         self.no_card.visible = self.no_card.content is not None
         cards = state.cards()
@@ -213,11 +211,15 @@ class Result(Face):
         return self.control._from_here(self.state.report)
 
     def _to_look_at(self) -> None:
-        """One line for each finding that isn't the usual heat of a laptop. A tap tells what it means and what to do."""
+        """One line for each finding that isn't the usual heat, with what was measured. A tap tells what it means and
+        what to do."""
+        machine, rules = reference.of_report(self.state.report), self.control.rules()
         calm = self.state.calm()
         found = [(test, told) for test, told in self.control.to_do() if not (calm and test["id"] == "COOL-03")]
+        told_of = {test["id"]: reading.of_test(test, rules.get(test["id"], {}), machine) for test, _ in found}
         lines = [ft.ListTile(leading=look.sign(test["status"], 26), title=look.body(test["name"]),
-                             subtitle=look.soft("Needs attention" if test["status"] == "FAIL" else "Worth knowing"),
+                             subtitle=look.soft(told_of[test["id"]].told if told_of[test["id"]] else
+                                                "Needs attention" if test["status"] == "FAIL" else "Worth knowing"),
                              trailing=ft.Icon(ft.Icons.CHEVRON_RIGHT, color=look.SOFT), min_height=56,
                              content_padding=ft.Padding.symmetric(horizontal=8),
                              shape=ft.RoundedRectangleBorder(radius=12),

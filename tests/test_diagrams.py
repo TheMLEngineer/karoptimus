@@ -45,6 +45,29 @@ def test_a_station_has_the_color_of_its_worst_test(opened, test_id, key):
         assert visuals.DARK["critical"] not in diagrams.svg(found(opened), visuals.DARK, tall)
 
 
+def test_the_processor_of_a_phone_is_never_an_empty_box(opened):
+    """Android tells an app no degrees of the chip. In version 1.2.4 this box had no words at all."""
+    beats = [{"kind": "sample", "device": "cpu", "values": {"thermal_headroom": 0.5}}]
+    phone = {"id": "x", "os": "Android 16", "cpu": "Example Chip 9", "ram_gb": 16.0, "gpus": [], "drivers": {},
+             "form_factor": "phone"}
+    cool = [test for test in opened.report["tests"] if test["id"] != "COOL-03"] + [
+        {"id": "COOL-03", "status": "OK", "metrics": [{"name": "any_brake", "value": False, "unit": "bool"}]}]
+    for machine, tests, line in ((phone | {"cores": 8}, cool, "8 cores · Cool"), (phone, cool, "Cool"),
+                                 (phone | {"cores": 8}, [], "8 cores"), (phone, [], "Example Chip 9")):
+        report = opened.report | {"machine": machine, "tests": tests}
+        station = next(one for one in diagrams.stations(report, beats) if one.key == "cpu")
+        assert station.lines == (line,)
+
+
+def test_no_line_runs_over_the_border(opened):
+    long = "Example Processor With A Very Long Name That No Box Could Ever Hold 9000"
+    station = diagrams.Station("cpu", "Processor", (long,), "OK")
+    for tall, wide in ((False, 200), (True, 300)):
+        text = next(one.text for one in xml.etree.ElementTree.fromstring(
+            diagrams.svg((station,), visuals.DARK, tall)).iter() if (one.text or "").startswith("Example"))
+        assert text.endswith("…") and len(text) * 6.4 <= wide - 28
+
+
 def test_what_was_not_tested_is_grey_and_says_so(opened):
     stations = found(opened, tests=[])
     assert {one.status for one in stations} == {"NOT_CHECKED"}

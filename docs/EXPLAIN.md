@@ -349,17 +349,17 @@ The question had an example with a 0 in it, and the small model copied the 0. Al
 
 **Which model?** Qwen3 4B from 6 GB of free card memory on, and Qwen3 1.7B below that or without a card. The tiny reference model stays what it was: a yardstick for the tests. It read reports too poorly.
 
-**Three tones.** Karo is the chief engineer of this one computer: calm, loyal, offline, and never willing to let a wrong claim pass. `--tone calm` is warm and plain and is what you get at first. `--tone direct` gives the number, the cause and the next step. `--tone coach` explains why the hardware did that, with a picture from everyday life. The choice is kept in a small file for next time, for the command line and the window alike (`karo/persona.py`). A tone is a few sentences in front of the same facts. The check of the numbers, the verdict below the answer and the watch over connections are the same for all three.
+**One voice.** Karo is the chief engineer of this one device: calm, loyal, offline, and never willing to let a wrong claim pass. It answers in the language of the question: English, Hindi, or Hindi in English letters. Which one that is, plain rules decide and no model (`karo/persona.py`, `karo/language.py`). Up to version 1.2.4 there were three tones to choose from. Nobody needs a choice before the first question.
 
 **Why a process of its own?**
-Because of the tests. A test of the card's memory is worth nothing while a language model lies in it, and a library that says it has freed everything can be wrong. When a process ends, the driver takes back every byte. So `engine/gpu_lease.py` starts the worker with the first question, ends it after five minutes without one, and ends it the hard way before every run. Then it asks the driver whether the memory is really free. The worker's number is in a small file, so a run in another window finds it too.
+Because of the tests. A test of the card's memory is worth nothing while a language model lies in it, and a library that says it has freed everything can be wrong. When a process ends, the driver takes back every byte. So `engine/gpu_lease.py` starts the worker with the first question, ends it after two minutes without one, and ends it the hard way before every run. Then it asks the driver whether the memory is really free. The worker's number is in a small file, so a run in another window finds it too.
 
 **The decision that matters.** Nobody has to believe that nothing leaves the machine. Inside the worker, a hook in Python refuses connections. Outside of it, a watcher reads the kernel's own list of the worker's connections twenty times a second. Before the first word, the worker opens a planted connection. If the watcher misses it, there is no OK.
 
 **What it can't catch.** A connection from native code that lives shorter than 50 ms, between two looks. And small models make mistakes. So every sentence is held back until each of its numbers was found in the report. One with a strange number is left out, and so is one that calls the machine healthy or certified. The window says how many were left out. Whether a right number stands in the wrong sentence, the program can't tell.
 
-**Why does the voice come from other programs?**
-The good ones have licences that don't fit into this package. They're called if you installed them, and without them Karo is silent.
+**What about its voice?**
+That's section 28. On the command line, `--tts` can also call a speech program that you installed yourself.
 
 ---
 
@@ -433,7 +433,7 @@ Because people look for them anyway, and a list with checked files is safer than
 
 **How it works.** Plain rules read the report. The map has six stations, from the plug to the answer, each with the colour of its worst test. The same stations become a drawing in the page, a picture in the window and boxes of characters in a terminal. Five buttons give a map, a comparison, cause and effect of each finding, what closing programs would bring, and three questions.
 
-**The decision that matters.** A tone changes only the first and the last sentence. A test compares the facts of all three.
+**The decision that matters.** Every number in a lesson is copied from the report by a plain rule, so a lesson can't invent one.
 
 **What it can't catch.** A question that no button has. That's what the model is for.
 
@@ -513,7 +513,21 @@ Because nobody has measured it on your machine. After the first picture the card
 
 **Against words that nobody said.** This kind of model likes to write "Thank you." when it hears only a fan. So a sound that is nearly silent isn't given to it at all, and a small second model has to find a voice first. In silence, a fan, white noise, the hum of the mains and typing on a keyboard, nothing was written down.
 
-**What it can't catch.** Names, technical words and strong accents, and most languages other than English. The model for a slow phone makes more mistakes than the one for a fast PC.
+**What it can't catch.** Names, technical words and strong accents, and most languages other than English. Whoever sets Karo to Hindi is offered a larger model that knows it well. The model for a slow phone makes more mistakes than the one for a fast PC.
 
 **Why isn't the recording done by a finished package?**
 The usual one brings a sound library that needs a compiler or an installation on some systems. The four systems can record by themselves, so nothing has to be added.
+
+---
+
+## 28. Karo speaks: `karo/voice.py`, `karo/g2p.py` and `adapters/*/speaker.py`
+
+**The problem.** Whoever asks aloud wants to hear the answer. The usual free voices need a dictionary program under the GPL, which doesn't fit into this package, or they send each sentence to a server.
+
+**How it works.** The voice is Kokoro, a small model with a permissive license, one download of 93 MB. It doesn't read letters. It wants signs for sounds, and making those is our own work in `g2p.py`: English words come from the dictionary of Carnegie Mellon University, packed to 0.7 MB, and unknown words are spelled by rules. For Hindi a few rules are enough, because its letters nearly say how they sound. One rule matters most: some vowels are written and never said. A process of its own turns the signs into sound, on the processor, and a small part for each system plays it. The process ends with the answer, so between two answers it takes no memory.
+
+**The decision that matters.** Karo speaks when somebody spoke, and stays quiet when somebody typed. The words always stand on the screen too. Each sentence goes to the voice only after its numbers were compared with the report. While the first one is heard, the next one is made. A tap ends it in the middle of a word, and so does the microphone, or it would write down what Karo is saying.
+
+**On a phone without that download** the voice that Android brings along speaks, but only one that needs no network. Many of them ask a server, and those are never taken.
+
+**What it can't catch.** A name from another language, and a rare Hindi word where the rule about silent vowels is wrong. A second AI wrote down what the voice said, and understood the English sentences word for word and the Hindi ones nearly so. That says the words can be understood. It doesn't say that the voice is beautiful.

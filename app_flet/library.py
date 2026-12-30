@@ -8,17 +8,21 @@ download that was stopped goes on where it was.
 import contextlib
 import json
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
+from karoptimus.adapters import here as machine
 from karoptimus.engine import atomic, kinds, matcher, spill
 from karoptimus.engine.gguf_meta import read_header
 from karoptimus.engine.room import enough_for, room
+from karoptimus.karo import voice
 from karoptimus.registry.models import installed_companions, installed_models, shape
 from karoptimus.runtimes import dictation, manager
 from karoptimus.schemas.load import write_json
 
+CHECK = "check"
+REST_WITHIN_S = 15.0        # a line that hangs is given up by the downloader before that
 ALL, UNFILTERED = "all", kinds.UNFILTERED_KEY
 FILTERS = {ALL: "All", "chat": "Chat", "code": "Code", "reasoning": "Reasoning", "vision": "Vision", "image": "Image",
            "audio": "Audio", "video": "Video", "embed": "Search"}
@@ -66,6 +70,7 @@ class Offered:
     others: tuple[str, ...] = ()    # the other things that it can do
     slow: bool = False              # it stands under "May run slowly on your machine"
     why_slow: str = ""              # "Uses system RAM"
+    about: bool = False             # the free memory is a cautious guess
 
     @property
     def wants_gb(self) -> float:
@@ -85,9 +90,14 @@ class Installed:
     begun: bool = False             # a download that somebody stopped
 
 
+PARTS = frozenset(dictation.ENTRIES) | frozenset(voice.ENTRIES)     # of the app itself, for people
+
+
 def whole_list() -> dict[str, dict]:
-    """The models of the cards, and those of the microphone. They have no card, because nobody has to choose one."""
-    return {entry["id"]: entry for entry in [*installed_models(), *installed_companions()]} | dictation.ENTRIES
+    """The models of the cards, and those of the microphone and of Karo's voice. These have no card, because nobody has
+    to choose one."""
+    cards = {entry["id"]: entry for entry in [*installed_models(), *installed_companions()]}
+    return cards | dictation.ENTRIES | voice.ENTRIES
 
 
 def own_entry(path: Path) -> dict:
@@ -105,7 +115,7 @@ def title_of(entry: dict) -> str:
 def kind_of(entry: dict) -> str:
     """For its sign and its colour."""
     kind = (entry.get("kinds") or [entry.get("kind")])[0]
-    return "audio" if kind == "dictate" else kind
+    return "audio" if kind in ("dictate", "speak") else kind
 
 
 def size_of(entry: dict) -> int:
@@ -154,8 +164,10 @@ class Library:
         self._folder, self._tell, self._metered, self._runs, self._fetch = folder, tell, metered, runs, fetch
         self._can: dict[str, bool] = {}
         self.queue: list[Getting] = []
-        self._lock, self._going = threading.Lock(), threading.Event()
+        self._lock, self._going, self._still = threading.Lock(), threading.Event(), threading.Event()
         self._going.set()
+        self._still.set()                   # no connection of a download is open
+        self._held: set[str] = set()        # who wants the downloads to rest
         self._thread: threading.Thread | None = None
         self._here: set[str] | None = None
         self._listed: tuple[frozenset[str], list[Installed]] | None = None
@@ -230,21 +242,26 @@ class Library:
         return next((one for one in self.queue if one.name == name and not one.cancelled), None)
 
     def installed(self, karo: frozenset[str] = frozenset()) -> list[Installed]:
-        """Everything of an AI on this drive, also what a stopped download left behind."""
+        """Every AI on this drive, also what a stopped download left behind. The microphone and Karo's voice are parts
+        of the app for people, so they stand in the settings and not here."""
         if self._listed is None or self._listed[0] != karo:
             self._listed = karo, self._look_for(karo)
         return self._listed[1]
 
+    @property
+    def parts_here(self) -> list[str]:
+        """What the microphone and Karo's voice have on this drive."""
+        return sorted(name for name in PARTS if name in self.here or self.begun_bytes(name))
+
     def _look_for(self, karo: frozenset[str]) -> list[Installed]:
         found = []
-        for name in self.entries:
+        for name in self.entries.keys() - PARTS:
             if name in self.here:
                 entry = self.entries[name]
-                speaks = name in dictation.ENTRIES
                 note = ("Karo uses this one" if name in karo else "The health check measures with this one"
-                        if name == REFERENCE else "The microphone uses this one" if speaks else "")
+                        if name == REFERENCE else "")
                 found.append(Installed(name, title_of(entry), kind_of(entry), size_of(entry) / 1e9,
-                                       self.can_open(name) and not speaks, note, "path" in entry))
+                                       self.can_open(name), note, "path" in entry))
             elif left := self.begun_bytes(name):
                 entry = self.entries[name]
                 found.append(Installed(name, title_of(entry), kind_of(entry), left / 1e9, self.can_open(name),
@@ -253,16 +270,17 @@ class Library:
 
     # ---- The cards ----
 
-    def _offer(self, one: dict, kind: str, free_gb: float, slow: tuple[str, str] | None = None) -> Offered:
+    def _offer(self, one: dict, kind: str, found: dict, slow: tuple[str, str] | None = None) -> Offered:
         entry = self.entries[one["model"]]
         told = self.speeds.told(one["model"], kind)
         if not told:
             told = slow[0] if slow else (f"~{one['forecast_tok_s']:.0f} tok/s" if one.get("forecast_tok_s") is not None
                                          else spill.LATER)
-        return Offered(one["model"], title_of(entry), kind, kinds.BEST_FOR[kind], told, kinds.needs_gb(one), free_gb,
+        return Offered(one["model"], title_of(entry), kind, kinds.BEST_FOR[kind], told, kinds.needs_gb(one),
+                       found["fast_memory_free_gb"],
                        entry["license"], size_of(entry) / 1e9, bool(one.get("unfiltered")),
                        tuple(kinds.BY_KEY[key].title for key in one.get("kinds", ()) if key != kind),
-                       slow is not None, slow[1] if slow else "")
+                       slow is not None, slow[1] if slow else "", not found.get("free_known", True))
 
     def _slow(self, one: dict, where: spill.Here | None) -> tuple[str, str] | None:
         entry = self.entries[one["model"]]
@@ -275,7 +293,7 @@ class Library:
         """The strip below a report."""
         if not found:
             return []
-        return [self._offer(one, kind, found["fast_memory_free_gb"]) for kind, one in kinds.three(found, self._able)]
+        return [self._offer(one, kind, found) for kind, one in kinds.three(found, self._able)]
 
     def discover(self, found: dict | None, chosen: str = ALL,
                  where: spill.Here | None = None) -> tuple[list[Offered], list[Offered]]:
@@ -284,7 +302,6 @@ class Library:
         nobody gets a button that ends in disappointment."""
         if not found:
             return [], []
-        free = found["fast_memory_free_gb"]
         listed = [one for one in [*found["candidates"], *found.get("companions", ())]
                   if one["model"] in self.entries and self._able(one) and one.get("list") != "research"]
         best = [one["model"] for place in range(3) for offer in kinds.offers(found)
@@ -304,8 +321,8 @@ class Library:
         fit = sorted((one for one in shown if not tags[one["model"]]),
                      key=lambda one: (bool(one.get("unfiltered")), first.get(one["model"], 99)))
         slow = sorted((one for one in shown if tags[one["model"]]), key=kinds.needs_gb)
-        return ([self._offer(one, kind_of(one), free) for one in fit],
-                [self._offer(one, kind_of(one), free, tags[one["model"]]) for one in slow])
+        return ([self._offer(one, kind_of(one), found) for one in fit],
+                [self._offer(one, kind_of(one), found, tags[one["model"]]) for one in slow])
 
     # ---- Get ----
 
@@ -342,12 +359,33 @@ class Library:
             if one.name == name:
                 one.cancelled = True
 
-    def pause(self) -> None:
+    def pause(self, who: str = CHECK) -> None:
         """A check of the hardware begins. The bytes that are here stay."""
-        self._going.clear()
+        with self._lock:
+            self._held.add(who)
+            self._going.clear()
 
-    def go_on(self) -> None:
-        self._going.set()
+    def go_on(self, who: str = CHECK) -> None:
+        """They go on when nobody wants them to rest any more."""
+        with self._lock:
+            self._held.discard(who)
+            if not self._held:
+                self._going.set()
+
+    @contextlib.contextmanager
+    def resting(self, who: str, needed: bool = not machine.system.PROCESSES) -> Iterator[None]:
+        """While an AI works inside this very program, as on a phone, the door to the internet is closed for all of it.
+        So a download has to let go of its line first, or NIC-05 would take that for a leak of the AI."""
+        if not needed:
+            yield
+            return
+        self.pause(who)
+        try:
+            if not self._still.wait(REST_WITHIN_S):
+                raise ValueError("A download is just being paused. Try again in a moment.")
+            yield
+        finally:
+            self.go_on(who)
 
     @property
     def paused(self) -> bool:
@@ -372,6 +410,10 @@ class Library:
                 order.now = False
                 continue
             order.now = True
+            self._still.clear()
+            if not self._going.is_set():        # somebody asked for rest in this very moment
+                self._still.set()
+                continue
 
             def go_on(order: Getting = order) -> None:
                 if order.cancelled or not self._going.is_set():
@@ -387,6 +429,8 @@ class Library:
                 continue            # cancelled ones are taken out by _next, and a paused one begins again
             except Exception as error:      # the queue must go on for the others
                 status, detail = "refused", f"{type(error).__name__}: {error}"
+            finally:
+                self._still.set()
             with self._lock:
                 if order in self.queue:
                     self.queue.remove(order)
@@ -405,7 +449,7 @@ class Library:
             return manager.MODALITIES.get(manager.modality_of(self.entries[one]))
         others = {*self.here, *(one.name for one in self.queue if not one.cancelled)} - {name}
         mine = engine(name)
-        return mine if mine not in (None, manager.LLAMA) and mine not in map(engine, others) else None
+        return mine if mine not in (None, *manager.PACKAGES) and mine not in map(engine, others) else None
 
     def frees(self, name: str) -> int:
         """Bytes that come back with an uninstall: the weights, the eyes, the rest of a download, and an engine that

@@ -45,7 +45,7 @@
 <!-- end back -->
 <!-- docs/PRIVACY.md -->
 <h1>Privacy policy of KarOptimus</h1>
-<p>In force from December 29, 2026. It covers the KarOptimus app for Android, Linux, Windows and macOS (package <code>com.karoptimus.app</code> on Google Play), its command line, and the browser check on karoptimus.com. The same text is at <a href="https://karoptimus.com/privacy.html">karoptimus.com/privacy.html</a>.</p>
+<p>In force from December 30, 2026. It covers the KarOptimus app for Android, Linux, Windows and macOS (package <code>com.karoptimus.app</code> on Google Play), its command line, and the browser check on karoptimus.com. The same text is at <a href="https://karoptimus.com/privacy.html">karoptimus.com/privacy.html</a>.</p>
 <p><strong>In short: KarOptimus has no accounts, no ads and no analytics. No report and no measurement is ever sent to us or to anybody else by the program. What it measures stays on your device until you delete it or share it yourself.</strong></p>
 <p>KarOptimus is a source-available project by Karthikeyan Muthu, free for personal use. "We" means this project. It runs no server of its own.</p>
 <h2>What stays on your device</h2>
@@ -56,11 +56,20 @@
 <tr><td data-label="What">A history of earlier runs</td> <td data-label="Why">to compare today with your device's best day</td> <td data-label="Where it can go">nowhere</td></tr>
 <tr><td data-label="What">A random number for this installation</td> <td data-label="Why">to tell your own runs from others in the history. It's made on your device and says nothing about you</td> <td data-label="Where it can go">it's inside a report that you share</td></tr>
 <tr><td data-label="What">Names of programs that hold much memory</td> <td data-label="Why">to tell you what to close</td> <td data-label="Where it can go">they're inside a report that you share. <code>--no-program-names</code> leaves them out</td></tr>
-<tr><td data-label="What">Questions to the assistant Karo and its answers</td> <td data-label="Why">Karo is a language model that runs on your own device</td> <td data-label="Where it can go">nowhere</td></tr>
+<tr><td data-label="What">Questions to the assistant Karo and its answers, also the ones that it reads aloud</td> <td data-label="Why">Karo is a language model that runs on your own device, and so is its voice</td> <td data-label="Where it can go">nowhere</td></tr>
 <tr><td data-label="What">What you do in AI Studio: chats, photos, recordings and texts that you open, pictures and clips that you make</td> <td data-label="Why">the models there run on your own computer too. Chats and texts are gone when you close their tab. Pictures and clips lie in the folder of the app for 7 days, and longer only if you save them</td> <td data-label="Where it can go">nowhere, unless you save or share something yourself</td></tr>
 <tr><td data-label="What">What you say into the microphone</td> <td data-label="Why">to turn it into text for the field where you tapped the microphone. A program on your own device does that. The sound is only ever in the memory and never becomes a file, and it's gone as soon as the text is there</td> <td data-label="Where it can go">nowhere</td></tr>
 </tbody></table></div>
 <p>A report never holds your name, your user name, the name of your computer, a serial number, a location or a list of your files.</p>
+<h2>The first setup, once</h2>
+<p>When you open the app for the first time on Wi-Fi or a cable, it fetches what Karo needs, without a question. Meanwhile the badge says <strong>Setting up your experience…</strong> with its progress:</p>
+<ul>
+<li><strong>Karo's base brain,</strong> a language model of 1.3 or 2.5 GB, whichever suits your device</li>
+<li><strong>Karo's voice</strong> for English and Hindi, 93 MB</li>
+<li><strong>The ear for the microphone,</strong> made for English, 33 to 265 MB, and on a PC the small engine that runs it</li>
+</ul>
+<p>Every file has to match the SHA-256 that stands in our code, or it's thrown away. On mobile data, or a line that your system calls metered, nothing is fetched until you tap <code>Download on mobile data</code>. In offline mode, or without enough room on the drive, nothing is fetched at all. <code>Cancel</code> stops a download, and what you cancel or remove never comes back by itself. These downloads carry nothing about you, but the servers see the address of your line, like every website.</p>
+<p>After that, Karo, its voice and the microphone need no internet. The badge turns green and says <strong>0 bytes sent online</strong>, and the test NIC-05 behind it counts the connections of the AI while it works.</p>
 <h2>Which connections the program makes</h2>
 <p>Whoever answers a connection sees the internet address of your line, as with every website. We never see it. The program sends no report, no measurement and no identifier with any of them.</p>
 <div class="scroll"><table class="stack">
@@ -70,8 +79,9 @@
 <tr><td data-label="When">Only if you start the tests of the network or the long check</td> <td data-label="What">A public file, the source code of NumPy 2.0.0, is loaded and its checksum compared (NIC-01, NIC-02)</td> <td data-label="To whom"><code>pypi.org</code> and <code>files.pythonhosted.org</code></td> <td data-label="How to avoid it">don't start these tests, or use offline mode</td></tr>
 <tr><td data-label="When">Only if you start the tests of the network or the long check</td> <td data-label="What">Small echo requests to your own router (NIC-03)</td> <td data-label="To whom">your router, at home</td> <td data-label="How to avoid it">don't start these tests, or use offline mode</td></tr>
 <tr><td data-label="When">Only if you start the tests of the network or the long check</td> <td data-label="What">One connection that is opened and closed again without content. It's a planted fault: the program must notice its own connection (NIC-05)</td> <td data-label="To whom"><code>www.cloudflare.com</code></td> <td data-label="How to avoid it">don't start these tests, or use offline mode. There the fault is planted without a packet</td></tr>
+<tr><td data-label="When"><strong>Once by itself</strong>, in the first setup of the app on Wi-Fi</td> <td data-label="What">Karo's language model, Karo's voice and the model for the microphone. Their SHA-256 is compared before they're used</td> <td data-label="To whom"><code>huggingface.co</code> and its storage servers. On a PC also <code>github.com</code>, for the engine of the microphone</td> <td data-label="How to avoid it">the switch "Offline mode" in the app before you go on Wi-Fi, or <code>Cancel</code></td></tr>
 <tr><td data-label="When">Only after you tap <code>Get</code>, or type that you want a model</td> <td data-label="What">The files of the model. Their SHA-256 is compared before they're used</td> <td data-label="To whom"><code>huggingface.co</code> and its storage servers</td> <td data-label="How to avoid it">don't download a model</td></tr>
-<tr><td data-label="When">Only on a PC, with the first <code>Get</code> of a model for pictures, clips, recordings or the microphone</td> <td data-label="What">The engine that runs it: stable-diffusion.cpp or whisper.cpp, an exact release whose SHA-256 is compared</td> <td data-label="To whom"><code>github.com</code> and its storage servers</td> <td data-label="How to avoid it">don't get such a model</td></tr>
+<tr><td data-label="When">Only on a PC, with the first model for pictures, clips, recordings or the microphone</td> <td data-label="What">The engine that runs it: stable-diffusion.cpp or whisper.cpp, an exact release whose SHA-256 is compared</td> <td data-label="To whom"><code>github.com</code> and its storage servers</td> <td data-label="How to avoid it">don't get such a model, and cancel the one for the microphone in the first setup</td></tr>
 <tr><td data-label="When">Only on a PC, when the window is opened for the first time</td> <td data-label="What">Flet, the toolkit of the window, loads its own window program once</td> <td data-label="To whom"><code>github.com</code></td> <td data-label="How to avoid it">use the command line, which needs no window</td></tr>
 </tbody></table></div>
 <p>Some buttons open a page in your own browser: how to share a report, the form for one, "Report a problem" or the page of the project at <code>github.com</code>, or this policy at <code>karoptimus.com</code>. Your browser asks for that page, and the program adds nothing about you or your device to the address.</p>
@@ -90,7 +100,7 @@
 <tbody>
 <tr><td data-label="Permission"><code>INTERNET</code></td> <td data-label="Used for">the connections in the table above, and nothing else</td></tr>
 <tr><td data-label="Permission"><code>ACCESS_NETWORK_STATE</code></td> <td data-label="Used for">to see whether a large download would run over Wi-Fi or cost you money</td></tr>
-<tr><td data-label="Permission"><code>FOREGROUND_SERVICE</code>, <code>FOREGROUND_SERVICE_DATA_SYNC</code></td> <td data-label="Used for">to let a download that you started go on while you use another app</td></tr>
+<tr><td data-label="Permission"><code>FOREGROUND_SERVICE</code>, <code>FOREGROUND_SERVICE_DATA_SYNC</code></td> <td data-label="Used for">to let a download go on while you use another app</td></tr>
 <tr><td data-label="Permission"><code>RECORD_AUDIO</code></td> <td data-label="Used for">to hear what you say after you tap the microphone. Android asks you the first time, and everything else in the app works without it</td></tr>
 </tbody></table></div>
 <p>The app asks for no access to your location, contacts, camera, photos, files or phone number, and it doesn't read an advertising ID. For the data safety form of Google Play this means: no data collected and no data shared.</p>
@@ -99,7 +109,7 @@
 <p>The words appear in the message field. Nothing is sent to an AI before you press <code>Send</code>, and that AI runs on your device too. While your words are written down, the test NIC-05 counts the connections of the program that does it, and the right number is 0.</p>
 <p>You can take the permission back at any time: in the settings of your system, under privacy and microphone.</p>
 <h2>Sharing is up to you</h2>
-<p><code>Share Scrubbed Report (By Hand)</code> saves a file on your computer without the names of your programs, and opens a form at GitHub in your browser. The file isn't attached. Whether you drag it into the form is up to you.</p>
+<p><code>Share Report</code> makes a file without the names of your programs. On a computer it lies in your downloads, and a form at GitHub opens in your browser. The file isn't attached. Whether you drag it into the form is up to you. On a phone it lies in your downloads too, and Android asks you which app may have it. Close that question, and nobody gets it.</p>
 <p>If you give a report to somebody, they can read what is in it. <a href="https://github.com/TheMLEngineer/karoptimus/blob/main/docs/CONTRIBUTE_REPORT.md">How to share a report</a> shows how to look into it first. A report that you post in our public issue tracker is public. If you want it removed, delete it there or ask us to.</p>
 <h2>How long, and how to delete</h2>
 <p>Everything stays until you delete it. On Android, uninstalling the app deletes all its reports, its history and its models, and the app has switched off that Android copies them into a backup. On a PC, uninstalling the program leaves these two folders, which you can delete at any time. On Linux, <code>uninstall.sh</code> also takes away the entry and the icons that the app put into <code>.local/share</code> in your home folder, and with <code>--everything</code> these two folders too:</p>

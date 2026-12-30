@@ -8,6 +8,7 @@ import asyncio
 import contextlib
 import dataclasses
 import datetime
+import json
 import re
 import threading
 import time
@@ -18,6 +19,7 @@ from pathlib import Path
 from app_flet import jobs
 from app_flet.jobs import CANCELLED, InnerJob, Job, Mailbox
 from app_flet.library import (  # noqa: F401 (the window takes NoRoom here)
+    PARTS,
     REFERENCE,
     Library,
     NoRoom,
@@ -31,18 +33,20 @@ from app_flet.workspace import Desk, Tab
 from karoptimus.adapters import here
 from karoptimus.engine import atomic, bundle, diagnostics, glance, matcher, scheduler, setup, spill
 from karoptimus.engine.diagnostics import engine_is_here, install_line  # noqa: F401 (the window takes them here)
-from karoptimus.engine.gpu_lease import CardNotFree
+from karoptimus.engine.gpu_lease import IDLE_S, CardNotFree
 from karoptimus.engine.history import default_path
-from karoptimus.karo import persona, session, teacher, tts
+from karoptimus.engine.room import enough_for
+from karoptimus.karo import persona, session, teacher, voice
 from karoptimus.karo.egress import ZeroEgressViolationError
 from karoptimus.karo.worker import WorkerDied, WorkerError
 from karoptimus.registry import load as registry
-from karoptimus.registry.help import installed_help, installed_reasons
+from karoptimus.registry.help import for_device, form_factor, installed_help, installed_reasons
 from karoptimus.registry.models import installed_companions, installed_models
 from karoptimus.report import html
 from karoptimus.runtimes import dictation
 
 WHOLE = ("L1_SMOKE", "L3_SOAK", "L4_BURN_IN")       # a report of one part doesn't say which AI fits
+NO_VOICE = "Karo's voice isn't here yet. Get it in Settings, under Karo Voice & Storage."
 OFFLINE = "Offline mode is on, so nothing is fetched. Its switch is in the settings."
 WHY_NOT = {"no_room": "{title} isn't fetched: {detail}.",
            "metered": "{title} waits, because you aren't on Wi-Fi any more. Tap Get there, and it goes on.",
@@ -74,11 +78,13 @@ class Control:
                  heavy_write_gb: Callable[[], float | None] = here.heavy_write_gb, timers: Callable | None = None,
                  this_machine: Callable[[], str] = here.system.processor, library: Callable[..., Library] = Library,
                  desk: Callable[..., Desk] = Desk, talk: Callable[..., Talk] = Talk,
+                 speak: Callable[..., voice.Voice] = voice.Voice,
                  look_at_ram: Callable[[float | None], spill.RamLook | None] = _look_at_ram):
         self._catalog = registry.installed()
         self._part_of = {test["id"]: test["part"] for test in self._catalog["tests"]}
         self._help_of = {test["id"]: test["help_code"] for test in self._catalog["tests"]}
         self.parts = list(dict.fromkeys(self._part_of.values()))
+        self._rules: tuple | None = None        # the open report, and the catalog that it was judged with
         self.state, self.mail = State({test["id"]: {"name": registry.human_name(test), "part": test["part"],
                                                     "technical": test["name"]}
                                        for test in self._catalog["tests"]}), Mailbox()
@@ -107,8 +113,14 @@ class Control:
         self._this_machine = this_machine
         place, speeds = self._folder.parent, Speeds(self._folder.with_name("speeds.json"))
         self.library = library(self._models, speeds, self.mail.put, place / "own_models.json", metered=self._metered)
-        self.desk = desk(self._models, place / "made", speeds, self._taken)
+        self.desk = desk(self._models, place / "made", speeds, self._taken, resting=self.library.resting)
         self.talk = talk(self.library, self._models, lambda: self.state.working is not None)
+        self._speak, self._mouth = speak, None
+        self._kit: dict[str, int] = {}          # what the first setup fetches, with its bytes
+        self._broken: set[str] = set()
+        self._declined_file = self._folder.with_name("declined.json")
+        self.state.language, self.state.replies = voice.saved(place)
+        self.talk.hindi = self.state.language == voice.g2p.HINDI
 
     def part_named(self, letters: str) -> str | None:
         """"COOL" is how Pulse says "Cooling"."""
@@ -200,6 +212,7 @@ class Control:
         self.library.pause()                # a download would falsify the numbers. It goes on afterwards
         try:
             await self.talk.leave()
+            await self.fall_silent()
             await self.unload()             # the run would end them anyway. This way they go politely
             await self.desk.free_all()
             self._job = jobs.start(arguments, self.mail.put, self._command)
@@ -249,7 +262,72 @@ class Control:
     def get(self, name: str, metered_ok: bool = False) -> None:
         if self.state.offline:
             raise ValueError(OFFLINE)
+        self._decline(name, False)
+        self._broken.discard(name)
+        self._kit.pop(name, None)               # wanted by a person now, so it also tells them what goes wrong
         self.library.get(name, metered_ok)
+
+    def cancel_get(self, name: str) -> None:
+        self._decline(name, True)
+        self._kit.pop(name, None)
+        self.library.cancel(name)
+
+    # ---- The first setup: Karo's parts come by themselves, once ----
+
+    def _declined(self) -> set[str]:
+        """What the person has cancelled or uninstalled. It never comes back by itself."""
+        try:
+            return set(json.loads(self._declined_file.read_text(encoding="utf-8")))
+        except (OSError, ValueError, TypeError):
+            return set()
+
+    def _decline(self, name: str, wanted: bool) -> None:
+        if name in self.karo_names() or name in PARTS:
+            now = self._declined()
+            if (name in now) != wanted:
+                atomic.write(self._declined_file, json.dumps(sorted(now | {name} if wanted else now - {name})) + "\n")
+
+    def missing(self) -> list[str]:
+        """Of Karo's mind, his voice and his ear, the ones that this device can run and doesn't have."""
+        wanted = [self.known_karo_model()[0], voice.NAME, *([self.talk.model] if self.talk.possible else [])]
+        declined = self._declined() | self._broken
+        return [name for name in wanted if name in self.library.entries and name not in declined
+                and self.library.can_open(name) and not self.library.is_ready(name)]
+
+    def set_up(self, metered_ok: bool = False) -> None:
+        """Fetches what's missing without a question, on a line that costs nothing and with room to spare. Otherwise
+        nothing happens, and the buttons are where they always were. It asks the system, so it belongs in a thread."""
+        state, missing = self.state, self.missing()
+        fetches = {name: self.library.to_fetch(name) for name in missing if not self.library.getting(name)}
+        state.setup_waits = False
+        if state.offline or not fetches:
+            return
+        if self._metered() and not metered_ok:
+            state.setup_waits = True
+            return
+        folder = self._models()
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            if enough_for(folder, sum(fetches.values())):
+                return
+        except OSError:                 # a drive that can't be written. The first Get says it in words
+            return
+        self._kit |= fetches
+        for name in fetches:
+            self.library.get(name, metered_ok)
+
+    def fetching(self) -> tuple[bool, float] | None:
+        """Is it the first setup, and how far is all of it? None: nothing is on its way."""
+        queue = [one for one in self.library.queue if not one.cancelled]
+        if not queue:
+            self._kit = {}
+            return None
+        if kit := [one for one in queue if one.name in self._kit]:
+            size = sum(self._kit.values())
+            left = sum(max(0.0, self._kit[one.name] * (1 - one.share)) for one in kit)
+            return True, 1 - left / size if size else 0.0
+        size = sum(one.size for one in queue)
+        return False, sum(one.at for one in queue) / size if size else 0.0
 
     def open_model(self, name: str) -> Tab:
         tab = self.desk.open(self.library.entries[name])
@@ -267,15 +345,17 @@ class Control:
         entry = self.library.entries[name]
         if name in dictation.ENTRIES:
             await self.talk.leave()
+        if name in voice.ENTRIES:
+            await self.fall_silent()
         if name in self.karo_names() and self._talk:
             await self.unload()
         await self.close_tab(name)
         self.library.cancel(name)
         freed = await asyncio.to_thread(self.library.delete, name)
         self._karo_model = None
-        self.state.message = (f"{title_of(entry)} is no longer on the list. Your file is where it was."
-                              if "path" in entry else
-                              f"{title_of(entry)} is uninstalled. {told_size(freed)} are free again.")
+        self._decline(name, True)
+        self.state.toasts.append(f"{title_of(entry)} is off the list." if "path" in entry else
+                                 f"Uninstalled. {told_size(freed)} are free again.")
 
     def cancel(self) -> None:
         if self._job and self.state.working and not self.state.working.cancelling:
@@ -287,6 +367,7 @@ class Control:
         """Only phones call this. Android slows down an app that nobody sees, so the speeds of a run would be wrong.
         Then no verdict is better than a wrong one. A download goes on. The microphone never does."""
         self.talk.cancel()
+        self.hush()
         working = self.state.working
         if working and not working.cancelling:
             working.left = True
@@ -344,14 +425,21 @@ class Control:
         self._karo_model = None
         name, status = letter["name"], letter["status"]
         title = self.library.entries[name].get("name", name)
-        if status in WHY_NOT:
+        if status == "ok" and title in self.state.message:
+            self.state.message = ""             # what went wrong with it before is over
+        if status == "corrupt":
+            self._broken.add(name)              # not fetched again and again by itself. A tap on Get still does
+        if status != "ok" and name in self._kit:
+            del self._kit[name]                 # nobody asked for it by hand, so nobody is bothered. It's tried again
+            self.state.setup_waits = status == "metered"
+        elif status in WHY_NOT:
             self.state.message = WHY_NOT[status].format(title=title, detail=_plain(letter["detail"]).rstrip("."))
         elif status == "ok" and name in dictation.ENTRIES:
-            if self.state.space == "health":        # the other two show it where the person asked for it
-                self.state.message = "The microphone is ready. It stands beside the message field."
+            self.state.toasts.append("The microphone is ready.")
+        elif status == "ok" and name in voice.ENTRIES:
+            self.state.toasts.append("Karo's voice is ready.")
         elif status == "ok" and self.state.space != "studio":
-            self.state.message = f"{title} is ready." if name in self.karo_names() else \
-                f"{title} is ready. Open it in AI Studio."
+            self.state.toasts.append(f"{title} is ready.")
 
     def _on_piece(self, letter: dict) -> None:
         if self.state.asking and self.state.chat:
@@ -395,10 +483,18 @@ class Control:
         state.opened, state.bundle, state.chat = opened, path, []
         state.only_status, state.words, state.egress = "all", "", None
         self._end_talk()
-        if opened.report["run"]["level"] in WHOLE and self._from_here(opened.report) and (
-                state.mine is None or opened.report["run"]["started_utc"] >= state.mine.report["run"]["started_utc"]):
-            state.mine, self._mine_at = opened, path
+        if opened.report["run"]["level"] in WHOLE and self._from_here(opened.report):
+            if (state.mine is None
+                    or opened.report["run"]["started_utc"] >= state.mine.report["run"]["started_utc"]):
+                state.mine, self._mine_at = opened, path
             self.find_ai()
+
+    def rules(self) -> dict[str, dict]:
+        """The catalog that the open report was judged with, by the code of a test."""
+        opened = self.state.opened
+        if self._rules is None or self._rules[0] is not opened:
+            self._rules = opened, {test["id"]: test for test in registry.read_catalog(opened.catalog)["tests"]}
+        return self._rules[1]
 
     def _from_here(self, report: dict) -> bool:
         """A report of a friend says nothing about what fits this machine."""
@@ -453,10 +549,16 @@ class Control:
         path = await asyncio.to_thread(self.page)
         await asyncio.to_thread(webbrowser.open, path.resolve().as_uri())
 
+    def _helps(self) -> dict[str, dict]:
+        """The help texts in the words for the device that the open report is about."""
+        return for_device(installed_help(), form_factor(self.state.report["machine"]))
+
     def to_do(self) -> list[tuple[dict, dict]]:
         """Each FAIL and each NOTE with its meaning and what to do about it, the worst first."""
-        tests = self.state.report["tests"] if self.state.report else []
-        codes, helps = self._help_of, installed_help()
+        if not self.state.report:
+            return []
+        tests = self.state.report["tests"]
+        codes, helps = self._help_of, self._helps()
         return [({"name": test["id"], "part": ""} | self.state.known.get(test["id"], {}) | test,
                  helps[codes[test["id"]]])
                 for status in ("FAIL", "NOTE") for test in tests
@@ -471,8 +573,9 @@ class Control:
         suspect = report["verdict"].get("suspect")
         first = next((test["id"] for status in ("FAIL", "NOTE") for test in report["tests"]
                       if test["status"] == status), None)
-        code = suspect if suspect in installed_help() else codes.get(first)
-        return (code, installed_help()[code]) if code else None
+        helps = self._helps()
+        code = suspect if suspect in helps else codes.get(first)
+        return (code, helps[code]) if code else None
 
     @property
     def place(self) -> str:
@@ -587,32 +690,29 @@ class Control:
             self._karo_model = self.karo_model()
         return self._karo_model
 
-    def set_tone(self, name: str) -> None:
-        """From the next answer on, and also after a new start of the window."""
-        persona.save(self._folder.parent, name)
-        self.state.tone = name
-
-    async def ask(self, question: str) -> None:
+    async def ask(self, question: str, by_mic: bool = False) -> None:
+        """`by_mic`: the question was spoken, so the answer is too, unless the settings say something else."""
         state = self.state
         if not state.opened:
             raise ValueError("Karo talks about a health report. Run a Quick Check first.")
         if not question.strip():
             return
         if key := teacher.which(question):
-            return self.teach(key)
+            return self.teach(key, by_mic)
         self._is_free()
         state.asking, state.message = True, ""
         state.chat += [Line("you", question.strip()), Line("karo", "")]
+        mouth = self._open_mouth(by_mic)
         try:
             await self.desk.free_all()
-            reply = await asyncio.to_thread(self._ask, question.strip())
+            # A sentence is said as soon as its numbers are checked. A phone has no power for both at once.
+            live = mouth if here.system.PROCESSES else None
+            reply = await asyncio.to_thread(self._ask, question.strip(), live.say if live else lambda piece: None)
+            if mouth and not live:
+                mouth.say(reply.text)
             self.deliver()          # the last pieces
             state.chat[-1].text, state.chat[-1].warning = reply.text, reply.warning()
             state.egress, state.karo_gb = self._talk.proof().document(), self._talk.arbiter.held_gb()
-            if state.voice:
-                spoken = await asyncio.to_thread(tts.speak, reply.text, "auto")
-                if spoken.engine is None:
-                    state.message, state.voice = "No speech program is installed, so Karo stays silent.", False
         except (WorkerDied, WorkerError, FileNotFoundError, CardNotFree) as error:
             state.chat[-1] = Line("note", str(error))
             state.karo_gb = 0.0
@@ -621,8 +721,73 @@ class Control:
             state.egress = self._talk.proof().document()
         finally:
             state.asking = False
+            if mouth:
+                mouth.done()
 
-    def teach(self, key: str) -> None:
+    # ---- Karo's voice ----
+
+    def _open_mouth(self, by_mic: bool) -> voice.Voice | None:
+        """For one answer. Whatever was still being said ends, because nobody listens to two answers."""
+        self.hush()
+        if not voice.wanted(self.state.replies, by_mic, self.state.voice):
+            return None
+        self._mouth = self._speak(self.state.language, self._models(), self.library.is_ready(voice.NAME),
+                                  resting=self.library.resting)
+        self.state.speaking = True
+        return self._mouth
+
+    def hush(self) -> None:
+        """At once, in the middle of a word. Its threads and its worker end by themselves."""
+        if self._mouth:
+            self._mouth.stop()
+        self.state.speaking = False
+
+    async def fall_silent(self) -> None:
+        """The same, and back only when nothing of it runs any more."""
+        self.hush()
+        if self._mouth:
+            await asyncio.to_thread(self._mouth.wait, 5)
+
+    def look_at_voice(self) -> bool:
+        """Has it come to its end? True if the window should draw that."""
+        mouth, state = self._mouth, self.state
+        if mouth is None or mouth.speaking:
+            return False
+        self._mouth, state.speaking = None, False
+        proof = mouth.proof()
+        if proof.status == "FAIL":
+            state.egress = proof.document()
+        if mouth.error and not mouth.stopped:
+            state.message = f"Karo's voice stopped: {_plain(str(mouth.error)).rstrip('.')}. The answer stands here."
+        elif state.voice and not mouth.heard and not mouth.stopped:
+            state.message, state.voice = NO_VOICE, None
+        return True
+
+    def tap_speaker(self) -> None:
+        """On: the last answer is read aloud, and those that follow. While it speaks, a tap ends it."""
+        state = self.state
+        if state.speaking or voice.wanted(state.replies, False, state.voice):
+            state.voice = False if state.replies == voice.ALWAYS else None
+            return self.hush()
+        state.voice = True
+        if not state.asking and (last := next((line.text for line in reversed(state.chat) if line.who == "karo"), "")):
+            self._say(last)
+
+    def _say(self, text: str, by_mic: bool = False) -> None:
+        if mouth := self._open_mouth(by_mic):
+            mouth.say(text)
+            mouth.done()
+
+    def set_voice(self, language: str | None = None, replies: str | None = None) -> None:
+        state = self.state
+        language, replies = language or state.language, replies or state.replies
+        voice.save(self._folder.parent, language, replies)
+        state.language, state.replies, state.voice = language, replies, None
+        self.talk.hindi = language == voice.g2p.HINDI
+        if replies == voice.MUTED:
+            self.hush()
+
+    def teach(self, key: str, by_mic: bool = False) -> None:
         """A lesson from the open report. It's there at once, because no model takes part."""
         state = self.state
         if not state.opened:
@@ -630,15 +795,38 @@ class Control:
         found = self.found if state.is_mine else None
         lesson = teacher.teach(key, state.report, state.opened.telemetry, installed_help(), state.tone, found)
         state.chat += [Line("you", lesson.title), Line("karo", lesson.text, lesson=lesson)]
+        self._say(lesson.text, by_mic)
 
-    def _ask(self, question: str):
+    def _ask(self, question: str, aloud: Callable[[str], None]):
         if self._talk is None:
             name, path = self.karo_model()
             if path is None:
                 raise FileNotFoundError(f"{name} isn't here yet. Tap Get first.")
             self._talk = self._new_session(self.state.opened, path, watch_me=False)
         self._talk.tone = self.state.tone
-        return self._talk.ask(question, lambda piece: self.mail.put({"kind": "piece", "text": piece}))
+
+        def said(piece: str) -> None:
+            self.mail.put({"kind": "piece", "text": piece})
+            aloud(piece)
+        with self.library.resting("karo"):
+            return self._talk.ask(question, said)
+
+    def idle_told(self) -> str:
+        """What the arbiter of the card counts for our AIs in this moment, for the engineering proof."""
+        held = [self.state.karo_gb, *(tab.held_gb for tab in self.desk.tabs)]
+        his = self._talk is not None and self._talk.arbiter.pid is not None
+        busy = his or any(tab.loaded or tab.busy for tab in self.desk.tabs)
+        now = "0 MB" if not busy else "loaded, size unknown" if None in held else f"{sum(held):.1f} GB"
+        return (f"Memory held by an AI right now: {now}. GPULeaseArbiter ends every worker after "
+                f"{IDLE_S:.0f} quiet seconds and before each check, so idle means 0 MB.")
+
+    async def release_memory(self) -> None:
+        """All that an AI holds, politely. For a phone that shows another app now."""
+        if self.state.working:
+            return                              # a run has freed everything before it began
+        await self.fall_silent()
+        await self.unload()
+        await self.desk.free_all()
 
     async def unload(self) -> None:
         if self._talk:
@@ -666,6 +854,9 @@ class Control:
     def close(self) -> None:
         """The window closes. Nothing of us may stay behind on the card."""
         self.talk.close()
+        self.hush()
+        if self._mouth:
+            self._mouth.wait(5)
         self.library.close()
         self.library.go_on()
         if self._job:

@@ -2,6 +2,8 @@
 card. Nothing is downloaded and no real model runs. That's what `pytest -m live` and tools/gui_smoke.py are for."""
 
 import asyncio
+import contextlib
+import dataclasses
 import json
 import re
 import threading
@@ -17,14 +19,15 @@ from test_worker import new_worker
 
 from app_flet import workspace
 from app_flet.control import Busy
-from app_flet.library import FILTERS, UNFILTERED, Library, Speeds, size_of
-from app_flet.state import DISCOVER
+from app_flet.library import FILTERS, REFERENCE, UNFILTERED, Library, Speeds, size_of
+from app_flet.state import DEVICE, DISCOVER
 from app_flet.workspace import Desk, harmless, pieces, plain, save_picture
 from karoptimus.engine import gpu_lease, kinds
 from karoptimus.engine.gguf_meta import WrongModel
 from karoptimus.engine.gpu_lease import born
+from karoptimus.karo import voice
 from karoptimus.karo.worker import WorkerError
-from karoptimus.runtimes import manager, session
+from karoptimus.runtimes import dictation, manager, session
 
 SMALL = ENTRIES["qwen2.5-0.5b-instruct-q4_k_m"]
 
@@ -96,6 +99,26 @@ def test_what_runs_smoothly_and_what_may_run_slowly(window, demo):  # noqa: F811
     assert not {one.name for one in fit} & {one.name for one in slow}
     assert all(one.best_for.startswith("Best for") and one.licence and one.size_gb > 0 for one in [*fit, *slow])
     assert slow == sorted(slow, key=lambda one: one.needs_gb)
+
+
+@pytest.mark.parametrize("speed_was_measured", [True, False])
+def test_a_phone_sees_its_models_right_after_a_quick_check(window, demo, speed_was_measured):  # noqa: F811
+    """16 GB, 85%, not plugged in. In version 1.2.4 this page said "First a Quick Check" for ever."""
+    window.open(demo)
+    report = json.loads(json.dumps(window.state.mine.report))
+    report["machine"] |= {"gpus": [], "ram_gb": 16.0}
+    values = {"RAM-05": {"free_gb": 5.15}, "RAM-04": {"measured_gb_s": 31.0} if speed_was_measured else {}}
+    told = [{**test, "metrics": []} for test in report["tests"] if test["id"] not in (*values, "AI-01", "VRAM-01")]
+    told += [{**told[0], "id": name, "metrics": [{"name": key, "value": value, "unit": "x"}
+                                                 for key, value in found.items()]} for name, found in values.items()]
+    window.state.match, window.state.mine = None, dataclasses.replace(window.state.mine, report=report | {
+        "tests": told})
+    window.find_ai()
+    fit, slow = window.library.discover(window.found, where=window.where)
+    assert {"qwen3-1.7b-q4_k_m", REFERENCE} <= {one.name for one in fit}
+    assert slow and not {one.name for one in fit} & {one.name for one in slow}
+    assert all(one.pace == "Speed after first use" for one in fit)
+    assert speed_was_measured or not any("tok/s" in one.pace for one in [*fit, *slow] if one.kind != "audio")
 
 
 def test_no_model_is_hidden_because_it_is_large_or_slow(window, demo):  # noqa: F811
@@ -250,7 +273,7 @@ def test_news_of_a_download_become_words(window):  # noqa: F811
     assert window.state.message == "SDXL 1.0 arrived damaged, so it was thrown away. Tap Get to fetch it again."
     window.mail.put({"kind": "got", "name": SDXL["id"], "status": "ok", "detail": ""})
     window.deliver()
-    assert window.state.message == "SDXL 1.0 is ready. Open it in AI Studio."
+    assert window.state.toasts == ["SDXL 1.0 is ready."] and window.state.message == ""     # the old trouble is over
 
 
 # ---- My Models ----
@@ -428,10 +451,10 @@ def test_what_goes_wrong_is_told_in_words(desk, tmp_path):
     board, ear = desk.open(SDXL), desk.open(WHISPERS)
     assert not asyncio.run(desk.draw(board, "memory")) and "smaller model" in board.error
     assert not asyncio.run(desk.listen(ear, tmp_path / "notes.txt")) and ".wav" in ear.error
-    assert plain(WorkerError("too little memory free for it")).startswith("This computer has too little memory")
+    assert plain(WorkerError("too little memory free for it")).startswith(f"This {DEVICE} has too little memory")
     assert plain(WorkerError("")) == "WorkerError"
     assert plain(WorkerError("DoesNotFit: the chat alone needs 3 GB of main memory, and only 1 GB are free now")
-                 ).startswith("This computer has too little memory")
+                 ).startswith(f"This {DEVICE} has too little memory")
 
 
 def test_closing_a_tab_and_deleting_its_model(window, desk, tmp_path):  # noqa: F811
@@ -444,7 +467,7 @@ def test_closing_a_tab_and_deleting_its_model(window, desk, tmp_path):  # noqa: 
     worker = board.room.arbiter.pid
     asyncio.run(window.uninstall(SDXL["id"]))
     assert born(worker) is None and desk.tabs == [] and window.state.studio == DISCOVER and not gpu_lease.loaded()
-    assert window.library.installed() == [] and "is uninstalled" in window.state.message
+    assert window.library.installed() == [] and "Uninstalled" in window.state.toasts[-1]
     assert not [path for path in (tmp_path / "models").rglob("*") if path.is_file()]
     fit, slow = window.library.discover({"candidates": [], "companions": [], "fast_memory_free_gb": 1.0})
     assert (fit, slow) == ([], []) and not window.library.is_ready(SDXL["id"])          # so its card says Get again
@@ -485,8 +508,12 @@ def test_old_pictures_go_and_new_ones_stay(desk, monkeypatch):
 
 def test_the_words_on_the_shield_are_measured():
     """"0 bytes sent online" stands on every workspace, so it has to come from the proof and not from a wish."""
-    text = (ROOT / "app_flet" / "studio.py").read_text(encoding="utf-8")
-    assert "0 bytes sent online" in text and re.search(r"egress", text) and workspace.KEEP_DAYS == 7
+    badge = (ROOT / "app_flet" / "space.py").read_text(encoding="utf-8")
+    assert "0 bytes sent online" in badge and 'proof["status"] != "OK"' in badge and workspace.KEEP_DAYS == 7
+    for file in ("studio.py", "karo.py"):
+        text = (ROOT / "app_flet" / file).read_text(encoding="utf-8")
+        assert "0 bytes sent online" not in text
+        assert re.search(r"shield\.show\(.*fetching\(\), (proof|state\.egress)", text)
 
 
 def test_what_the_app_asks_for_never_pushes_the_first_answer_off_the_screen():
@@ -494,3 +521,73 @@ def test_what_the_app_asks_for_never_pushes_the_first_answer_off_the_screen():
     text = (ROOT / "app_flet" / "studio.py").read_text(encoding="utf-8")
     assert "self.calibration.show(asks)" in text
     assert "self.scroll.auto_scroll = not turns, bool(turns) and not asks" in text
+
+
+# ---- Quiet lines, and what My Models leaves out ----
+
+def test_my_models_shows_no_parts_of_the_app(library, tmp_path):
+    for name in (voice.NAME, dictation.BASE, SMALL["id"]):
+        put(library.entries[name], tmp_path / "models")
+    library.look_again()
+    assert [one.name for one in library.installed()] == [SMALL["id"]]
+    assert library.parts_here == sorted([voice.NAME, dictation.BASE])       # for Karo Voice & Storage
+
+
+def slow_line(library):
+    """A download with an open line, until it's told to rest."""
+    opened, closed = threading.Event(), threading.Event()
+
+    def fetch(entry, folder, go_on, say, metered):
+        closed.clear()
+        opened.set()
+        try:
+            while True:
+                go_on()
+                time.sleep(0.002)
+        finally:
+            closed.set()
+    library._fetch = fetch
+    library.get(SMALL["id"])
+    assert opened.wait(10)
+    return opened, closed
+
+
+def test_on_a_phone_a_download_lets_go_of_its_line_before_an_ai_works(library):
+    opened, closed = slow_line(library)
+    with library.resting("karo", needed=True):
+        assert closed.is_set() and library.paused and library.getting(SMALL["id"])
+        opened.clear()
+        with library.resting("voice", needed=True):
+            pass
+        assert library.paused and not opened.wait(0.1)          # the outer one still wants quiet
+    assert opened.wait(10) and not library.paused
+    library.cancel(SMALL["id"])
+    ended(library)
+
+
+def test_the_downloads_go_on_after_an_error_and_a_computer_never_pauses(library):
+    opened, _ = slow_line(library)
+    opened.clear()
+    with pytest.raises(WorkerError), library.resting("studio", needed=True):
+        raise WorkerError("it broke")
+    assert opened.wait(10) and not library.paused
+    with library.resting("studio", needed=False):
+        assert not library.paused
+    library.cancel(SMALL["id"])
+    ended(library)
+
+
+def test_the_studio_asks_for_quiet_around_its_work(tmp_path):
+    order = []
+
+    @contextlib.contextmanager
+    def resting(who):
+        order.append(f"{who} rests")
+        yield
+        order.append(f"{who} goes on")
+    room = SimpleNamespace(arbiter=SimpleNamespace(pid=None, held_gb=lambda: 0.0),
+                           proof=lambda: SimpleNamespace(document=lambda: {"status": "OK"}))
+    desk = Desk(lambda: tmp_path, tmp_path / "made", Speeds(tmp_path / "s.json"), resting=resting)
+    tab = workspace.Tab("a", "A", "text", room)
+    asyncio.run(desk._work(tab, "Thinking", lambda: order.append("works")))
+    assert order == ["studio rests", "works", "studio goes on"]

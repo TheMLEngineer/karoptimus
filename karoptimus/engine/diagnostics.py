@@ -16,7 +16,6 @@ from karoptimus.engine.recorder import REMOVED, Filter
 ISSUES = "https://github.com/TheMLEngineer/karoptimus/issues/new"
 REPORT_BUG, SHARE_HARDWARE = f"{ISSUES}?template=bug_report.md", f"{ISSUES}?template=hardware_report.md"
 REPOSITORY = "https://github.com/TheMLEngineer/karoptimus"
-MACHINES, MACHINES_WANTED = 1, 10       # how many have confirmed the marks, this project's own laptop included
 PRIVACY, MAIL = "https://karoptimus.com/privacy.html", "hello@karoptimus.com"
 RELEASE = "https://github.com/TheMLEngineer/karoptimus/releases/download/v{0}/karoptimus-{0}-py3-none-any.whl"
 OURS = ("karoptimus", "app_flet")

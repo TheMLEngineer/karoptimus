@@ -14,6 +14,7 @@ from karoptimus.adapters.shared.engine import Engine
 from karoptimus.engine.downloader import COSTS
 
 EXACT = 16_777_216
+CHARGE_LEAST_PCT = 20       # as in the marks of PWR-01
 COSTLY = ("NIC-01", "NIC-02")       # they fetch 18 MB, and nobody pays for that without being asked
 
 
@@ -73,13 +74,15 @@ class HostChip:
 
 class Phone(Bench):
     name, platform, system = "android", "android", system
-    own_modules = ("storage", "ai", "past")
+    own_modules = ("storage", "ai", "past", "everyday")
     errors_from = "nowhere, because Android shows no app the system log"
     rated_ram = "Android doesn't tell the rated speed of the memory"
     ram_most_gb, ram_least_gb, ram_left_gb, ram_left_share = 2.0, 0.25, 1.1, 0.06      # above the watchdog's 1 GB
     file_gb, chat_tokens = 1.0, 4096
     # With the numbers of a computer these two alone took three and a half minutes at 15 tokens per second
-    quick = {"AI-01": {"tokens": 96, "runs": 2, "warm_up": 16}, "AI-02": {"tokens": 32, "runs": 8}}
+    quick = {"AI-01": {"tokens": 96, "runs": 2, "warm_up": 16}, "AI-02": {"tokens": 32, "runs": 8},
+             "SSD-03": {"mib": 64}}
+    speed_waits = "speed is judged without Battery Saver and from 20% charge on"
     engine_kind, on_card, ai_inside = HostEngine, False, True
     everything = "processor, main memory and storage, without the graphics chip,"
     less = {
@@ -89,7 +92,6 @@ class Phone(Bench):
         "COOL-03": "Android tells an app that it slows down, but not which brake it was and at how many degrees",
         "CPU-01": "Android may take a core away at any moment, so a wrong one is named by its wish only",
         "CPU-05": "Android may take a core away at any moment, so a slow one is named by its wish only",
-        "RAM-05": "Android tells an app only how much of the app's own memory was swapped out",
         "NIC-04": "Android shows an app only its own connections",
         "SYS-02": "Android tells an app only how the app itself ended, and nothing about failing hardware",
         "AI-05": "the model runs on the processor, and the chat has 4,096 tokens at most",
@@ -103,6 +105,12 @@ class Phone(Bench):
 
     def card(self) -> HostChip:
         return HostChip(self)
+
+    def speed_must_wait(self) -> bool:
+        """A phone lives on its battery, so nobody has to plug it in for a verdict."""
+        told = api.battery() or {}
+        charge = told.get("charge_pct")
+        return self.power_saver() is True or (charge is not None and charge < CHARGE_LEAST_PCT)
 
     def ai_memory_gb(self) -> tuple[float, float]:
         return self._free_gb()

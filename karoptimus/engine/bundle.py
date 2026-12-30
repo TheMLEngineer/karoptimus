@@ -38,6 +38,8 @@ ALWAYS = tuple(name for name in ORDER if name not in OPTIONAL)
 FIRST_FORM = ("0.1.0",)
 # Catalogs of these versions forecast a speed for every machine, also for one that no model ever ran on.
 ALWAYS_A_NUMBER = ("1", "2", "3", "4")
+# These offered nothing if their silent estimate was low. Since registry 7 the measured limit has the last word.
+CHOSEN_BY_ESTIMATE = ("5", "6")
 MAX_BYTES = 200_000_000
 GZIP_FROM = 1_000_000    # from this many bytes on, the telemetry is packed with gzip, and never below
 _GZIP_HEAD = b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\xff"    # no name, no time, no system: always these ten bytes
@@ -174,7 +176,8 @@ def _report(files: dict[str, bytes], catalog: dict, lines: list, telemetry: list
 def _match(report: dict, models: bytes) -> dict | None:
     try:
         return matcher.match(report, read_models(models), companions=read_companions(models),
-                             always_a_number=report["run"]["registry_version"] in ALWAYS_A_NUMBER).match
+                             always_a_number=report["run"]["registry_version"] in ALWAYS_A_NUMBER, measured_only=True,
+                             chosen_by_estimate=report["run"]["registry_version"] in CHOSEN_BY_ESTIMATE).match
     except matcher.CannotMatch:
         return None
 

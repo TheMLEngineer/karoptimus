@@ -11,13 +11,17 @@ import time
 from functools import partial
 from types import SimpleNamespace
 
+import flet as ft
 import pytest
 from test_downloader import DATA, get, left, plenty, server  # noqa: F401
-from test_gui_state import demo, pretend, until_done, window  # noqa: F401
+from test_gui_state import demo, pretend, until_done, window, words_of  # noqa: F401
 
-from app_flet import jobs, library
+from app_flet import jobs, lessons, library, look
+from app_flet import karo as karo_face
 from app_flet.control import Control, NoRoom
 from app_flet.jobs import CANCELLED, InnerJob, Job
+from app_flet.main import App
+from app_flet.state import Line
 from karoptimus.cli import main
 from karoptimus.engine.gpu_lease import CardNotFree, GPULeaseArbiter, born, evict, lease_path
 from karoptimus.karo import egress, session, worker
@@ -311,3 +315,184 @@ def test_a_model_that_nobody_can_weigh_is_still_loaded(phone_window):
     phone_window.look_at_karo()
     assert not phone_window.state.karo_loaded and phone_window.state.karo_gb == 0.0
 
+
+
+# ---- Karo's face on a small screen ----
+
+def face_of(window, width):  # noqa: F811
+    app = SimpleNamespace(control=window, page=SimpleNamespace(width=width), does=lambda *_: None,
+                          run=lambda *_: None, proof=lambda: None, uninstall=None, set_up_now=None)
+    return app, karo_face.Karo(app)
+
+
+@pytest.mark.parametrize("width", [320, 390, 599, 600, 1200, 3840])
+def test_the_map_is_never_wider_than_its_card(window, demo, width):  # noqa: F811
+    window.open(demo)
+    app, face = face_of(window, width)
+    face.sync()
+    assert lessons.map_width(app) == min(max(240, width - 72), 680)
+    row = face.map.content.content.controls[1]
+    assert isinstance(row, ft.Row) and row.controls[0].width <= lessons.map_width(app)
+    assert row.controls[0].content.fit == ft.BoxFit.CONTAIN
+
+
+@pytest.mark.parametrize("width", [320, 390, 599, 600, 1200])
+def test_a_card_never_squeezes_its_words_beside_buttons_on_a_phone(window, demo, width, monkeypatch):  # noqa: F811
+    """In version 1.2.4 the words above the download stood one letter a line, beside its ring and Cancel."""
+    window.open(demo)
+    monkeypatch.setattr(karo_face, "engine_is_here", lambda: True)
+    monkeypatch.setattr(window, "known_karo_model", lambda: (session.SMALL, None))
+    app, face = face_of(window, width)
+    face.sync()
+    assert face.get.visible and isinstance(face.get.content, ft.Column if width < 600 else ft.Row)
+    app.page.width = 390 if width >= 600 else 1200          # the window is resized
+    face.sync()
+    assert isinstance(face.get.content, ft.Row if width < 600 else ft.Column)
+    assert any("Get Karo ready" in one for one in words_of(face.get))
+
+
+def test_the_talk_has_the_screen_to_itself(window, demo):  # noqa: F811
+    window.open(demo)
+    _, face = face_of(window, 390)
+    face.sync()
+    assert face.chips.visible and not face.chips.wrap and not face.behind_row.visible and face.voice.visible
+    quiet = [one.opacity for one in face.glows]
+    window.state.chat += [Line("you", "How is it?"), Line("karo", "All is well.")]
+    window.state.asking = True
+    face.sync()
+    assert not face.chips.visible and face.behind_row.visible
+    assert face.based_on.value.startswith("Based on ") and face.based_on.value.endswith(" ›")
+    said = "\n".join(words_of(face.root))
+    assert "From the report" not in said and "PWR-01" not in said
+    assert not any(tone in said for tone in ("Calm", "Direct", "Coach"))
+    assert all(before < one.opacity for before, one in zip(quiet, face.glows, strict=True))
+
+
+@pytest.mark.parametrize("light, low, high", [(False, 0.10, 0.22), (True, 0.05, 0.12)])
+def test_the_glow_is_faint_and_takes_no_tap(window, demo, light, low, high):  # noqa: F811
+    window.open(demo)
+    window.state.light = light
+    _, face = face_of(window, 390)
+    for window.state.asking in (False, True):
+        face.sync()
+        assert all(low <= one.opacity <= high and one.ignore_interactions for one in face.glows)
+    assert face.mic.face.width == face.mic.face.height == 56 and look.SAPPHIRE in face.mic.face.gradient.colors
+
+
+# ---- One window, from a small phone to a large screen ----
+
+SIZES = [(320, 640), (390, 844), (600, 960), (768, 1024), (1200, 800), (1920, 1080), (3840, 2160)]
+
+
+@pytest.fixture
+def app(window, demo):  # noqa: F811
+    window.open(demo)
+    page = SimpleNamespace(on_error=None, width=390, height=844, theme_mode=None, update=lambda: None,
+                           run_task=lambda *_: None, add=lambda *_: None)
+    made = App(page, window)
+    made.show()
+    return made
+
+
+def resize(app, width: int, height: int) -> None:
+    app.page.width, app.page.height = width, height
+    app.fit()
+    assert app.control.state.trouble == "" or not app.trouble_told.visible, app.control.state.trouble
+
+
+@pytest.mark.parametrize(("width", "height"), SIZES)
+def test_the_switch_of_the_studio_has_two_equal_halves_in_the_middle(app, width, height):
+    app.control.show("studio")
+    resize(app, width, height)
+    studio = app.faces["studio"]
+    middle = studio.root.controls[0]
+    assert middle.controls == [studio.two] and middle.alignment == ft.MainAxisAlignment.CENTER
+    halves = {button.width for button in studio.two.buttons.values()}
+    assert len(halves) == 1 and 2 * halves.pop() + 6 <= width - 28
+
+
+def test_a_resized_window_is_drawn_anew_and_a_hair_of_a_change_is_not(app):
+    drawn = []
+    for face in app.faces.values():
+        face.reflow = lambda name=face: drawn.append(name)
+    resize(app, 390, 844)
+    first = len(drawn)
+    for width in (392, 395, 391):
+        resize(app, width, 844)
+    assert len(drawn) == first
+    for width in (610, 780, 1000, 1200, 1400, 1500, 390):       # each step is a new class or far from the last one
+        before = len(drawn)
+        resize(app, width, 844)
+        assert len(drawn) == before + len(app.faces), width
+
+
+def test_a_large_screen_keeps_the_page_in_its_middle(app):
+    """In version 1.2.4 Health stood at the left edge of a window with 1920 points."""
+    assert app.room.content.horizontal_alignment == ft.CrossAxisAlignment.STRETCH
+    assert app.faces["idle"].root.horizontal_alignment == ft.CrossAxisAlignment.CENTER
+
+
+def test_the_places_move_from_the_bottom_to_the_side_and_back(app):
+    for width, side in ((390, False), (800, True), (1200, True), (390, False)):
+        resize(app, width, 844)
+        assert (app.side.visible, app.bottom.visible) == (side, not side)
+        assert (app.side.content is not None, app.bottom.content is not None) == (side, not side)
+    for place in (*app.places.values(), app.gear):              # "AI Studio" in large letters on 320 dp
+        assert place.word.no_wrap and place.word.overflow == ft.TextOverflow.VISIBLE and place.word.size == 11
+
+
+@pytest.mark.parametrize(("width", "height"), SIZES)
+def test_every_space_can_be_drawn_at_every_size(app, width, height):
+    for space in ("health", "studio", "karo"):
+        app.control.show(space)
+        resize(app, width, height)
+    app.faces["result"].sync()
+    assert app.faces["result"].headline.style.size == (26 if width < 600 else 32)
+
+
+def test_a_card_above_the_field_never_hides_the_last_line(app):
+    face, ended = app.faces["karo"], []
+
+    async def to_the_end():
+        ended.append(True)
+    face.to_the_end = to_the_end
+    app.control.state.chat += [Line("you", "How is it?"), Line("karo", "All is well.")]
+    asyncio.run(face.foot_grew(None))
+    assert ended
+    face.scrolled(SimpleNamespace(pixels=10, max_scroll_extent=900))        # somebody reads further up
+    asyncio.run(face.foot_grew(None))
+    assert len(ended) == 1
+    assert face.scroll.controls[0].padding.bottom >= 24
+
+
+# ---- Letters that everybody can read ----
+
+def light_of(color: str) -> float:
+    parts = [int(color[at:at + 2], 16) / 255 for at in (1, 3, 5)]
+    red, green, blue = (one / 12.92 if one <= 0.03928 else ((one + 0.055) / 1.055) ** 2.4 for one in parts)
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+
+def contrast(one: str, other: str) -> float:
+    dark, light = sorted((light_of(one), light_of(other)))
+    return (light + 0.05) / (dark + 0.05)
+
+
+def on(ground: str, color: str, share: float) -> str:
+    """A breath of a colour on a surface."""
+    mixed = [round(int(color[at:at + 2], 16) * share + int(ground[at:at + 2], 16) * (1 - share)) for at in (1, 3, 5)]
+    return "#" + "".join(f"{part:02x}" for part in mixed)
+
+
+@pytest.mark.parametrize("look_on", [0, 1])
+def test_every_word_stands_out_from_its_ground(look_on):
+    """4.5 to 1 is what WCAG asks for."""
+    colors = look.themes()[look_on].color_scheme
+    grounds = (colors.surface, colors.surface_container_low, colors.surface_container_high)
+    words = (colors.on_surface, colors.on_surface_variant, colors.primary, colors.secondary, colors.tertiary,
+             colors.error)
+    faint = [(word, ground, round(contrast(word, ground), 2)) for word in words for ground in grounds
+             if contrast(word, ground) < 4.5]
+    pills = [word for word in words[1:] if contrast(word, on(colors.surface_container_low, word, 0.14)) < 4.5]
+    assert not faint and not pills
+    assert contrast(colors.on_primary, colors.primary) >= 4.5

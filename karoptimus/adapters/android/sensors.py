@@ -13,17 +13,17 @@ from karoptimus.engine.telemetry import Look, Source
 from karoptimus.engine.watchdog import Reading
 
 PROC = Path("/proc")
-LIGHT, CRITICAL = 1, 4      # PowerManager.THERMAL_STATUS_...: 0 none, 1 light, 2 moderate, 3 severe, 4 critical
+MODERATE, CRITICAL = 2, 4   # PowerManager.THERMAL_STATUS_...: 0 none, 1 light, 2 moderate, 3 severe, 4 critical
 SEVERE_HEADROOM = 1.0       # the forecast says: severe throttling
 HEAT_EVERY_S = api.HEAT_EVERY_S * 1.02      # the beat may come a hair early, and then it still is ten seconds
 MACHINE_EVERY_S = 0.5       # each look asks another program of the system
 
 
 def read_heat(headroom: float | None, state: int | None) -> list[str] | None:
-    """Is the phone holding itself back? None if it tells neither."""
+    """Is the phone holding itself back? None if it tells neither. Light is only a warm phone: nobody notices it."""
     if headroom is None and state is None:
         return None
-    return ["THERMAL"] if (state or 0) >= LIGHT or (headroom or 0) >= SEVERE_HEADROOM else []
+    return ["THERMAL"] if (state or 0) >= MODERATE or (headroom or 0) >= SEVERE_HEADROOM else []
 
 
 def read_faults(told: str) -> int:

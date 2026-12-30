@@ -8,10 +8,13 @@ from typing import TYPE_CHECKING
 import flet as ft
 
 from app_flet import look
+from app_flet.library import told_size
 from app_flet.space import LICENSE, ON_PHONE, SHARE
-from app_flet.state import ALL, DEVICE, LEVELS
+from app_flet.state import ALL, DEVICE, KIND, LEVELS, on_this
+from app_flet.studio import Action
 from karoptimus import __version__
-from karoptimus.engine import diagnostics, kinds, reference, scheduler
+from karoptimus.engine import diagnostics, kinds, reading, reference, scheduler
+from karoptimus.karo import voice
 from karoptimus.registry.help import installed_reasons
 from karoptimus.report import curves
 
@@ -30,7 +33,8 @@ JOBS = {"pulse": ("Startup Pulse", f"30 seconds. Is this {DEVICE} as good as on 
         "deep": ("Deep check", "Cooling and memory, up to an hour"),
         "notify": ("Notifications", "Smart tells you about a new problem at once")}
 PLANTED = "Before the first test, one fault of each kind was planted, and the detector had to find all of them"
-GATE = ("A check only starts while the computer is plugged in and idle. Otherwise it waits for another time.")
+GATE = (f"A check only starts while the {DEVICE} is {'' if KIND == 'desktop' else 'plugged in and '}idle. Otherwise it "
+        "waits for another time.")
 PHONE = "Android lets no app do this by itself. KarOptimus tells you what is due when you open it."
 NETWORK = ("Each check asks two public servers for the time, unless offline mode is on. The network tests load a "
            "public file. No report, no question and no picture is ever sent.")
@@ -38,6 +42,11 @@ KEYS = (("Health, AI Studio, Karo", "Ctrl or ⌘ + 1, 2, 3"), ("Run Quick Check"
         ("Talk to an AI, and done", "Ctrl or ⌘ + D"), ("Open a report", "Ctrl or ⌘ + O"), ("Settings", "Ctrl or ⌘ + ,"))
 CURVES = {"cpu": "#2997ff", "gpu0": "#ff8a4c", "gpu1": "#00c49f", "machine": "#e0a526"}
 CURVES_LIGHT = {"cpu": "#0071e3", "gpu0": "#d65a18", "gpu1": "#00856b", "machine": "#a06f00"}
+
+
+WHEN = {voice.WHEN_ASKED_ALOUD: "Karo speaks when you speak, and stays quiet when you type.",
+        voice.ALWAYS: "Karo reads every answer aloud.",
+        voice.MUTED: "Karo stays quiet until you tap the loudspeaker."}
 
 
 # ---- More checks ----
@@ -78,14 +87,44 @@ def part_list(app: App) -> ft.AlertDialog:
 
 # ---- One finding ----
 
+BREAKDOWN = ("Engineering Breakdown", "Raw telemetry, thresholds & fault-proof trace")
+
+
+def _measured(test: dict, rule: dict, report: dict) -> list[ft.Control]:
+    """What this very device showed, and what is usual. Without a value there is no card."""
+    found = reading.of_test(test, rule, reference.of_report(report))
+    return [look.card(look.soft("Measured in this check", 12), look.head(found.told, 22),
+                      *([look.soft(found.expected)] if found.expected else []), spacing=4, padding=16,
+                      bgcolor=look.FLOOR)] if found else []
+
+
+def breakdown(test: dict, rule: dict, report: dict) -> ft.ExpansionTile:
+    """Everything that an engineer asks next: the raw values with their exact names, the rule, and the proof."""
+    usual = reference.of_test(reference.of_report(report), test)
+    values = [ft.Column([
+        ft.Row([ft.Text(metric["name"], size=12, font_family=look.MONO, color=look.INK_2, expand=True,
+                        selectable=True),
+                ft.Text(f"{metric['value']} {metric.get('unit') or ''}".strip(), size=12, font_family=look.MONO,
+                        selectable=True, text_align=ft.TextAlign.END)], vertical_alignment=ft.CrossAxisAlignment.START),
+        *([look.soft(usual[metric["name"]], 11)] if metric["name"] in usual else [])], spacing=0, tight=True)
+        for metric in test["metrics"]]
+    lines = [ft.Column([look.soft(name, 11), ft.Text(told, size=13, selectable=True)], spacing=0, tight=True)
+             for name, told in reading.breakdown(report, test, rule)]
+    return look.folded(*BREAKDOWN, ft.Column([lines[0], *([look.soft("Raw values", 11), *values] if values else []),
+                                              *lines[1:]], spacing=10, tight=True,
+                                             horizontal_alignment=ft.CrossAxisAlignment.STRETCH))
+
+
 def advice(app: App, test: dict, told: dict) -> ft.AlertDialog:
+    report, rule = app.control.state.report, app.control.rules().get(test["id"], {})
     steps = [ft.Row([look.soft(f"{number}", 15), look.body(step, expand=True)], spacing=12,
                     vertical_alignment=ft.CrossAxisAlignment.START) for number, step in enumerate(told["next"], 1)]
     return look.sheet(test["name"], [
         ft.Row([look.badge("Needs attention" if test["status"] == "FAIL" else "Worth knowing",
                            *look.STATUS[test["status"]])]),
-        look.body(told["means"]), *([look.head("What to do", 15), *steps] if steps else []),
-        look.soft(f"{test['id']}, {test['part']}", 12)], app.close_sheet)
+        *_measured(test, rule, report), look.body(told["means"]),
+        *([look.head("What to do", 15), *steps] if steps else []),
+        breakdown(test, rule, report)], app.close_sheet)
 
 
 # ---- Settings ----
@@ -112,33 +151,28 @@ class Settings:
                  ("Report a problem", ft.Icons.BUG_REPORT_OUTLINED, diagnostics.REPORT_BUG),
                  ("Share how it ran on my computer", ft.Icons.VOLUNTEER_ACTIVISM_OUTLINED, diagnostics.SHARE_HARDWARE),
                  (diagnostics.MAIL, ft.Icons.MAIL_OUTLINE, f"mailto:{diagnostics.MAIL}")]
+        self.voice = Speech(app)
         about = ft.Column([
             look.soft(NETWORK), *(ft.TextButton(name, icon=icon, url=url, height=look.TOUCH) for name, icon, url
                                   in links),
             ft.TextButton("Copy diagnostic details", icon=ft.Icons.CONTENT_COPY, height=look.TOUCH,
                           on_click=app.does(app.copy_details)),
             look.soft(f"KarOptimus {__version__}. {LICENSE}", 12)], spacing=2, tight=True)
-        self.schedule = self._folded("Background Health Schedule & Notifications", self._on_told(), schedule)
+        self.schedule = look.folded("Background Health Schedule & Notifications", self._on_told(), schedule)
         self.dialog = look.sheet("Settings", [
             look.switch_line("Offline mode (skip clock check)", self.offline, f"Not one packet leaves this {DEVICE}"),
+            self.voice.fold,
             self.schedule,
             look.switch_line("Show Unfiltered / Abliterated Models", self.unfiltered, kinds.UNFILTERED_TOLD),
             look.switch_line("Light colors", self.light),
-            *([] if ON_PHONE else [self._folded("Keyboard", KEYS[0][1], ft.Column([
+            *([] if ON_PHONE else [look.folded("Keyboard", KEYS[0][1], ft.Column([
                 ft.Row([look.body(told, expand=True), look.soft(key)]) for told, key in KEYS], spacing=10,
                 tight=True))]),
-            self._folded("Privacy & About", f"Version {__version__}", about)], app.close_sheet)
+            look.folded("Privacy & About", f"Version {__version__}", about)], app.close_sheet)
 
     def _on_told(self) -> str:
         chosen = self.app.control.state.schedule.on
         return f"On: {', '.join(JOBS[name][0] for name in chosen)}" if chosen else "Off"
-
-    @staticmethod
-    def _folded(name: str, told: str, inside: ft.Control) -> ft.ExpansionTile:
-        return ft.ExpansionTile(title=look.body(name), subtitle=look.soft(told), controls=[inside],
-                                tile_padding=ft.Padding.all(0), shape=ft.RoundedRectangleBorder(),
-                                collapsed_shape=ft.RoundedRectangleBorder(), icon_color=look.SOFT,
-                                controls_padding=ft.Padding.only(top=8, bottom=16))
 
     async def set_offline(self) -> None:
         self.app.control.set_offline(self.offline.value)
@@ -162,7 +196,74 @@ class Settings:
             box.value, box.disabled = getattr(state.schedule, name), state.scheduling
         self.battery.value, self.battery.disabled = state.schedule.battery_ok, state.scheduling
         self.schedule.subtitle.value = self._on_told()
+        self.voice.sync()
         self.last.controls = [look.soft(line) for line in scheduler.recent(state.schedule_log)]
+
+
+class Speech:
+    """The one place for Karo's voice. Nobody is asked about it at the first start."""
+
+    def __init__(self, app: App):
+        self.app = app
+        state = app.control.state
+
+        def box(label: str, value: str, names: dict[str, str], change) -> ft.Dropdown:
+            return ft.Dropdown(label=label, value=value, expand=True, on_select=app.does(change),
+                               options=[ft.DropdownOption(key=key, text=told) for key, told in names.items()])
+        self.language = box("Language", state.language, voice.LANGUAGES, self.speak)
+        self.replies = box("Spoken Replies", state.replies, voice.REPLIES, self.speak)
+        self.own, self.hindi = ft.Column([], spacing=8, tight=True), ft.Column([], spacing=8, tight=True)
+        self.storage, self._stored = ft.Column([], spacing=4, tight=True), None
+        self.when = look.soft("")
+        self._offers: dict[str, Action] = {}
+        self.fold = look.folded("Karo Voice & Storage", self._told(), ft.Column([
+            ft.Row([self.language]), ft.Row([self.replies]),
+            self.when,
+            self.own, self.hindi, self.storage], spacing=14, tight=True))
+        self.sync()
+
+    def _told(self) -> str:
+        state = self.app.control.state
+        return f"{voice.LANGUAGES[state.language]} · {voice.REPLIES[state.replies]}"
+
+    async def speak(self) -> None:
+        self.app.control.set_voice(self.language.value, self.replies.value)
+
+    def _offer(self, place: ft.Column, name: str | None, told: str) -> None:
+        place.visible = name is not None
+        if name is None:
+            return
+        if name not in self._offers:
+            self._offers[name] = Action(self.app, name, both=False)
+            size = told_size(self.app.control.library.to_fetch(name))
+            place.controls = [look.soft(told.format(size=size)),
+                              ft.Row([self._offers[name]], alignment=ft.MainAxisAlignment.END)]
+        self._offers[name].sync()
+
+    def sync(self) -> None:
+        control = self.app.control
+        self.language.value, self.replies.value = control.state.language, control.state.replies
+        self.fold.subtitle.value = self._told()
+        self.when.value = f"{WHEN[control.state.replies]} The voice is made right on this {DEVICE}."
+        missing = control.library.runs("speak") and not control.library.is_ready(voice.NAME)
+        self._offer(self.own, voice.NAME if missing else None,
+                    "Karo's own calm voice, for English and Hindi. One download of {size}.")
+        self._offer(self.hindi, control.talk.better_for_hindi,
+                    "A better ear for Hindi, for the microphone. One download of {size}.")
+        self._store()
+
+    def _store(self) -> None:
+        """What the voice and the microphone keep on this drive. Whoever removes one can get it again."""
+        library = self.app.control.library
+        parts = library.parts_here
+        if parts == self._stored:
+            return
+        self._stored = parts
+        self.storage.controls = [ft.Row([
+            look.soft(f"{'Voice' if name == voice.NAME else 'Microphone'}: {told_size(library.frees(name))} "
+                      f"{on_this(KIND)}", expand=True),
+            look.link("Remove", self.app.does(self.app.uninstall, name), color=look.SOFT, height=look.TOUCH)])
+            for name in parts]
 
 
 # ---- The engineering proof ----
@@ -187,6 +288,7 @@ class Proof:
         files = [look.primary("Export Bundle", app.does(self.export), ft.Icons.DOWNLOAD, height=look.TOUCH),
                  look.quiet("Save report.html" if ON_PHONE else "Open report.html", app.does(self.page),
                             ft.Icons.OPEN_IN_NEW, height=look.TOUCH)]
+        self.idle = look.soft(app.control.idle_told())
         told = "  ·  ".join(f"{counts[status]} {word}" for status, word in look.WORDS.items() if counts[status])
         self.dialog = look.sheet("Engineering Proof", [
             look.body(report["verdict"]["line"]),
@@ -194,6 +296,7 @@ class Proof:
                                ft.Icons.VERIFIED_OUTLINED, PLANTED),
                     look.badge(f"{len(report['tests'])} tests: {told}")], wrap=True, spacing=8, run_spacing=8),
             ft.Row(files, wrap=True, spacing=12, run_spacing=8),
+            self.idle,
             look.switch_line("Hide the names of my programs in what I export", self.hide),
             *self._curves(), look.head("All tests"), self.pills, self.search, self.shown, self.rows],
             app.close_sheet, wide=920)
@@ -239,6 +342,7 @@ class Proof:
 
     def sync(self) -> None:
         state = self.app.control.state
+        self.idle.value = self.app.control.idle_told()
         drawn = (state.only_status, state.words)
         if drawn == self._drawn or not state.report:
             return

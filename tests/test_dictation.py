@@ -23,6 +23,7 @@ from app_flet.state import DISCOVER, Working
 from karoptimus.adapters import here
 from karoptimus.adapters.shared import ears
 from karoptimus.adapters.shared.microphone import NONE_FOUND, NoMicrophone
+from karoptimus.karo import voice
 from karoptimus.karo.worker import Worker, WorkerDied, WorkerError
 from karoptimus.registry.models import installed_companions, installed_models
 from karoptimus.runtimes import dictation, manager
@@ -203,6 +204,7 @@ def test_the_library_in_the_phone_app_has_the_name_that_the_app_opens():
 PRETEND = """
 import time
 from karoptimus.karo import worker
+from karoptimus.karo import voice
 from karoptimus.runtimes import dictation
 class Pretend:
     def __init__(self, engine, model, voices):
@@ -452,10 +454,8 @@ def test_a_voice_model_has_no_card_and_no_open_button_but_can_be_uninstalled(tmp
     for part in manager.parts(ENTRY, tmp_path):
         with part.target.open("wb") as file:
             file.truncate(part.order.size)
-    (one,) = models.installed()
-    assert (one.name, one.kind, one.can_open, one.note) == (dictation.BASE, "audio", False,
-                                                           "The microphone uses this one")
-    assert models.delete(dictation.BASE) >= size_of(ENTRY) and not models.installed()
+    assert not models.installed() and models.parts_here == [dictation.BASE]         # it stands in the settings
+    assert models.delete(dictation.BASE) >= size_of(ENTRY) and not models.parts_here
     assert not list(tmp_path.glob("ggml*"))
 
 
@@ -469,11 +469,7 @@ def test_what_the_window_says_when_the_microphone_is_ready(window):  # noqa: F81
     letter = {"kind": "got", "name": dictation.BASE, "status": "ok", "detail": ""}
     window.mail.put(letter)
     window.deliver()
-    assert "beside the message field" in window.state.message
-    window.state.message, window.state.space = "", "karo"
-    window.mail.put(letter)
-    window.deliver()
-    assert window.state.message == ""           # the card there says it
+    assert window.state.toasts == ["The microphone is ready."] and window.state.message == ""   # it goes by itself
 
 
 def test_the_card_of_the_microphone_puts_the_keyboard_of_a_phone_away():
@@ -514,4 +510,4 @@ def test_a_check_a_phone_that_goes_dark_and_the_end_of_the_window_close_the_micr
 
 def test_the_list_of_the_app_holds_every_model():
     assert set(app_library.whole_list()) == {one["id"] for one in [*installed_models(), *installed_companions()]} | set(
-        dictation.ENTRIES)
+        dictation.ENTRIES) | set(voice.ENTRIES)
