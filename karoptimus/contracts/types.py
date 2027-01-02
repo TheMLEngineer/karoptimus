@@ -30,6 +30,8 @@ class Verdict(StrEnum):
 
 SUBSYSTEMS = ("cpu", "gpu", "memory", "storage", "cooling", "network", "power", "ai", "system")
 NOT_COMPARED = "NO_BASELINE"            # nothing is blocked: there is only nothing to compare with yet
+MOST = 2.0**63                          # more fits into no database, and nothing here is measured in such numbers
+_NO_WORDS = ("value", "baseline", "benign_laptop_turbo", "engineering_note")
 WITHOUT_VALUE = (Provenance.UNAVAILABLE, Provenance.OEM_UNTRUSTED)
 
 
@@ -77,7 +79,19 @@ class Measurement:
 
     @classmethod
     def from_dict(cls, data: dict) -> "Measurement":
+        """The door for values from another machine or a file. Everything is checked that the annotations promise."""
         note = data.get("engineering_note")
+        words = [value for name, value in data.items() if name not in _NO_WORDS]
+        for word in [*words, *(note.values() if note else ())]:
+            if not isinstance(word, str):
+                raise ValueError(f"a word was expected and not {type(word).__name__}")
+            word.encode()           # half a sign can't be written down. This is a ValueError too
+        for name in ("value", "baseline"):
+            number = data.get(name)
+            if number is not None and (type(number) not in (int, float) or not abs(number) < MOST):     # also NaN
+                raise ValueError(f"{name} is no number that anything could be measured as")
+        if type(data.get("benign_laptop_turbo", False)) is not bool:
+            raise ValueError("benign_laptop_turbo is yes or no")
         return cls(**data | {"verdict": Verdict(data["verdict"]), "provenance": Provenance(data["provenance"]),
                              "engineering_note": EngineeringNote(**note) if note else None})
 

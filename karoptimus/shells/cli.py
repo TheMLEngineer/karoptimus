@@ -621,6 +621,8 @@ def check_fleet(arguments: argparse.Namespace) -> int:
     place, token = default_path(), cancel.CancellationToken()
     _to_stderr(f"First {fleet.count_of(len(inventory.nodes))} to read, without any load." + (
         f" Then each gets the {load} check under load, {inventory.per_rack} of a rack at once." if load else ""))
+    if load and inventory.per_rack > fleet.USUAL:
+        _to_stderr(f"That is more than the usual {fleet.USUAL} of a rack. Be sure that its power strips carry them.")
     store = Store(place, History(place).machine_id)
     try:
         nodes = asyncio.run(fleet.check(inventory, store, place.parent / "fleets", load, say=_to_stderr, token=token))

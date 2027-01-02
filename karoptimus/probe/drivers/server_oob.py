@@ -11,8 +11,11 @@ import json
 import os
 import platform
 import shutil
+import socket
 import ssl
 import subprocess
+import threading
+import time
 from collections.abc import Callable, Iterable
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -22,6 +25,7 @@ from karoptimus.probe.drivers import desktop_linux
 
 USER, PASSWORD = "KARO_REDFISH_USER", "KARO_REDFISH_PASSWORD"
 ROOT, MOST_BYTES, MOST_MEMBERS = "/redfish/v1", 2_000_000, 16
+BMC_S = 120.0           # for everything that one BMC is asked. One that sends a byte now and then ends here too
 HEALTH = {"OK": Verdict.PASS, "Warning": Verdict.NOTE, "Critical": Verdict.FAIL}
 ORDER = (Verdict.PASS, Verdict.NOTE, Verdict.FAIL)
 BMC_LIMIT = "bmc_limit"
@@ -172,9 +176,15 @@ def over_https(url: str, ca_file: str | None = None) -> Get:
         pair = f"{user}:{os.environ.get(PASSWORD, '')}"
         headers["Authorization"] = "Basic " + base64.b64encode(pair.encode()).decode()
     context = ssl.create_default_context(cafile=ca_file)
+    end = time.monotonic() + BMC_S
 
     def get(path: str) -> dict:
-        line = http.client.HTTPSConnection(host, port, timeout=15, context=context)
+        if (left := end - time.monotonic()) <= 0:
+            raise TimeoutError("it took too long in all")
+        line = http.client.HTTPSConnection(host, port, timeout=min(15, left), context=context)
+        clock = threading.Timer(left, _hang_up, (line,))
+        clock.daemon = True
+        clock.start()
         try:
             line.request("GET", path, headers=headers)
             answer = line.getresponse()
@@ -183,6 +193,7 @@ def over_https(url: str, ca_file: str | None = None) -> Get:
                     OSError(f"HTTP {answer.status}")
             data = answer.read(MOST_BYTES + 1)
         finally:
+            clock.cancel()
             line.close()
         found = json.loads(data) if len(data) <= MOST_BYTES else None
         if not isinstance(found, dict):
@@ -191,31 +202,50 @@ def over_https(url: str, ca_file: str | None = None) -> Get:
     return get
 
 
+def _hang_up(line: http.client.HTTPSConnection) -> None:
+    """Wakes the thread that waits for the next byte. A limit for each byte alone would let it wait for ever."""
+    if line.sock:
+        try:
+            line.sock.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass        # it's closed already
+
+
+def _table(value: object) -> dict:
+    """What a BMC sends may have any shape. A field of the wrong kind says as much as an empty one: nothing."""
+    return value if isinstance(value, dict) else {}
+
+
+def _rows(value: object) -> list[dict]:
+    return [one for one in value if isinstance(one, dict)] if isinstance(value, list) else []
+
+
 def _members(get: Get, path: str) -> list[dict]:
     """Links are followed only inside of the same BMC."""
-    links = [one.get("@odata.id") for one in get(path).get("Members") or [] if isinstance(one, dict)]
+    links = [one.get("@odata.id") for one in _rows(get(path).get("Members"))]
     return [get(link) for link in links[:MOST_MEMBERS] if isinstance(link, str) and link.startswith(ROOT + "/")]
 
 
 def _part(get: Get, chassis: dict, name: str) -> dict:
-    link = (chassis.get(name) or {}).get("@odata.id")
+    link = _table(chassis.get(name)).get("@odata.id")
     return get(link) if isinstance(link, str) and link.startswith(ROOT + "/") else {}
 
 
 def _there(rows: object) -> list[dict]:
     """An empty slot has the state Absent and says nothing about health."""
-    return [one for one in rows or [] if isinstance(one, dict)
-            and (one.get("Status") or {}).get("State") in ("Enabled", "StandbySpare", None)]
+    return [one for one in _rows(rows) if _table(one.get("Status")).get("State") in ("Enabled", "StandbySpare", None)]
 
 
 def _health(one: dict) -> Verdict | None:
-    status = one.get("Status") or {}
-    told = [HEALTH[word] for word in (status.get("Health"), status.get("HealthRollup")) if word in HEALTH]
+    status = _table(one.get("Status"))
+    told = [HEALTH[word] for word in (status.get("Health"), status.get("HealthRollup"))
+            if isinstance(word, str) and word in HEALTH]
     return max(told, key=ORDER.index) if told else None
 
 
 def _number(value: object) -> float | None:
-    return float(value) if type(value) in (int, float) else None
+    """A temperature or a power. What is far from both is no reading."""
+    return float(value) if type(value) in (int, float) and abs(value) < 1e7 else None
 
 
 def _count(test_id: str, part: str, name: str, rows: list[dict]) -> list[Measurement]:
@@ -247,11 +277,13 @@ def _hottest(rows: list[dict]) -> list[Measurement]:
 
 
 def redfish(get: Get) -> list[Measurement]:
+    """Never raises because of what the BMC sends, or one odd BMC would end the check of the whole fleet."""
     try:
         systems, chassis = _members(get, f"{ROOT}/Systems"), _members(get, f"{ROOT}/Chassis")
         warm = [_part(get, one, "Thermal") for one in chassis]
         power = [_part(get, one, "Power") for one in chassis]
-    except (OSError, ValueError, KeyError, AttributeError, TypeError, http.client.HTTPException) as error:
+    except (OSError, ValueError, KeyError, AttributeError, TypeError, RecursionError,
+            http.client.HTTPException) as error:
         remedy = f"Set {USER} and {PASSWORD} for a BMC user that may only read" if isinstance(error, PermissionError) \
             else "Name the certificate of the BMC's maker or of your own CA as redfish_ca in the inventory" \
             if isinstance(error, ssl.SSLError) else ""
@@ -269,8 +301,8 @@ def redfish(get: Get) -> list[Measurement]:
                     [row for one in warm for row in _there(one.get("Fans"))])
     found += _count("BMC-04", "power", "Power supplies with a problem",
                     [row for one in power for row in _there(one.get("PowerSupplies"))])
-    draws = [watts for one in power for row in one.get("PowerControl") or []
-             if isinstance(row, dict) and (watts := _number(row.get("PowerConsumedWatts")))]
+    draws = [watts for one in power for row in _rows(one.get("PowerControl"))
+             if (watts := _number(row.get("PowerConsumedWatts")))]
     if draws:
         found.append(_read("BMC-05", "power", "Power draw", max(draws), "W", Verdict.PASS, "redfish"))
     return found
