@@ -13,7 +13,7 @@ Python, the window and the engine for language models are inside. No AI model is
 | Linux, 64-bit PC | [karoptimus-linux-x64.tar.gz](https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.0/karoptimus-linux-x64.tar.gz) | unpack it and run `./install.sh` in its folder |
 | Windows, 64-bit PC | [karoptimus-windows-x64.zip](https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.0/karoptimus-windows-x64.zip) | unpack it and start `karoptimus.exe` |
 | macOS 14 or newer with Apple Silicon | [karoptimus-macos-arm64.zip](https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.0/karoptimus-macos-arm64.zip) | unpack it and open KarOptimus |
-| Android 8 or newer, beta | [karoptimus-android.apk](https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.5/karoptimus-android.apk) | version 1.2.5 for now, because 2.0.0 is built and waits for its signature. Open it on your phone, see [below](#install-and-remove-on-android) |
+| Android 8 or newer, beta | [karoptimus-android.apk](https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.0/karoptimus-android.apk) | open it on your phone, see [below](#install-and-remove-on-android) |
 
 **First launch? 2 quick steps, and why your system asks once.** Compare the checksum first, as [described below](#check-the-sha-256-first).
 
@@ -165,12 +165,6 @@ On Linux, it has to say `OK`:
 
 ```bash
 curl -LO https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.0/SHA256SUMS.txt && sha256sum --check --ignore-missing SHA256SUMS.txt
-```
-
-The Android app stands in the list of its own version. On a computer, it has to say `OK`:
-
-```bash
-curl -LO https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.5/SHA256SUMS.txt && sha256sum --check --ignore-missing SHA256SUMS.txt
 ```
 
 On a Mac, it has to say `OK`:

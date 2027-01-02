@@ -4,7 +4,7 @@ What is done, with the command that proves it, what was chosen where the spec wa
 
 ## Blocked
 
-Nothing. The signature of the Android app and the closed test on Google Play wait for Karthikeyan's key and Play Console. Until the signature is there, every Android link leads to the signed version 1.2.5.
+Nothing. The closed test on Google Play waits for Karthikeyan's Play Console. The Android app of 2.0.0 is signed and published since January 2, 2027.
 
 ## What works where
 

@@ -28,7 +28,6 @@ from karoptimus.schemas.load import check
 
 ROOT = Path(__file__).parents[1]
 WEB = ROOT / "web"
-SIGNED = "1.2.5"        # the last version of the Android app that its owner has signed. Every link leads to that one
 sys.path.insert(0, str(ROOT / "tools"))
 import audit_live_site  # noqa: E402
 import build_web  # noqa: E402
@@ -390,8 +389,7 @@ def test_every_link_and_picture_of_the_readme_is_there():
     assert audit_live_site.png_size((ROOT / "docs/assets/readme_hero.png").read_bytes()) == (1280, 640)
     assert audit_live_site.png_size((ROOT / "docs/assets/readme_app_preview.png").read_bytes())[0] >= 1600
     releases = [link for link in found if "/releases/" in link]
-    assert len(releases) >= 5 and all(f"/v{SIGNED if link.endswith('.apk') else karoptimus.__version__}" in link
-                                      for link in releases)
+    assert len(releases) >= 5 and all(f"/v{karoptimus.__version__}" in link for link in releases)
     assert not any(word in text for word in ("shields.io", "badge.svg", "camo.")), "no wall of badges"
     assert text.index("<h1") < text.index("readme_hero") < text.index("## Why it exists") < text.index("app_preview") \
         < text.index("## Proven on real silicon") < text.index("## Get started") < text.index("## Under the hood") \
@@ -426,14 +424,11 @@ def test_every_command_of_the_download_page_is_in_the_guide():
     release = f"https://github.com/TheMLEngineer/karoptimus/releases/download/v{karoptimus.__version__}/"
     links = {link["href"].removeprefix(release) for link in Seen("index.html").all("a") if release in link["href"]}
     assert links == {"karoptimus-linux-x64.tar.gz", "karoptimus-windows-x64.zip", "karoptimus-macos-arm64.zip",
-                     "SHA256SUMS.txt"}
-    phone = release.replace(karoptimus.__version__, SIGNED) + "karoptimus-android.apk"
-    offered = [link["href"] for link in Seen("index.html").all("a") if link["href"].endswith(".apk")]
-    assert offered == [phone] and phone in guide and f"This is version {SIGNED}." in page
+                     "karoptimus-android.apk", "SHA256SUMS.txt"}
     build = (ROOT / ".github/workflows/desktop.yml").read_text(encoding="utf-8")
     build += (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
     build += (ROOT / "packaging/sign_android.sh").read_text(encoding="utf-8")
-    assert all(name in guide and name in build for name in (*links, "karoptimus-android.apk"))
+    assert all(name in guide and name in build for name in links)
 
 
 def test_the_policy_names_every_server_that_the_program_knows():
@@ -850,7 +845,7 @@ def test_the_release_has_notes_for_people():
     for name in ("karoptimus-windows-x64.zip", "karoptimus-macos-arm64.zip", "karoptimus-linux-x64.tar.gz",
                  "SHA256SUMS.txt"):
         assert base + name in notes
-    assert set(re.findall(r"/v(\d+\.\d+\.\d+)/", notes)) == {karoptimus.__version__, SIGNED}
+    assert set(re.findall(r"/v(\d+\.\d+\.\d+)/", notes)) == {karoptimus.__version__}
     assert "PolyForm-Noncommercial-1.0.0" in notes and "privacy.html" in notes
     assert "docs/releases/$TAG.md" in (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
 
