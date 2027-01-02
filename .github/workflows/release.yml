@@ -72,7 +72,7 @@ jobs:
       - if: ${{ runner.os != 'Windows' }}
         shell: bash
         run: |
-          line="$(grep -F -- "${{ matrix.line }}" docs/INSTALL.md)"
+          line="$(grep -F -- "${{ matrix.line }}" docs/INSTALL.md | grep -F "/${{ github.ref_name }}/")"
           echo "$line"
           bash -euo pipefail -c "$line" | tee told.txt
           grep -qx "${{ matrix.file }}: OK" told.txt
