@@ -2,7 +2,7 @@
 
 Locked by Karthikeyan Muthu in December 2026. What is done, with proof, is in [STATE.md](STATE.md). A step here is a plan, not a claim that it works.
 
-| Part | What it holds | Status in version 2.0.0 |
+| Part | What it holds | Status in version 2.0.2 |
 | --- | --- | --- |
 | The core that decides | schemas, the catalog of 71 tests, recorder, four fault classes, judge, watchdog, replay bundle, command line | done |
 | A real Linux machine | all 71 tests on the RTX 4090, telemetry without root, faults provoked on purpose | done |
@@ -13,7 +13,7 @@ Locked by Karthikeyan Muthu in December 2026. What is done, with proof, is in [S
 | At home on the machine | the K in the dock, `install.sh` and `uninstall.sh`, every model to get and to remove, larger ones too | done on Linux |
 | One page for every AI | AI Studio with one message field that picks the model, 55 language models and 15 others, one ledger for the memory of the card | done on Linux. The models for large servers were never run |
 | Many servers | `karo fleet check` over SSH, the comparison of twins, a page in the app | done with simulated servers only. It waits for a real rack |
-| Website | the 30-second check with 6 tests in the browser, every layer with its measured results, a sample report, the privacy policy, downloads | done |
+| Website | the 30-second check with 6 tests in the browser, every layer with its measured results, a sample report, the privacy policy, the terms of use, downloads | done |
 | Android | 39 tests that fit the sandbox, the window on a phone, `.apk` and `.aab` for API 36 with 16 KB pages | a beta. Tested on a real Android phone & emulators · API 36, 16 KB verified · Google Play Closed Test next |
 
 ## Next, in this order

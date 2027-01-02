@@ -64,7 +64,7 @@ python tools/check_android.py karoptimus-android.apk --aapt2 "$ANDROID_HOME/buil
 GitHub makes the release with the files for the other systems. The Android app follows by hand, with its line in the list of checksums. In the folder of the signed app:
 
 ```bash
-gh release download v2.0.0 --pattern SHA256SUMS.txt && sha256sum karoptimus-android.apk >> SHA256SUMS.txt && gh release upload v2.0.0 karoptimus-android.apk SHA256SUMS.txt --clobber
+gh release download v2.0.2 --pattern SHA256SUMS.txt && sha256sum karoptimus-android.apk >> SHA256SUMS.txt && gh release upload v2.0.2 karoptimus-android.apk SHA256SUMS.txt --clobber
 ```
 
 For Google Play, sign the `.aab` with the same key:
