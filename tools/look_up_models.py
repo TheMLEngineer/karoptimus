@@ -1,4 +1,4 @@
-"""Asks Hugging Face about every file of registry/models_catalog.yaml, and refuses a list with a wrong number in it.
+"""Asks Hugging Face about every file of specs/models_catalog.json, and refuses a list with a wrong number in it.
 
     python tools/look_up_models.py              each file: is it there, with this size, SHA-256 and license?
     python tools/look_up_models.py --shapes     also reads the header of each GGUF file and compares the numbers in it
@@ -26,7 +26,8 @@ ADDRESS = re.compile(rf"{SITE}/([\w.-]+/[\w.-]+)/resolve/([0-9a-f]{{40}})/([\w./
 # How Hugging Face writes the licenses that the list names. A tag may also stand at the makers' own page.
 TAGS = {"Apache-2.0": "apache-2.0", "MIT": "mit", "Gemma Terms of Use": "gemma",
         "Llama 3.1 Community License": "llama3.1", "Llama 3.2 Community License": "llama3.2",
-        "DeepSeek Model License": "deepseek-license",
+        "DeepSeek Model License": "deepseek-license", "Llama 4 Community License": "llama4",
+        "CreativeML Open RAIL-M": "creativeml-openrail-m",
         "Qwen Research License": "qwen-research", "CreativeML Open RAIL++-M": "openrail++", "LTX Open RAIL-M": "other"}
 HEAD_BYTES = (4_000_000, 16_000_000, 48_000_000)
 
@@ -96,18 +97,18 @@ def describe(repository: str, name: str) -> str:
     revision = about(repository)["sha"]
     url = f"{SITE}/{repository}/resolve/{revision}/{name}"
     found = head(url)
-    lines = [f"  url: {url}", f"  sha256: {found['sha256']}", f"  size_bytes: {found['size_bytes']}"]
+    entry = {"url": url, "sha256": found["sha256"], "size_bytes": found["size_bytes"]}
     try:
         seen = far_shape(url, found["size_bytes"]) if name.endswith(".gguf") else None
     except WrongModel:          # the eyes of a language model, or a model for images: no words, so no forecast
         seen = None
     if seen:
-        lines += [f"  weights_gb: {found['size_bytes'] / 1e9!r}", f"  read_gb: {seen.read_gb!r}",
-                  f"  architecture: {seen.architecture}", f"  layers: {seen.layers}", f"  heads: {seen.heads}",
-                  f"  kv_heads: {seen.kv_heads:g}", f"  head_width: {seen.head_width}",
-                  f"  context_length: {seen.context_length}",
-                  *([f"  experts: {seen.experts}", f"  experts_used: {seen.experts_used}"] if seen.experts else [])]
-    return "\n".join([*lines, f"  # license here: {', '.join(sorted(licenses(repository))) or 'not named'}"])
+        entry |= {"weights_gb": found["size_bytes"] / 1e9, "read_gb": seen.read_gb, "architecture": seen.architecture,
+                  "layers": seen.layers, "heads": seen.heads, "kv_heads": seen.kv_heads, "head_width": seen.head_width,
+                  "context_length": seen.context_length}
+        if seen.experts:
+            entry |= {"experts": seen.experts, "experts_used": seen.experts_used}
+    return f"{json.dumps(entry)}\nlicense here: {', '.join(sorted(licenses(repository))) or 'not named'}"
 
 
 def wrong(file: dict, license_name: str, origin: str | None) -> list[str]:

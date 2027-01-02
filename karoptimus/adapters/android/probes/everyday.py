@@ -4,8 +4,12 @@ purpose. Neither is a finding, so both checks have marks of their own here."""
 from karoptimus.adapters.android import api
 from karoptimus.adapters.base import Found, Measurement, NotChecked, metric
 from karoptimus.adapters.shared.bench import Bench, probe
-from karoptimus.adapters.shared.probes import host
+from karoptimus.adapters.shared.crew import Crew, pause
+from karoptimus.adapters.shared.probes import host, readings
+from karoptimus.probe import soak
+from karoptimus.probe.drivers.android_adpf import Heat
 
+NO_DEGREES = "Android tells an app that it slows down, but not which brake it was and at how many degrees"
 ON_ITS_BATTERY = ("phones normally run on battery; speed is judged unless Battery Saver is on or charge is below 20%")
 KEEPS_APPS = "Android uses zRAM and keeps cached apps in memory; judged by free memory and OS lowMemory state"
 
@@ -44,3 +48,24 @@ def room_in_memory(bench: Bench) -> Found:
                            mode="RUN:LIMITED", limited=KEEPS_APPS)
     free = next(one["value"] for one in found.real.metrics if one["name"] == "free_gb")
     return Found(with_the_system(found.plant, 0.4, True), with_the_system(found.real, free, low))
+
+
+@probe("COOL-03", "android")
+def brakes_without_degrees(bench: Bench) -> Found:
+    """The forecast and the state of the whole run, and then two minutes of full load on all cores. A phone that hides
+    its degrees still can't hide that it got slower."""
+    try:
+        plant = readings.brakes_of_this_run(bench).plant
+    except NotChecked:              # neither a forecast nor a state. The speed still tells
+        plant = readings.brakes([({"throttle": ["THERMAL"]}, None)], "one made-up brake")
+    sums, seconds = host.KnownSums(), bench.lasting(soak.SUSTAINED_S)
+    with Crew(bench.system.cores(), lambda _: sums.answer()) as crew:
+        held = soak.run(lambda: crew.total, lambda wait: pause(wait, bench.run.go_on), seconds,
+                        min(soak.PEAK_S, seconds / 3))
+    known = bench.sensors.hottest
+    heat = Heat(known.get("headroom"), known.get("status"), held.kept)
+    values = [metric("any_brake", heat.held_back, "bool"), metric("speed_kept", held.kept, "ratio", 3),
+              metric("soak_s", held.seconds, "s", 1), metric("thermal_headroom_peak", heat.headroom, "ratio", 3),
+              metric("thermal_status", heat.status, "count"), metric("status_untrusted", heat.lied, "bool")]
+    told = f"{held.seconds:.0f} s of full load on all cores against its own best {min(soak.PEAK_S, seconds / 3):g} s"
+    return Found(plant, Measurement(values, held.seconds, told, mode="RUN:LIMITED", limited=NO_DEGREES))

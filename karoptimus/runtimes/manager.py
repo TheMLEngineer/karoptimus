@@ -26,7 +26,8 @@ from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 
 from karoptimus.adapters.shared import ears, models
-from karoptimus.engine import atomic, downloader
+from karoptimus.runtime import assets as downloader
+from karoptimus.runtime import atomic
 from karoptimus.schemas.load import write_json
 
 LLAMA, SD, WHISPER, EARS, VOICE = "llama", "sd", "whisper", "ears", "voice"
@@ -359,7 +360,7 @@ def get(entry: dict, where: Path | None = None, *, go_on: Callable[[], None] = l
         say: Callable[[int, int], None] = lambda at, size: None, web=None,
         metered: Callable[[], bool | None] = lambda: False, engine_too: bool = True) -> downloader.Fetched:
     """One click: the engine first, because it's small, then every file of the model. One progress for all of it."""
-    from karoptimus.engine.room import enough_for
+    from karoptimus.runtime.room import enough_for
     where = where or models.folder()
     whole, done_so_far, received = to_fetch(entry, where), 0, 0
     where.mkdir(parents=True, exist_ok=True)

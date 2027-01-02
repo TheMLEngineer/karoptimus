@@ -18,8 +18,8 @@ from pathlib import Path
 from typing import Protocol
 
 from karoptimus.engine import roofline
-from karoptimus.engine.downloader import file_name
 from karoptimus.engine.matcher import READING_TOK_S
+from karoptimus.runtime.assets import file_name
 
 LEAST_OF_FORECAST = 0.80
 MOST_STEPS_DOWN = 2

@@ -33,11 +33,12 @@ from karoptimus.adapters.shared.bench import Bench
 from karoptimus.adapters.shared.doors import going_out, open_listeners
 from karoptimus.adapters.shared.engine import Answer
 from karoptimus.adapters.shared.probes import ai, drive, host
-from karoptimus.engine import bundle, downloader
+from karoptimus.engine import bundle
 from karoptimus.engine.judge import judge_test
 from karoptimus.engine.telemetry import Sidecar
 from karoptimus.engine.watchdog import Reading, Watchdog
 from karoptimus.registry.load import ids_for_level, installed
+from karoptimus.runtime import assets as downloader
 from karoptimus.schemas.load import check, read_lines
 
 # What the order of December 26, 2026 says, word for word and not read from the catalog

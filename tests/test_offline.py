@@ -187,7 +187,7 @@ def test_a_run_closes_the_door_and_opens_it_again(go):  # noqa: F811
 @pytest.mark.parametrize("words", [["run", "--level", "l1"], ["pulse"]])
 @pytest.mark.parametrize("offline", [True, False])
 def test_the_switch_reaches_the_run(monkeypatch, tmp_path, capsys, words, offline):
-    cli = sys.modules["karoptimus.cli.main"]
+    cli = sys.modules["karoptimus.shells.cli"]
     monkeypatch.setenv("KAROPTIMUS_STATE", str(tmp_path / "state"))
     monkeypatch.setattr(cli, "this_machine", lambda: SimpleNamespace(close=lambda: None))
     seen = []
@@ -202,7 +202,7 @@ def test_the_switch_reaches_the_run(monkeypatch, tmp_path, capsys, words, offlin
 
 
 def test_the_window_passes_it_on_and_keeps_it(window, monkeypatch):  # noqa: F811
-    from app_flet import control
+    from karoptimus.shells.app import control
     asked = []
     real = control.jobs.start
     monkeypatch.setattr(control.jobs, "start", lambda arguments, *more: asked.append(arguments) or real(arguments,

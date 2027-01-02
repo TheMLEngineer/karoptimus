@@ -12,27 +12,29 @@ import uuid
 from contextlib import closing
 from pathlib import Path
 
-from karoptimus.engine import atomic
 from karoptimus.engine.baseline import baseline_ref
 from karoptimus.engine.roofline import SECOND_MODEL_GB, Load
+from karoptimus.runtime import atomic
 
 LOOK_BACK = 1000        # runs that are read. Older ones stay in the file
 PULSE = "PULSE"
+DATABASE = "karoptimus.db"     # shared with runtime/store.py, which keeps the reports in tables of its own
+BEFORE_2 = "pulse.db"          # where versions 1.x kept the same rows
 _TABLES = """
 CREATE TABLE IF NOT EXISTS machine (id TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS runs (seq INTEGER PRIMARY KEY, started_utc TEXT NOT NULL, level TEXT NOT NULL,
+CREATE TABLE IF NOT EXISTS history (seq INTEGER PRIMARY KEY, started_utc TEXT NOT NULL, level TEXT NOT NULL,
                                  clean INTEGER NOT NULL, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS starts (seq INTEGER PRIMARY KEY, boot TEXT NOT NULL, clean INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS claims (boot TEXT PRIMARY KEY);
 """ + "".join(f"CREATE TRIGGER IF NOT EXISTS {table}_{verb.lower()} BEFORE {verb} ON {table} "
               f"BEGIN SELECT RAISE(ABORT, 'rows are only added'); END;\n"
-              for table in ("machine", "runs", "starts", "claims") for verb in ("UPDATE", "DELETE"))
+              for table in ("machine", "history", "starts", "claims") for verb in ("UPDATE", "DELETE"))
 
 
 def default_path() -> Path:
     if folder := os.environ.get("KAROPTIMUS_STATE"):
-        return Path(folder) / "pulse.db"
-    return Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "karoptimus/pulse.db"
+        return Path(folder) / DATABASE
+    return Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "karoptimus" / DATABASE
 
 
 class History:
@@ -71,7 +73,7 @@ class History:
                 if not file.execute("SELECT 1 FROM machine").fetchone():
                     self._begin(file)
             (machine_id,) = file.execute("SELECT id FROM machine").fetchone()
-            rows = file.execute("SELECT started_utc, level, clean, data FROM runs ORDER BY seq DESC LIMIT ?",
+            rows = file.execute("SELECT started_utc, level, clean, data FROM history ORDER BY seq DESC LIMIT ?",
                                 (LOOK_BACK,)).fetchall()
             for started_utc, level, clean, data in reversed(rows):
                 self.runs.append({"started_utc": started_utc, "level": level, "clean": bool(clean), **json.loads(data)})
@@ -80,7 +82,10 @@ class History:
         return machine_id
 
     def _begin(self, file: sqlite3.Connection) -> None:
-        """The first row. What earlier versions kept in history.json is taken over, and that file stays as it is."""
+        """The first row. What earlier versions kept is taken over, and their file stays as it is."""
+        before = self.path.with_name(BEFORE_2)
+        if before != self.path and before.is_file() and self._take_over(file, before):
+            return
         try:
             old = json.loads(self.path.with_name("history.json").read_text(encoding="utf-8"))
             machine_id = str(old["machine_id"])
@@ -91,8 +96,27 @@ class History:
         except (OSError, ValueError, KeyError, TypeError):
             machine_id, runs, starts = str(uuid.uuid4()), [], []
         file.execute("INSERT INTO machine VALUES (?)", (machine_id,))
-        file.executemany("INSERT INTO runs (started_utc, level, clean, data) VALUES (?, ?, ?, ?)", runs)
+        file.executemany("INSERT INTO history (started_utc, level, clean, data) VALUES (?, ?, ?, ?)", runs)
         file.executemany("INSERT INTO starts (boot, clean) VALUES (?, ?)", starts)
+
+    @staticmethod
+    def _take_over(file: sqlite3.Connection, before: Path) -> bool:
+        """The rows of versions 1.x, with the ID of this machine. It must stay the same, or no report would be ours."""
+        try:
+            with closing(sqlite3.connect(f"{before.resolve().as_uri()}?mode=ro", uri=True, timeout=10)) as old:
+                machine_id = old.execute("SELECT id FROM machine").fetchone()
+                runs = old.execute("SELECT started_utc, level, clean, data FROM runs ORDER BY seq").fetchall()
+                starts = old.execute("SELECT boot, clean FROM starts ORDER BY seq").fetchall()
+                claims = old.execute("SELECT boot FROM claims").fetchall()
+        except sqlite3.DatabaseError:
+            return False
+        if not machine_id:
+            return False
+        file.execute("INSERT INTO machine VALUES (?)", machine_id)
+        file.executemany("INSERT INTO history (started_utc, level, clean, data) VALUES (?, ?, ?, ?)", runs)
+        file.executemany("INSERT INTO starts (boot, clean) VALUES (?, ?)", starts)
+        file.executemany("INSERT INTO claims VALUES (?)", claims)
+        return True
 
     def _put_aside(self) -> None:
         """A file that is no database any more. It's kept under another name, in case somebody can still read it."""
@@ -181,6 +205,6 @@ class History:
             level: str = "", facts: dict | None = None) -> None:
         data = {"values": values, "versions": versions, "facts": facts or {}}
         with self._open() as file, file:
-            file.execute("INSERT INTO runs (started_utc, level, clean, data) VALUES (?, ?, ?, ?)",
+            file.execute("INSERT INTO history (started_utc, level, clean, data) VALUES (?, ?, ?, ?)",
                          (started_utc, level, int(clean), json.dumps(data)))
         self.runs.append({"started_utc": started_utc, "level": level, "clean": clean, **data})

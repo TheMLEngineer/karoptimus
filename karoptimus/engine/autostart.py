@@ -8,7 +8,7 @@ import os
 import sys
 from pathlib import Path
 
-from karoptimus.engine.atomic import write
+from karoptimus.runtime.atomic import write
 
 NAME = "karoptimus-pulse"
 MARK = "written by karoptimus pulse install-autostart"
@@ -52,7 +52,7 @@ def _quoted(word: str) -> str:
 
 
 def files(config: Path, offline: bool = False) -> dict[Path, str]:
-    command = f"{_quoted(sys.executable)} -m karoptimus.cli.main pulse --once-per-start"
+    command = f"{_quoted(sys.executable)} -m karoptimus.shells.cli pulse --once-per-start"
     command += " --offline" if offline else ""
     told = {"mark": MARK, "delay": DELAY_S, "command": command}
     return {config / f"systemd/user/{NAME}.service": SERVICE.format(**told),

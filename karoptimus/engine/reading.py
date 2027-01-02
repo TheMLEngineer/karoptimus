@@ -33,6 +33,7 @@ COUNTS = {      # one, many, for a value that should be 0
 SHARES = {      # behind a percentage
     "capacity_ratio": "of its first capacity", "hot_speed_ratio": "of its cool speed", "clock_ratio": "of full speed",
     "ratio_self": "of its own full speed", "bandwidth_ratio": "of the rated speed",
+    "sustained_vs_peak": "of its best speed",
     "bandwidth_vs_baseline": "of its usual speed", "read_vs_baseline": "of its usual speed",
     "lanes_ratio": "of its lanes in use", "gen_ratio": "of its link speed", "to_card_ratio": "of the link speed",
     "from_card_ratio": "of the link speed", "forecast_ratio": "of the expected speed",

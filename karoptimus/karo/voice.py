@@ -20,10 +20,10 @@ import numpy
 
 from karoptimus.adapters.process import python
 from karoptimus.adapters.shared.speaker import as_wav
-from karoptimus.engine.atomic import write
 from karoptimus.karo import g2p
 from karoptimus.karo.egress import Proof, worst
 from karoptimus.karo.worker import Inside, Server, Worker, serve
+from karoptimus.runtime.atomic import write
 from karoptimus.runtimes import manager
 from karoptimus.runtimes.worker import cores, guard
 
@@ -170,7 +170,7 @@ class Voice:
 
     def __init__(self, language: str = AUTO, where: Path | None = None, ready: bool = True,
                  start: Callable[[], Worker] = new_worker, speaker=None, own: Callable[[], object] | None = None,
-                 resting: Callable[[str], contextlib.AbstractContextManager] = contextlib.nullcontext):
+                 resting: Callable[..., contextlib.AbstractContextManager] = lambda *_: contextlib.nullcontext()):
         from karoptimus.adapters import here
         self._language, self._start, self._resting = language, start, resting
         self._files = [str(part.target) for part in manager.parts(ENTRY, where)]
@@ -241,7 +241,7 @@ class Voice:
 
     def _make(self) -> None:
         try:
-            with self._resting("voice"):
+            with self._resting("Karo's voice", self.stop):
                 self._make_all()
         except BaseException as error:
             self._failed(error)

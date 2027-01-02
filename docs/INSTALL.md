@@ -6,14 +6,14 @@ No administrator rights are needed, and no program of ours starts with the compu
 
 ## The finished app
 
-Python, the window and the engine for language models are inside. No AI model is. On Wi-Fi the app fetches Karo, his voice and the microphone by itself the first time, 1.4 to 2.9 GB, and compares each file with its SHA-256. On mobile data it waits. `Get` in the app brings every other model.
+Python, the window and the engine for language models are inside. No AI model is, and opening the app loads nothing. Your first tap on Karo fetches him, his voice and the microphone, 1.4 to 2.9 GB, and compares each file with its SHA-256. On mobile data he asks first. `Get` in the app brings every other model.
 
 | System | File | First start |
 | --- | --- | --- |
-| Linux, 64-bit PC | [karoptimus-linux-x64.tar.gz](https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.5/karoptimus-linux-x64.tar.gz) | unpack it and run `./install.sh` in its folder |
-| Windows, 64-bit PC | [karoptimus-windows-x64.zip](https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.5/karoptimus-windows-x64.zip) | unpack it and start `karoptimus.exe` |
-| macOS 14 or newer with Apple Silicon | [karoptimus-macos-arm64.zip](https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.5/karoptimus-macos-arm64.zip) | unpack it and open KarOptimus |
-| Android 8 or newer, beta | [karoptimus-android.apk](https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.5/karoptimus-android.apk) | open it on your phone, see [below](#install-and-remove-on-android) |
+| Linux, 64-bit PC | [karoptimus-linux-x64.tar.gz](https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.0/karoptimus-linux-x64.tar.gz) | unpack it and run `./install.sh` in its folder |
+| Windows, 64-bit PC | [karoptimus-windows-x64.zip](https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.0/karoptimus-windows-x64.zip) | unpack it and start `karoptimus.exe` |
+| macOS 14 or newer with Apple Silicon | [karoptimus-macos-arm64.zip](https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.0/karoptimus-macos-arm64.zip) | unpack it and open KarOptimus |
+| Android 8 or newer, beta | [karoptimus-android.apk](https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.5/karoptimus-android.apk) | version 1.2.5 for now, because 2.0.0 is built and waits for its signature. Open it on your phone, see [below](#install-and-remove-on-android) |
 
 **First launch? 2 quick steps, and why your system asks once.** Compare the checksum first, as [described below](#check-the-sha-256-first).
 
@@ -61,7 +61,7 @@ Delete the folder on Windows, or move the app to the Trash on a Mac. What it sav
 You need [uv](https://docs.astral.sh/uv/getting-started/installation/) or [pipx](https://pipx.pypa.io/), and Python 3.12 or newer. uv fetches Python itself if it's missing. This runs the quick check and installs nothing for good. It reads the hardware and downloads no model:
 
 ```bash
-uvx --from "karoptimus[linux] @ https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.5/karoptimus-1.2.5-py3-none-any.whl" karoptimus run --level l1
+uvx --from "karoptimus[linux] @ https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.0/karoptimus-2.0.0-py3-none-any.whl" karoptimus run --level l1
 ```
 
 On Windows write `windows` instead of `linux`, on a Mac `macos`.
@@ -73,33 +73,34 @@ The AI engine, llama.cpp, comes in several builds. The one on PyPI is source cod
 **Linux:**
 
 ```bash
-uv tool install --index https://abetlen.github.io/llama-cpp-python/whl/vulkan "karoptimus[linux,gui,ai] @ https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.5/karoptimus-1.2.5-py3-none-any.whl"
+uv tool install --index https://abetlen.github.io/llama-cpp-python/whl/vulkan "karoptimus[linux,gui,ai] @ https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.0/karoptimus-2.0.0-py3-none-any.whl"
 ```
 
 **Windows:**
 
 ```bash
-uv tool install --index https://abetlen.github.io/llama-cpp-python/whl/vulkan "karoptimus[windows,gui,ai] @ https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.5/karoptimus-1.2.5-py3-none-any.whl"
+uv tool install --index https://abetlen.github.io/llama-cpp-python/whl/vulkan "karoptimus[windows,gui,ai] @ https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.0/karoptimus-2.0.0-py3-none-any.whl"
 ```
 
 **macOS with Apple Silicon:**
 
 ```bash
-uv tool install --index https://abetlen.github.io/llama-cpp-python/whl/metal "karoptimus[macos,gui,ai] @ https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.5/karoptimus-1.2.5-py3-none-any.whl"
+uv tool install --index https://abetlen.github.io/llama-cpp-python/whl/metal "karoptimus[macos,gui,ai] @ https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.0/karoptimus-2.0.0-py3-none-any.whl"
 ```
 
-Then there are three commands:
+Then there are four commands:
 
 | Command | What it does |
 | --- | --- |
 | `karoptimus` | the tests, the replay, the AI that fits, Karo, background checks |
+| `karo` | the same command with a short name. `karo fleet check` asks [many servers](FLEET.md) |
 | `karoptimus-gui` | the window, with AI Studio. With the first start, Flet fetches its window program from GitHub, once |
 | `karoptimus-sysprobe` | optional, Linux only: prints the rated speed of the memory. It only reads |
 
 **With pipx** the same package is one line too:
 
 ```bash
-pipx install --pip-args="--extra-index-url https://abetlen.github.io/llama-cpp-python/whl/vulkan" "karoptimus[linux,gui,ai] @ https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.5/karoptimus-1.2.5-py3-none-any.whl"
+pipx install --pip-args="--extra-index-url https://abetlen.github.io/llama-cpp-python/whl/vulkan" "karoptimus[linux,gui,ai] @ https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.0/karoptimus-2.0.0-py3-none-any.whl"
 ```
 
 ## The extras
@@ -114,16 +115,18 @@ No model is ever inside. `run --download-ref-model`, `fetch`, `setup --download`
 
 ## AI Studio: models come and go as you like
 
-`Discover` shows every model that runs on your system, in two sections:
+AI Studio is one page with one message field. Write, attach a photo, or ask for a picture or a clip: the app picks the model for it. If you don't have one yet, a button under your question fetches it, and then your question goes on without typing it again. The button beside the title lets you choose a model yourself.
 
-- **Recommended for your machine** holds what fits into its fast memory, with a forecast of the speed.
-- **May run slowly on your machine** holds what is larger. `Download anyway` works there too: a part of the model then runs from the main memory. How slow that is differs: with Qwen3 14B on an RTX 4090 laptop, three quarters of the layers on the card gave 15 tokens per second instead of 54, and a quarter gave 5. Mistral Small 3.2 with 24B wrote about 9 per second there, a little slower than most people read.
+`Models` shows every model that runs on your system, in two sections:
+
+- **Ready for This Device** holds what fits into its fast memory, with a forecast of the speed.
+- **Full Library (Needs More Memory)** holds what is larger. `Download anyway` works there too: a part of the model then runs from the main memory. How slow that is differs: with Qwen3 14B on an RTX 4090 laptop, three quarters of the layers on the card gave 15 tokens per second instead of 54, and a quarter gave 5. Mistral Small 3.2 with 24B wrote about 9 per second there, a little slower than most people read.
 
 `Uninstall` stands on every model that is here. It stops the model, gives the graphics memory back, deletes the file and names the room that you win. A download that was cut off goes on where it stopped.
 
 ### Which kinds run on your system
 
-`Get` fetches the model and the engine that it needs, compares the SHA-256 of both, and `Open` starts it in a tab of the app. Nothing else has to be installed.
+`Get` fetches the model and the engine that it needs, compares the SHA-256 of both, and `Open` starts it in AI Studio. Nothing else has to be installed.
 
 | | Linux, 64-bit PC | Windows, 64-bit PC | macOS, Apple Silicon |
 | --- | --- | --- | --- |
@@ -139,7 +142,7 @@ All three engines are under the MIT license. Where a kind can't run, the app sho
 
 A microphone stands beside every message field, in AI Studio and in Karo. Tap it, speak, and tap the tick. Your words appear in the field, so you can read them before you send them. On a computer `Ctrl` or `⌘` and `D` does the same.
 
-- **It comes with the first setup,** 33 to 265 MB in the size that suits your machine. If you cancelled that, the first tap offers it again. Then everything works offline.
+- **It comes with your first tap on Karo,** 33 to 265 MB in the size that suits your machine. Without Karo, the first tap on a microphone offers it. Then everything works offline.
 - **English works best.** If Karo is set to Hindi, the settings offer a better ear for it, 575 MB on a computer with 7 GB of memory or more. Tamil and many other languages don't come out well yet. [How well it was measured](case-studies.md#8-talk-instead-of-typing-december-29-2026).
 - **Your voice stays with you.** It's never saved and never sent. [The privacy policy](PRIVACY.md#the-microphone) says when the microphone is open.
 - **If nothing is heard:** on Windows look into **Settings**, **Privacy & security**, **Microphone**, on a Mac into **System Settings**, **Privacy & Security**, **Microphone**, and on Android into the permissions of the app. On Linux the app needs `arecord`, `parecord` or `pw-record`, and every usual desktop has one of them.
@@ -161,28 +164,34 @@ Each release has a file `SHA256SUMS.txt`. One line fetches it and compares. Run 
 On Linux, it has to say `OK`:
 
 ```bash
+curl -LO https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.0/SHA256SUMS.txt && sha256sum --check --ignore-missing SHA256SUMS.txt
+```
+
+The Android app stands in the list of its own version. On a computer, it has to say `OK`:
+
+```bash
 curl -LO https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.5/SHA256SUMS.txt && sha256sum --check --ignore-missing SHA256SUMS.txt
 ```
 
 On a Mac, it has to say `OK`:
 
 ```bash
-curl -LO https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.5/SHA256SUMS.txt && shasum -a 256 --check --ignore-missing SHA256SUMS.txt
+curl -LO https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.0/SHA256SUMS.txt && shasum -a 256 --check --ignore-missing SHA256SUMS.txt
 ```
 
 On Windows, in PowerShell, it has to say `True`:
 
 ```powershell
-Invoke-WebRequest https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.5/SHA256SUMS.txt -OutFile SHA256SUMS.txt -UseBasicParsing; (Get-FileHash karoptimus-windows-x64.zip).Hash -in (-split (Get-Content SHA256SUMS.txt -Raw))
+Invoke-WebRequest https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.0/SHA256SUMS.txt -OutFile SHA256SUMS.txt -UseBasicParsing; (Get-FileHash karoptimus-windows-x64.zip).Hash -in (-split (Get-Content SHA256SUMS.txt -Raw))
 ```
 
 To fetch the wheel as well, for an installation from your disk:
 
 ```bash
-curl -LO https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.5/karoptimus-1.2.5-py3-none-any.whl
+curl -LO https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.0/karoptimus-2.0.0-py3-none-any.whl
 ```
 
-A wheel can then be installed from your disk: write its full path instead of the address, such as `"karoptimus[linux] @ file:///full/path/to/karoptimus-1.2.5-py3-none-any.whl"`.
+A wheel can then be installed from your disk: write its full path instead of the address, such as `"karoptimus[linux] @ file:///full/path/to/karoptimus-2.0.0-py3-none-any.whl"`.
 
 The sum proves that the file arrived whole and is the one of the release. It doesn't prove who made it. The files aren't signed yet.
 
@@ -229,7 +238,7 @@ karoptimus schedule --pulse 2x-daily --quick weekly
 | Choice | Values |
 | --- | --- |
 | `--pulse`, 30 seconds | `off`, `startup`, `2x-daily`, `4x-daily` |
-| `--quick`, about 3 minutes | `off`, `weekly` |
+| `--quick`, about a minute | `off`, `weekly` |
 | `--deep`, cooling and memory, up to an hour | `off`, `monthly` |
 | `--notify` | `smart` (a new problem at once, otherwise a digest), `every`, `silent` |
 | `--battery` | `no`, `ok` (from 70% on) |

@@ -1,4 +1,4 @@
-"""The whole report in one word and four rings. The numbers with their usual range come from engine/glance.py.
+"""The whole report in one word and six rings. The numbers with their usual range come from engine/glance.py.
 
 Pure and offline like engine/reference.py, and it judges nothing either. The strict verdict stays in the report, and
 whoever shows this shows that verdict too. No test is left out: what belongs to no ring stands in `others`.
@@ -9,13 +9,15 @@ from dataclasses import dataclass
 from karoptimus.engine import reference
 from karoptimus.registry.help import MOBILE, device_noun, form_factor
 
-RINGS = (("Compute", "Processor, graphics, links and AI", ("CPU", "GPU", "PCIE", "AI", "TRAIN")),
+RINGS = (("CPU", "The processor", ("CPU",)),
+         ("GPU", "The graphics chip and its link", ("GPU", "PCIE")),
          ("Memory", "System and graphics memory", ("RAM", "VRAM")),
-         ("Thermals", "Heat, fans and power", ("COOL", "PWR")),
-         ("Storage", "The drive", ("SSD",)))
-ON_A_PHONE = {"Compute": "Processor and AI", "Memory": "The memory of all apps", "Thermals": "Heat and battery",
-              "Storage": "Where your apps and models lie"}
-OTHERS = (("System", ("SYS",)), ("Network", ("NIC",)), ("Everything at once", ("MIX",)))
+         ("Storage", "The drive", ("SSD",)),
+         ("Cooling", "Heat and fans", ("COOL",)),
+         ("Power", "Mains and battery", ("PWR",)))
+ON_A_PHONE = {"GPU": "The chip that draws", "Memory": "The memory of all apps",
+              "Storage": "Where your apps and models lie", "Cooling": "How it copes with heat", "Power": "The battery"}
+OTHERS = (("AI", ("AI", "TRAIN")), ("System", ("SYS",)), ("Network", ("NIC",)), ("Everything at once", ("MIX",)))
 ORDER = ("OK", "NOTE", "FAIL")
 HEALTHY, LOOK, ATTENTION, NOTHING = "HEALTHY", "WORTH A LOOK", "NEEDS ATTENTION", "NO VERDICT"
 MADE_UP = "MADE-UP VALUES"
@@ -28,6 +30,7 @@ class Ring:
     what: str
     counts: tuple[int, int, int]        # OK, NOTE, FAIL
     calm: bool = False                  # its only note is the usual one about heat
+    blocked: bool = False               # it was asked, and the system gave no answer
 
     @property
     def judged(self) -> int:
@@ -43,7 +46,7 @@ class Ring:
     def told(self) -> str:
         ok, notes, failed = self.counts
         if not self.judged:
-            return "Not in this run"
+            return "Unavailable" if self.blocked else "Not in this run"
         if ok == self.judged:
             return "1 check OK" if ok == 1 else f"All {ok} checks OK"
         noted = "" if not notes else "1 normal note" if self.calm else f"{notes} note{'s' * (notes > 1)}"
@@ -98,7 +101,7 @@ def headline(report: dict, noun: str = "") -> tuple[str, str]:
     if failed:
         told = f"{failed} hardware {'issue needs' if failed == 1 else 'issues need'} attention before running AI."
     elif noted:
-        told = f"Your {device} is healthy, with {len(noted)} {'thing' if len(noted) == 1 else 'things'} worth knowing."
+        told = f"Your {device} works, with {len(noted)} {'thing' if len(noted) == 1 else 'things'} worth a look."
     elif report["run"]["level"] in WHOLE and verdict["ai_setup"] == "allowed":
         told = f"Your {device} is healthy and ready for offline AI."
     else:
@@ -117,7 +120,8 @@ def _ring(report: dict, name: str, what: str, parts: tuple[str, ...]) -> Ring:
     found = [test for test in report["tests"] if test["id"].split("-")[0] in parts]
     counts = tuple(sum(test["status"] == status for test in found) for status in ORDER)
     noted = [test["id"] for test in found if test["status"] == "NOTE"]
-    return Ring(name, what, counts, noted == ["COOL-03"] and bool(reference.banner(report)[1]))
+    return Ring(name, what, counts, noted == ["COOL-03"] and bool(reference.banner(report)[1]),
+                any(test["status"] == "NOT_CHECKED" and test.get("applicable", True) for test in found))
 
 
 def rings(report: dict) -> list[Ring]:
@@ -126,9 +130,9 @@ def rings(report: dict) -> list[Ring]:
 
 
 def shown(found: list[Ring]) -> list[Ring]:
-    """Without the groups that this run didn't touch: an empty ring looks like a fault. If nothing was judged at all,
-    all of them stay."""
-    return [one for one in found if one.judged] or found
+    """Without the parts that this device doesn't have, or that this run didn't touch: an empty ring looks like a fault.
+    A part that gave no answer stays and says so. If nothing was judged at all, all of them stay."""
+    return [one for one in found if one.judged or one.blocked] or found
 
 
 def others(report: dict) -> list[Ring]:

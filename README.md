@@ -8,13 +8,13 @@
 
 <p align="center">
 <a href="https://karoptimus.com/">Live 30s Web Check</a> ·
-<a href="https://github.com/TheMLEngineer/karoptimus/releases/tag/v1.2.5">Download v1.2.5</a> ·
+<a href="https://github.com/TheMLEngineer/karoptimus/releases/tag/v2.0.0">Download v2.0.0</a> ·
 <a href="https://karoptimus.com/sample-report.html">RTX 4090 Sample Report</a> ·
 <a href="docs/ENGINEERING_NOTES.md">Engineering Notes</a> ·
 <a href="https://karoptimus.com/portfolio/">Portfolio</a>
 </p>
 
-<p align="center"><a href="https://karoptimus.com/sample-report.html"><img src="docs/assets/readme_hero.png" width="100%" alt="Test your machine. Before you trust its AI. Beside it the result of a laptop with an RTX 4090: four rings for compute, memory, thermals and storage, and three measured values, each inside its usual range"></a></p>
+<p align="center"><a href="https://karoptimus.com/sample-report.html"><img src="docs/assets/readme_hero.png" width="100%" alt="Test your machine. Before you trust its AI. Beside it the result of a laptop with an RTX 4090: six rings for processor, graphics, memory, storage, cooling and power, and three measured values, each inside its usual range"></a></p>
 
 ## Why it exists
 
@@ -25,12 +25,12 @@
 <table>
 <tr>
 <td width="33%" valign="top"><h3>Everyday Certainty</h3>One button, about a minute, one answer in plain words. Every number stands next to what is usual for your chip. The whole engineering proof is one tap below.</td>
-<td width="33%" valign="top"><h3>1-Click Offline AI Studio</h3><code>Get</code>, then <code>Open</code>: chat, photos, pictures, clips, your own files. <b>Tap the microphone and just say it:</b> your words are written down on your own device. Two quiet minutes, and an AI holds <b>0 MB</b>.</td>
-<td width="33%" valign="top"><h3>Meet Karo</h3>Your calm offline engineer. Karo draws your machine, explains your report in English, Hindi or Hinglish, and reads it aloud with a voice that never leaves your device.</td>
+<td width="33%" valign="top"><h3>1-Click Offline AI Studio</h3>One page, one message field: chat, ask about a photo, make a picture or a short clip. Is a model missing, one tap fetches it and your question goes on. <b>Tap the microphone and just say it:</b> your words are written down on your own device. Two quiet minutes, and an AI holds <b>0 MB</b>.</td>
+<td width="33%" valign="top"><h3>Meet Karo</h3>Your calm offline engineer. Karo draws your machine, explains your report in English, Hindi or Hinglish, and reads it aloud with a voice that never leaves your device. A number that wasn't measured is never said.</td>
 </tr>
 </table>
 
-<p align="center"><img src="docs/assets/readme_app_preview.png" width="100%" alt="The app with its three spaces: Health after a check, AI Studio with models to get and open, and Karo with the map of the machine"></p>
+<p align="center"><img src="docs/assets/readme_app_preview.png" width="100%" alt="The app with its three spaces: Health after a check, AI Studio with one field for words, pictures and clips, and Karo with the map of the machine"></p>
 
 ## Proven on real silicon
 
@@ -49,19 +49,19 @@
 
 Measured in December 2026 on one laptop with an RTX 4090. How, and with which commands: [case studies](docs/case-studies.md).
 
-**How far this goes.** All marks come from that one laptop so far, so every mark is still a proposal. No broken machine has been tested, only planted faults, and one of the four is simulated. Windows and macOS ran on GitHub's virtual machines. Android is a beta. Tested on a real Android phone & emulators · API 36, 16 KB verified · Google Play Closed Test next. The microphone is made for English: it got 80 to 81 of 100 words of Indian lectures right and 90 to 93 of read sentences, but Tamil doesn't come out well yet, and Hindi only with the larger model of a computer ([how that was measured](docs/case-studies.md#8-talk-instead-of-typing-december-29-2026)).
+**How far this goes.** All marks come from that one laptop so far, so every mark is still a proposal. No broken machine has been tested, only planted faults, and one of the four is simulated. Windows and macOS ran on GitHub's virtual machines. Android is a beta. Tested on a real Android phone & emulators · API 36, 16 KB verified · Google Play Closed Test next. Many servers at once were only simulated ([how](docs/FLEET.md)). The microphone is made for English: it got 80 to 81 of 100 words of Indian lectures right and 90 to 93 of read sentences, but Tamil doesn't come out well yet, and Hindi only with the larger model of a computer ([how that was measured](docs/case-studies.md#8-talk-instead-of-typing-december-29-2026)).
 
 ## Get started in 10 seconds
 
 | | Download | Then |
 | --- | --- | --- |
-| **Linux** | [karoptimus-linux-x64.tar.gz](https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.5/karoptimus-linux-x64.tar.gz) | unpack it and run `./install.sh`. The K stands in your apps and in the Ubuntu dock, and `uninstall.sh` takes it away again |
-| **Windows** | [karoptimus-windows-x64.zip](https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.5/karoptimus-windows-x64.zip) | unpack it and open `karoptimus.exe`. The first time: **More info**, then **Run anyway** |
-| **macOS**, Apple Silicon | [karoptimus-macos-arm64.zip](https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.5/karoptimus-macos-arm64.zip) | unpack it and open KarOptimus. The first time: **System Settings**, **Privacy & Security**, **Open Anyway** |
-| **Android** 8 or newer, beta | [karoptimus-android.apk](https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.5/karoptimus-android.apk) | open it on your phone, tap **Allow from this source**, then **Install** |
+| **Linux** | [karoptimus-linux-x64.tar.gz](https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.0/karoptimus-linux-x64.tar.gz) | unpack it and run `./install.sh`. The K stands in your apps and in the Ubuntu dock, and `uninstall.sh` takes it away again |
+| **Windows** | [karoptimus-windows-x64.zip](https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.0/karoptimus-windows-x64.zip) | unpack it and open `karoptimus.exe`. The first time: **More info**, then **Run anyway** |
+| **macOS**, Apple Silicon | [karoptimus-macos-arm64.zip](https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.0/karoptimus-macos-arm64.zip) | unpack it and open KarOptimus. The first time: **System Settings**, **Privacy & Security**, **Open Anyway** |
+| **Android** 8 or newer, beta | [karoptimus-android.apk](https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.5/karoptimus-android.apk) | version 1.2.5 for now, because 2.0.0 is built and waits for its signature. Open it on your phone, tap **Allow from this source**, then **Install** |
 | **Any browser** | [30-second web check](https://karoptimus.com/) | nothing to install, nothing is uploaded |
 
-No account, no administrator rights. Free independent apps without a paid certificate make Windows and macOS ask once: [why, and what to press](docs/INSTALL.md#the-finished-app). On Wi-Fi the app then fetches Karo, his voice and the microphone by itself, once, each file compared with its SHA-256. After that: `0 bytes sent online`.
+No account, no administrator rights. Free independent apps without a paid certificate make Windows and macOS ask once: [why, and what to press](docs/INSTALL.md#the-finished-app). Opening the app loads nothing. Your first tap on Karo fetches him, his voice and the microphone, each file compared with its SHA-256. After that: `0 bytes sent online`.
 
 <details>
 <summary><b>In a terminal, and the checksums</b></summary>
@@ -71,13 +71,13 @@ No account, no administrator rights. Free independent apps without a paid certif
 The 14 most important tests in one line on Linux. It leaves nothing behind ([Windows and macOS](docs/INSTALL.md#one-command)):
 
 ```bash
-uvx --from "karoptimus[linux] @ https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.5/karoptimus-1.2.5-py3-none-any.whl" karoptimus run --level l1
+uvx --from "karoptimus[linux] @ https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.0/karoptimus-2.0.0-py3-none-any.whl" karoptimus run --level l1
 ```
 
-Compare your downloads with [SHA256SUMS.txt](https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.5/SHA256SUMS.txt), in the folder where they are:
+Compare your downloads with [SHA256SUMS.txt](https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.0/SHA256SUMS.txt), in the folder where they are:
 
 ```bash
-curl -LO https://github.com/TheMLEngineer/karoptimus/releases/download/v1.2.5/SHA256SUMS.txt && sha256sum --check --ignore-missing SHA256SUMS.txt
+curl -LO https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.0/SHA256SUMS.txt && sha256sum --check --ignore-missing SHA256SUMS.txt
 ```
 
 All commands, the levels and the way from the source: [docs/COMMAND_LINE.md](docs/COMMAND_LINE.md).
@@ -103,6 +103,7 @@ Probes only measure. One small judge without a clock, files or chance compares t
 | [Case studies](docs/case-studies.md) | eight measurements with their commands, mistakes included |
 | [Explained from the ground up](docs/EXPLAIN.md) | each module, for somebody who has never seen the code |
 | [The approved spec](spec/MASTER_SPEC_MATRIX.md) | all 71 tests with their marks and planted faults |
+| [Many servers](docs/FLEET.md) | `karo fleet check`: one list, over SSH, a few per rack at once |
 | [Privacy](docs/PRIVACY.md) | what leaves your computer, and when. No report ever does |
 
 ## Help grow the verified device library

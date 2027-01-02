@@ -281,7 +281,7 @@ def test_the_eyes_of_two_models_never_become_one():
 
 
 def test_a_get_without_room_says_so_before_the_first_byte(monkeypatch):
-    from karoptimus.engine import room
+    from karoptimus.runtime import room
     monkeypatch.setattr(room, "room", lambda folder: room.Room(3.0, 100.0))
     done = manager.get(WAN)
     assert done.status == "no_room" and "GB of room" in done.detail
@@ -479,6 +479,7 @@ def test_the_memory_of_a_worker_counts_its_engine_too(monkeypatch):
 
 @pytest.mark.parametrize("text, parts", [
     ("Hello", ("", "Hello")), ("<think>a b</think>\n\nHello", ("a b", "Hello")), ("<think>still", ("still", "")),
+    ("<|channel>thought\na b<channel|>Hello", ("a b", "Hello")), ("<|channel>thought\nstill", ("still", "")),
     ("Use <think> as a tag", ("", "Use <think> as a tag"))])
 def test_thoughts_stand_apart(text, parts):
     assert session.split_thoughts(text) == parts

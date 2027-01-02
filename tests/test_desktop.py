@@ -14,9 +14,9 @@ import pytest
 from conftest import ROOT
 
 import karoptimus
-from app_flet import jobs, proof
 from karoptimus.adapters.process import for_others, packaged, python
 from karoptimus.karo import worker
+from karoptimus.shells.app import jobs, proof
 
 found = importlib.util.spec_from_file_location("build_flet_desktop", ROOT / "packaging" / "build_flet_desktop.py")
 builder = importlib.util.module_from_spec(found)
@@ -25,13 +25,13 @@ found.loader.exec_module(builder)
 
 def test_an_installed_package_starts_its_modules_with_the_python_beside_it():
     assert not packaged({}) and packaged({"FLET_DART_BRIDGE_PORT": "1"})
-    assert python("karoptimus.cli.main") == (sys.executable, "-m", "karoptimus.cli.main") == jobs.COMMAND
+    assert python("karoptimus.shells.cli") == (sys.executable, "-m", "karoptimus.shells.cli") == jobs.COMMAND
     assert worker.COMMAND == (sys.executable, "-m", "karoptimus.karo.worker")
 
 
 def test_the_line_for_a_finished_app_begins_as_its_window_program_wants_it_and_works():
     """The window program only stays shut if the words after -c begin like this."""
-    line = python("karoptimus.cli.main", inside=True)
+    line = python("karoptimus.shells.cli", inside=True)
     assert line[0] == sys.executable and line[-2].startswith("from multiprocessing.") and line[-3] == "-c"
     done = subprocess.run([*line, "--version"], capture_output=True, text=True, timeout=60, cwd=ROOT)
     assert done.returncode == 0 and done.stdout.split()[-1] == karoptimus.__version__, done.stderr

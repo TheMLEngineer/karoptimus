@@ -4,7 +4,7 @@
                                              expected_text="Expected: 460–540 GB/s", verdict_pill="Right on target", …)]
 
 Pure and offline, and it judges nothing: the marks of a test stand in tests_catalog.yaml, and the usual ranges in
-registry/hardware_profiles.yaml. A card never says more good than the test behind it. A chip that nobody knows gets its
+specs/hardware_profiles.json. A card never says more good than the test behind it. A chip that nobody knows gets its
 number and no range. The window and the page of a report draw the same bar from the same places between 0 and 1.
 """
 

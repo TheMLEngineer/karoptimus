@@ -608,9 +608,9 @@ def archives(seen: dict[str, dict], report: Report) -> None:
     """Fetches each app that the page offers, compares it with the published list, and looks for Karo's engine."""
     offered = {place.rpartition("/")[2]: place for place in seen if place.endswith(ARCHIVES)}
     report.look(set(offered) == set(ARCHIVES), "/", f"the page offers {sorted(offered)}")
-    listed = next(answer["body"].decode() for place, answer in seen.items() if place.endswith("/SHA256SUMS.txt"))
-    sums = {name: one for one, name in (line.split() for line in listed.splitlines())}
     for name, place in offered.items():
+        with urllib.request.urlopen(f"{place.rpartition('/')[0]}/SHA256SUMS.txt", timeout=120) as answer:
+            sums = {file: one for one, file in (line.split() for line in answer.read().decode().splitlines())}
         with tempfile.NamedTemporaryFile(suffix=name) as file:
             with urllib.request.urlopen(place, timeout=120) as answer:
                 shutil.copyfileobj(answer, file)

@@ -144,7 +144,7 @@ def test_only_the_parts_that_could_explain_it(drifted, hot, parts):
 
 
 def test_every_route_leads_to_a_part_of_the_catalog():
-    cli = sys.modules["karoptimus.cli.main"]
+    cli = sys.modules["karoptimus.shells.cli"]
     for part in pulse.retest(list(pulse.WATCHED), True) + pulse.retest(["tok_s"], False):
         assert cli._part(part)
 
@@ -224,7 +224,7 @@ def test_rows_can_only_be_added(tmp_path):
     history = History(tmp_path / "pulse.db")
     history.add("2026-12-26T00:00:00Z", True, {"x": 1.0}, {}, "L1_SMOKE")
     file = sqlite3.connect(tmp_path / "pulse.db")
-    for order in ("DELETE FROM runs", "UPDATE runs SET clean = 0", "DELETE FROM machine"):
+    for order in ("DELETE FROM history", "UPDATE history SET clean = 0", "DELETE FROM machine"):
         with pytest.raises(sqlite3.IntegrityError, match="only added"):
             file.execute(order)
     assert file.execute("PRAGMA journal_mode").fetchone() == ("wal",)
@@ -272,7 +272,7 @@ def test_thirty_starts_with_a_pulse_give_sys_05_its_answer(tmp_path):
 
 @pytest.fixture
 def command(tmp_path, monkeypatch, capsys):
-    cli = sys.modules["karoptimus.cli.main"]
+    cli = sys.modules["karoptimus.shells.cli"]
     monkeypatch.setenv("KAROPTIMUS_STATE", str(tmp_path / "state"))
     asked = []
 
@@ -314,7 +314,7 @@ def test_one_pulse_for_one_start(command):
 # ---- Autostart ----
 
 def test_the_autostart_writes_three_things_and_takes_them_away(tmp_path, monkeypatch, capsys):
-    cli = sys.modules["karoptimus.cli.main"]
+    cli = sys.modules["karoptimus.shells.cli"]
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     monkeypatch.setattr(autostart.sys, "executable", "/opt/a folder/python")
     if not sys.platform.startswith("linux"):
@@ -325,7 +325,7 @@ def test_the_autostart_writes_three_things_and_takes_them_away(tmp_path, monkeyp
     for _ in range(2):          # a second time changes nothing
         assert cli.main(["pulse", "install-autostart"]) == 0
     service = (tmp_path / "systemd/user/karoptimus-pulse.service").read_text()
-    assert 'ExecStart="/opt/a folder/python" -m karoptimus.cli.main pulse --once-per-start\n' in service
+    assert 'ExecStart="/opt/a folder/python" -m karoptimus.shells.cli pulse --once-per-start\n' in service
     assert "User=" not in service and "sudo" not in service
     link = tmp_path / "systemd/user/default.target.wants/karoptimus-pulse.service"
     assert link.is_symlink() and link.read_text() == service
@@ -337,7 +337,7 @@ def test_the_autostart_writes_three_things_and_takes_them_away(tmp_path, monkeyp
 
 
 def test_the_autostart_can_stay_offline(tmp_path, monkeypatch, capsys):
-    cli = sys.modules["karoptimus.cli.main"]
+    cli = sys.modules["karoptimus.shells.cli"]
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     if sys.platform.startswith("linux"):
         assert cli.main(["pulse", "install-autostart", "--offline"]) == 0

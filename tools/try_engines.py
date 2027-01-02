@@ -66,8 +66,8 @@ def works(engine: str) -> bool:
 
 
 def listens(out: Path) -> bool:
-    from karoptimus.engine import downloader
     from karoptimus.registry.models import installed_companions
+    from karoptimus.runtime import assets as downloader
     from karoptimus.runtimes import manager, session
     model = next(one for one in installed_companions() if one["id"] == WRITER)
     if not manager.openable(model):

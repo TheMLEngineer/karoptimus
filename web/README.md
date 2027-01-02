@@ -32,7 +32,7 @@ One button starts it, and it asks nothing. What a browser tells about the machin
 | Test | In the browser | Without WebGPU |
 | --- | --- | --- |
 | GPU-01 | products of whole numbers in FP32 on the card, each checked with 20 random sums | `NOT_CHECKED:NO_ADAPTER` |
-| VRAM-04 | copies inside the card, up to 256 MiB. A browser hides the card's name, so there is no rated speed: the second run is compared with the first | `NOT_CHECKED:NO_ADAPTER` |
+| VRAM-04 | copies inside the card, up to 256 MiB. A browser hides the card's name, so there is no rated speed. The first run says what it measured, and the second one is compared with it | `NOT_CHECKED:NO_ADAPTER` |
 | CPU-02 | exact products on up to 8 cores | the same |
 | RAM-01 | 256 MiB written and compared, also upside down | the same |
 | AI-01 | made-up weights read once for each word, forecast from two smaller sizes. No language model runs | on the processor |
@@ -42,14 +42,18 @@ The processor's work is WebAssembly with SIMD. Where a browser doesn't allow tha
 
 `?nogpu` leaves the graphics card out, `?plain` leaves WebAssembly out, and `?short` makes the heat run 2 s long for the tests.
 
+## The viewer
+
+"Open a report that you already have" takes files by drop or by choice, up to 200 at once: `web_report.json` of the check, `report.json` of the app, and `ocptv.jsonl`, the open format of the Open Compute Project that every bundle and every node of `karo fleet check` writes. It shows what a file says and judges nothing again.
+
 ## What is made from other files
 
-`js/generated.js` holds the marks, the reasons, the models, the shaders and the WebAssembly, `privacy.html` the text of the policy, and `index.html` Karo's map, the kinds of AI, the layers from `tools/layers.yaml` and the list of all tests. The bar and the foot of every page stand once in `tools/site_frame.py`. After a change of one of their sources:
+`js/generated.js` holds the marks, what is usual for which hardware (straight from `karoptimus/specs/hardware_profiles.json`, the file that the app reads too), the reasons, the models, the shaders and the WebAssembly, `privacy.html` the text of the policy, and `index.html` Karo's map, the kinds of AI, the layers from `tools/layers.yaml` and the list of all tests. The bar and the foot of every page stand once in `tools/site_frame.py`. After a change of one of their sources:
 
 ```bash
 python tools/build_web.py
 ```
 
-Karo's answers on the page are real ones, shortened. The whole answers are in [study 5](../docs/case-studies.md#5-one-note-in-three-voices-december-27-2026), and a test compares both. The results of the layers stand word for word in [study 7](../docs/case-studies.md#7-every-layer-once-december-2026), with the run that each one comes from.
+Karo's answers on the page are real ones, shortened. The whole answers are in [study 5](../docs/case-studies.md#5-one-voice-in-two-languages-december-30-2026), and a test compares both. The results of the layers stand word for word in [study 7](../docs/case-studies.md#7-every-layer-once-december-2026), with the run that each one comes from.
 
 `tests/test_web.py` fails if somebody forgets it. The same file compares the judge of this site with the one of the app on 400 made-up runs, in a real browser.

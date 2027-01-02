@@ -7,7 +7,6 @@ from pathlib import Path
 import pytest
 from fake_phone import FakePhone, connect
 
-from app_flet import state
 from karoptimus.adapters import here
 from karoptimus.adapters.android import api
 from karoptimus.adapters.android import system as on_android
@@ -20,6 +19,7 @@ from karoptimus.registry.help import NOUNS, device_noun, for_device, form_factor
 from karoptimus.registry.load import installed
 from karoptimus.report import html
 from karoptimus.schemas.load import check
+from karoptimus.shells.app import state
 from karoptimus.sysprobe import chassis
 
 NEVER_ON_A_PHONE = re.compile(r"\b(laptops?|vents?|fans?|mainboard|firmware|drivers?|overclock\w*|undervolt\w*|browser|"
@@ -168,7 +168,7 @@ def test_karo_calls_a_computer_by_its_kind(opened, kind, noun):
 def test_the_rings_of_a_phone_speak_of_a_phone(opened):
     said = " ".join(ring.what for ring in overview.rings(report_of(opened, "phone")))
     assert not re.search("fans|drive|graphics", said, re.IGNORECASE)
-    assert "Heat, fans and power" in [ring.what for ring in overview.rings(report_of(opened, "laptop"))]
+    assert "Heat and fans" in [ring.what for ring in overview.rings(report_of(opened, "laptop"))]
 
 
 # ---- The window ----

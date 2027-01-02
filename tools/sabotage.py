@@ -3,8 +3,8 @@
     python tools/sabotage.py            prints the table as Markdown
     python tools/sabotage.py --fits     only checks that all ten places still exist in the code
 
-It works on a copy in .sabotage, so the real files are never touched. A test suite that stays green here
-proves nothing, and then this script exits with 1.
+It works on a clone of the last commit in .sabotage, so the real files are never touched. A test suite that stays green
+here proves nothing, and then this script exits with 1.
 """
 
 import os
@@ -16,8 +16,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 COPY = ROOT / ".sabotage"
-PARTS = ("karoptimus", "app_flet", "assets", "docs", "packaging", "tests", "tools", "spec", "web", ".github",
-         "main.py", "pyproject.toml", "LICENSE", "NOTICE", "README.md", "CONTRIBUTING.md")
 
 # What is broken, where, the code before, the code after.
 SABOTAGES = [
@@ -68,13 +66,7 @@ def main() -> int:
     if sys.argv[1:] == ["--fits"]:
         return fits()
     shutil.rmtree(COPY, ignore_errors=True)
-    COPY.mkdir()
-    for part in PARTS:
-        source = ROOT / part
-        if source.is_dir():
-            shutil.copytree(source, COPY / part, ignore=shutil.ignore_patterns("__pycache__"))
-        else:
-            shutil.copy2(source, COPY / part)
+    subprocess.run(["git", "clone", "--quiet", str(ROOT), str(COPY)], check=True)
     try:
         code, red = run_tests()
         if code != 0:

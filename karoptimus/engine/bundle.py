@@ -14,9 +14,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from karoptimus import __version__
-from karoptimus.engine import matcher, pulse
+from karoptimus.contracts.ocptv_codec import platform_of
+from karoptimus.engine import matcher, measured, pulse
 from karoptimus.engine.judge import exit_code, judge
 from karoptimus.engine.recorder import MEASUREMENTS, TELEMETRY, Filter, ended_utc, run_bytes
+from karoptimus.probe import judge as verdicts
 from karoptimus.registry.help import installed_help, installed_reasons
 from karoptimus.registry.load import CatalogError, loop_hz_for, metric_names, read_catalog
 from karoptimus.registry.models import read_companions, read_models
@@ -30,8 +32,11 @@ TELEMETRY_GZ = TELEMETRY + ".gz"
 BEFORE = "before.json"        # what Pulse knew about the days before. Only its bundles have it
 MODELS = "models_catalog.yaml"  # the list that the match was made from
 PAGE = "report.html"
-ORDER = (MANIFEST, CATALOG, MODELS, BEFORE, MEASUREMENTS, TELEMETRY, REPORT, PAGE, VERDICT)
-OPTIONAL = {MODELS, BEFORE, PAGE}
+# Since version 2.0.0, for readers of the open format. They come from the report, so the report doesn't name them.
+OCPTV, SUMMARY, MACHINE_ID, SUMS = "ocptv.jsonl", "summary.json", "machine_id", "sha256.txt"
+OPEN = (OCPTV, SUMMARY, MACHINE_ID, SUMS)
+ORDER = (MANIFEST, CATALOG, MODELS, BEFORE, MEASUREMENTS, TELEMETRY, REPORT, PAGE, VERDICT, *OPEN)
+OPTIONAL = {MODELS, BEFORE, PAGE, *OPEN}
 ALWAYS = tuple(name for name in ORDER if name not in OPTIONAL)
 # Bundles of these versions keep their own form: the files in another order, and the hash of the packed log in the
 # report. From 0.3.0 on the names are sorted, and the report holds the hash of the log's text.
@@ -164,7 +169,7 @@ def _report(files: dict[str, bytes], catalog: dict, lines: list, telemetry: list
         "telemetry": {"file": log, "sha256": sha256(text), "lines": len(telemetry),
                       "loop_hz": given["loop_hz"]},
         "files": [{"path": name, "sha256": sha256(files[name])} for name in _order(files, given["app_version"])
-                  if name not in (MANIFEST, REPORT, TELEMETRY, TELEMETRY_GZ)],
+                  if name not in (MANIFEST, REPORT, TELEMETRY, TELEMETRY_GZ, *OPEN)],
     }
     if BEFORE in files:
         report["pulse_diff"] = pulse.compare(pulse.check(read_json(files[BEFORE])), report["tests"])
@@ -219,8 +224,9 @@ def _without_private_words(machine: dict, catalog: dict) -> dict:
 
 def build(folder: Path, catalog_bytes: bytes, machine: dict, level: str, front_end: str = "cli",
           loop_hz: float | None = None, strict: bool = False, before: dict | None = None,
-          models: bytes | None = None, page: bool = False) -> bytes:
-    """Judges a recorded run and packs everything a stranger needs to judge it again."""
+          models: bytes | None = None, page: bool = False, abilities: dict[str, str] | None = None) -> bytes:
+    """Judges a recorded run and packs everything a stranger needs to judge it again. `abilities` says what this program
+    was allowed to read, see probe/capabilities.py."""
     catalog = read_catalog(catalog_bytes)
     telemetry_bytes, measurement_bytes = run_bytes(folder)
     telemetry, lines = read_lines("telemetry", telemetry_bytes), read_lines("measurement", measurement_bytes)
@@ -244,8 +250,16 @@ def build(folder: Path, catalog_bytes: bytes, machine: dict, level: str, front_e
         report = _report(files, catalog, lines, telemetry, verdict, given)
     check("report", report)
     files[REPORT] = canonical(report) + b"\n"
+    files |= _open_format(files, report, catalog, tuple(f"{name}: {word}" for name, word in (abilities or {}).items()))
     files[MANIFEST] = _manifest(files, __version__)
     return _pack(files)
+
+
+def _open_format(files: dict[str, bytes], report: dict, catalog: dict, platform: tuple[str, ...]) -> dict[str, bytes]:
+    lines = measured.as_ocptv(report, catalog, platform)
+    made = {OCPTV: lines, SUMMARY: verdicts.evaluate(lines), MACHINE_ID: report["machine"]["id"].encode() + b"\n"}
+    told = {name: data for name, data in (files | made).items() if name not in (MANIFEST, SUMS)}
+    return made | {SUMS: "".join(f"{sha256(told[name])}  {name}\n" for name in sorted(told)).encode()}
 
 
 def _unpack(data: bytes) -> dict[str, bytes]:
@@ -314,6 +328,13 @@ def replay(data: bytes) -> Replay:
         # Another version may draw another page. Then its hash has to do, and the check above.
         redrawn = PAGE in files and report["run"]["app_version"] == __version__
         page = _page(report, telemetry, catalog) if redrawn else None
+        opened = {}
+        if set(OPEN) & set(files):
+            if missing := set(OPEN) - set(files):
+                raise BundleError(f"missing in the bundle: {', '.join(sorted(missing))}")
+            # A later version may word its lines otherwise. The verdict in them is worked out again in any case.
+            opened = (_open_format(files, report, catalog, tuple(platform_of(files[OCPTV])))
+                      if report["run"]["app_version"] == __version__ else {SUMMARY: verdicts.evaluate(files[OCPTV])})
     except BundleError:
         raise
     except (SchemaError, CatalogError, ValueError) as error:
@@ -325,6 +346,9 @@ def replay(data: bytes) -> Replay:
     difference = difference or first_difference(report, rebuilt, REPORT)
     if page is not None and page != files[PAGE]:
         difference = difference or f"{PAGE}: this report draws another page"
+    for name, made in opened.items():
+        if files[name] != made:
+            difference = difference or f"{name}: the replay gives another"
     return Replay(difference, verdict, report, sha256(judged), files[CATALOG], telemetry, files.get(PAGE))
 
 
@@ -361,6 +385,8 @@ def without_program_names(data: bytes) -> bytes:
         report = _report(files, catalog, lines, opened.telemetry, verdict, given)
     check("report", report)
     files[REPORT] = canonical(report) + b"\n"
+    if OCPTV in files:
+        files |= _open_format(files, report, catalog, tuple(platform_of(files[OCPTV])))
     files[MANIFEST] = _manifest(files, version)
     copy = _pack(files, version)
     if difference := replay(copy).difference:

@@ -154,7 +154,7 @@ def nothing(offer: Offer, found: dict) -> str:
 
 
 def steps(entry: dict) -> list[str]:
-    """How somebody gets a companion going, from its entry in models_catalog.yaml."""
+    """How somebody gets a companion going, from its entry in models_catalog.json."""
     size = sum(file["size_bytes"] for file in entry["files"]) / 1e9
     many = len(entry["files"])
     return [f"Get {entry['engine']}. It's another program, free, and KarOptimus doesn't bring it along.",

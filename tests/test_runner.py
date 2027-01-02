@@ -7,13 +7,13 @@ import sys
 import pytest
 
 from karoptimus.adapters.base import Found, Measurement, NotChecked, metric
-from karoptimus.cli import live
-from karoptimus.cli.main import main
 from karoptimus.engine import bundle, faults, runner
 from karoptimus.engine.history import History
 from karoptimus.engine.roofline import Load
 from karoptimus.engine.telemetry import Look, Source
 from karoptimus.engine.watchdog import Reading
+from karoptimus.shells import live
+from karoptimus.shells.cli import main
 
 
 def count(name, value, unit="count"):
@@ -123,6 +123,7 @@ def test_a_reason_and_its_values_stay_on_record(go):
     replay, _ = go(Machine(GOOD | {"CPU-02": told}))
     test = replay.report["tests"][0]
     assert test["reason_code"] == "NO_BASELINE" and test["metrics"][0]["value"] == 7
+    assert test["coverage"] == "first day"          # in words too, so nobody has to look a code up
 
 
 def test_too_much_heat_stops_the_run_and_every_open_test_says_so(go):
@@ -194,7 +195,7 @@ def test_the_history_finds_the_speed_of_a_model_of_the_other_class(tmp_path):
 @pytest.fixture
 def small_machine(tmp_path, monkeypatch):
     """The command line on a made-up machine, on which few tests run."""
-    cli = sys.modules["karoptimus.cli.main"]
+    cli = sys.modules["karoptimus.shells.cli"]
     machine = Machine(GOOD | {test_id: NotChecked("NO_SENSOR") for test_id in
                               ("CPU-01", "CPU-04", "CPU-05", "CPU-06")})
     machine.close = lambda: None

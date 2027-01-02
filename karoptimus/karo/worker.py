@@ -25,6 +25,7 @@ from karoptimus.schemas.load import write_json
 COMMAND = python("karoptimus.karo.worker")
 CONTEXT = 8192
 START_S, LOAD_S, STEP_S = 30, 180, 120      # the longest silence that is still believed
+STOPPED = "Stopped"
 PATIENT_S = 1800                            # and from a model that the main memory or the drive has to help with
 
 
@@ -252,6 +253,7 @@ def new_worker(watch_me: bool = False) -> Worker:
 
 class Model:
     """The real one: llama.cpp with the watchdog of a run looking on."""
+    stopped = staticmethod(lambda: False)       # the server sets it
 
     def __init__(self, path: Path, context: int, eyes: str | None = None, patient: bool = False):
         from karoptimus.adapters.shared.tryit import Guard, LoadedModel
@@ -271,7 +273,11 @@ class Model:
                 "thinks": self._loaded.thinks, "may_think": getattr(self._loaded.engine, "may_think", False)}
 
     def answer(self, messages: list[dict], most: int, say: Callable[[str], None]) -> tuple[tuple[int, ...], str]:
-        return self._loaded.engine.answer(messages, most, self._guard.go_on, say, fresh=False)
+        def may_go_on() -> None:
+            self._guard.go_on()
+            if self.stopped():
+                raise RuntimeError(STOPPED)
+        return self._loaded.engine.answer(messages, most, may_go_on, say, fresh=False)
 
     def chat(self, messages: list[dict], most: int, say: Callable[[str], None], go_on: Callable[[], bool],
              **more: object) -> dict:
@@ -334,6 +340,7 @@ class Server:
     def load(self, model: str, context: int, finds: bool = False, **more: object) -> dict:
         self.unload()
         self._model = (Finder if finds else self._make)(Path(model), context, **more)
+        self._model.stopped = self.stop.is_set
         return self._model.about()
 
     def embed(self, texts: list[str]) -> list[list[float]]:
@@ -344,6 +351,8 @@ class Server:
 
     def answer(self, messages: list[dict], most: int) -> dict:
         def piece(text: str) -> None:
+            if self.stop.is_set():
+                raise RuntimeError(STOPPED)
             self._write({"jsonrpc": "2.0", "method": "piece", "params": {"text": text}})
         tokens, text = self._loaded().answer(messages, most, piece)
         return {"tokens": list(tokens), "text": text}

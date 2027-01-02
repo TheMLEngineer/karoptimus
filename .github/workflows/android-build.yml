@@ -6,7 +6,7 @@ name: android-build
 on:
   push:
     branches: ['android-*']
-    paths-ignore: ['README.md', 'STATE.md', 'ROADMAP.md', 'docs/**', 'app_flet/README.md', 'web/**', 'tests/test_web.py']
+    paths-ignore: ['README.md', 'STATE.md', 'ROADMAP.md', 'docs/**', 'karoptimus/shells/app/README.md', 'web/**', 'tests/test_web.py']
   workflow_dispatch:
 
 permissions:

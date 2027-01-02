@@ -6,11 +6,11 @@ import json
 import pytest
 from test_runner import GOOD, Machine
 
-from karoptimus.cli import live
-from karoptimus.cli.main import main
 from karoptimus.engine import runner
 from karoptimus.engine.history import History
 from karoptimus.registry.models import installed_models
+from karoptimus.shells import live
+from karoptimus.shells.cli import main
 
 
 class Clock:
@@ -78,6 +78,6 @@ def test_fetch_names_the_engine_that_we_dont_bring_along(tmp_path, monkeypatch, 
 def test_ctrl_c_judges_nothing(monkeypatch, capsys):
     def stop(*_):
         raise KeyboardInterrupt
-    monkeypatch.setattr("karoptimus.cli.main.faults.plant_all", stop)
+    monkeypatch.setattr("karoptimus.shells.cli.faults.plant_all", stop)
     assert main(["verify-detector"]) == 130
     assert "Nothing was judged" in capsys.readouterr().err

@@ -16,10 +16,6 @@ from conftest import ROOT
 from test_gui_state import demo, until_done, window  # noqa: F401
 from test_runtimes import cache  # noqa: F401
 
-from app_flet import library as app_library
-from app_flet import talk
-from app_flet.library import Library, Speeds, kind_of, size_of, told_size
-from app_flet.state import DISCOVER, Working
 from karoptimus.adapters import here
 from karoptimus.adapters.shared import ears
 from karoptimus.adapters.shared.microphone import NONE_FOUND, NoMicrophone
@@ -27,6 +23,10 @@ from karoptimus.karo import voice
 from karoptimus.karo.worker import Worker, WorkerDied, WorkerError
 from karoptimus.registry.models import installed_companions, installed_models
 from karoptimus.runtimes import dictation, manager
+from karoptimus.shells.app import library as app_library
+from karoptimus.shells.app import talk
+from karoptimus.shells.app.library import Library, Speeds, kind_of, size_of, told_size
+from karoptimus.shells.app.state import THREAD, Working
 
 RATE = ears.RATE
 VOICE = (numpy.sin(numpy.arange(RATE) / 9) * 9000).astype("<i2").tobytes()      # one second that isn't silence
@@ -474,7 +474,7 @@ def test_what_the_window_says_when_the_microphone_is_ready(window):  # noqa: F81
 
 def test_the_card_of_the_microphone_puts_the_keyboard_of_a_phone_away():
     """Both have no room on a phone. Another control takes the cursor, and Android closes the keyboard."""
-    text = (ROOT / "app_flet" / "microphone.py").read_text(encoding="utf-8")
+    text = (ROOT / "karoptimus/shells/app" / "microphone.py").read_text(encoding="utf-8")
     offers = text.split("if not self.talk.ready:")[1].split("return")[0]
     assert "if ON_PHONE:" in offers and "await self.button.focus()" in offers
 
@@ -482,7 +482,7 @@ def test_the_card_of_the_microphone_puts_the_keyboard_of_a_phone_away():
 def test_the_places_of_the_window(window):  # noqa: F811
     assert window.place == "health"
     window.show("studio")
-    assert window.place == f"studio/{DISCOVER}"
+    assert window.place == f"studio/{THREAD}"
     window.state.studio = "some-model"
     assert window.place == "studio/some-model"
     window.show("karo")

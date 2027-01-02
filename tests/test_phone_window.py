@@ -16,16 +16,17 @@ import pytest
 from test_downloader import DATA, get, left, plenty, server  # noqa: F401
 from test_gui_state import demo, pretend, until_done, window, words_of  # noqa: F401
 
-from app_flet import jobs, lessons, library, look
-from app_flet import karo as karo_face
-from app_flet.control import Control, NoRoom
-from app_flet.jobs import CANCELLED, InnerJob, Job
-from app_flet.main import App
-from app_flet.state import Line
-from karoptimus.cli import main
 from karoptimus.engine.gpu_lease import CardNotFree, GPULeaseArbiter, born, evict, lease_path
 from karoptimus.karo import egress, session, worker
 from karoptimus.karo.worker import Inside, WorkerDied, WorkerError
+from karoptimus.runtime import cancel
+from karoptimus.shells import cli as main
+from karoptimus.shells.app import jobs, lessons, library, theme
+from karoptimus.shells.app import karo_view as karo_face
+from karoptimus.shells.app.control import Control, NoRoom
+from karoptimus.shells.app.jobs import CANCELLED, InnerJob, Job
+from karoptimus.shells.app.main import App
+from karoptimus.shells.app.state import Line
 
 # ---- A run in a thread ----
 
@@ -66,6 +67,7 @@ def test_cancelling_a_thread_cleans_up_and_judges_nothing(monkeypatch):
         try:
             ready.set()
             while True:
+                cancel.check()          # as every test, every download and every answer does
                 time.sleep(0.01)
         finally:
             tidied.append(True)
@@ -356,7 +358,7 @@ def test_the_talk_has_the_screen_to_itself(window, demo):  # noqa: F811
     _, face = face_of(window, 390)
     face.sync()
     assert face.chips.visible and not face.chips.wrap and not face.behind_row.visible and face.voice.visible
-    quiet = [one.opacity for one in face.glows]
+    quiet = face.glow()
     window.state.chat += [Line("you", "How is it?"), Line("karo", "All is well.")]
     window.state.asking = True
     face.sync()
@@ -365,7 +367,7 @@ def test_the_talk_has_the_screen_to_itself(window, demo):  # noqa: F811
     said = "\n".join(words_of(face.root))
     assert "From the report" not in said and "PWR-01" not in said
     assert not any(tone in said for tone in ("Calm", "Direct", "Coach"))
-    assert all(before < one.opacity for before, one in zip(quiet, face.glows, strict=True))
+    assert quiet < face.glow()
 
 
 @pytest.mark.parametrize("light, low, high", [(False, 0.10, 0.22), (True, 0.05, 0.12)])
@@ -375,8 +377,8 @@ def test_the_glow_is_faint_and_takes_no_tap(window, demo, light, low, high):  # 
     _, face = face_of(window, 390)
     for window.state.asking in (False, True):
         face.sync()
-        assert all(low <= one.opacity <= high and one.ignore_interactions for one in face.glows)
-    assert face.mic.face.width == face.mic.face.height == 56 and look.SAPPHIRE in face.mic.face.gradient.colors
+        assert low <= face.glow() <= high
+    assert face.mic.face.width == face.mic.face.height == 56 and theme.SAPPHIRE in face.mic.face.gradient.colors
 
 
 # ---- One window, from a small phone to a large screen ----
@@ -401,14 +403,12 @@ def resize(app, width: int, height: int) -> None:
 
 
 @pytest.mark.parametrize(("width", "height"), SIZES)
-def test_the_switch_of_the_studio_has_two_equal_halves_in_the_middle(app, width, height):
+def test_the_studio_opens_on_its_one_page_in_every_size(app, width, height):
     app.control.show("studio")
     resize(app, width, height)
     studio = app.faces["studio"]
-    middle = studio.root.controls[0]
-    assert middle.controls == [studio.two] and middle.alignment == ft.MainAxisAlignment.CENTER
-    halves = {button.width for button in studio.two.buttons.values()}
-    assert len(halves) == 1 and 2 * halves.pop() + 6 <= width - 28
+    assert not studio.bar.visible and studio.body.content is studio.view.root
+    assert studio.view.top.controls[1:] == [studio.view.models, studio.view.new]
 
 
 def test_a_resized_window_is_drawn_anew_and_a_hair_of_a_change_is_not(app):
@@ -465,6 +465,23 @@ def test_a_card_above_the_field_never_hides_the_last_line(app):
     assert face.scroll.controls[0].padding.bottom >= 24
 
 
+def test_a_lesson_opens_where_it_begins_and_an_answer_where_it_ends(app):
+    face, went = app.faces["karo"], []
+
+    async def scroll_to(**where):
+        went.append(where)
+    face.scroll.scroll_to = scroll_to
+    app.control.show("karo")
+    app.control.teach("map")
+    app.sync()
+    asyncio.run(face.to_the_end())
+    asked = face.lines.controls[-2]
+    assert went == [{"scroll_key": asked.key.value, "duration": 250}] and "Draw my map" in words_of(asked)
+    app.control.state.chat += [Line("you", "How is it?"), Line("karo", "All is well.")]
+    asyncio.run(face.to_the_end())
+    assert went[-1] == {"offset": -1, "duration": 250}
+
+
 # ---- Letters that everybody can read ----
 
 def light_of(color: str) -> float:
@@ -487,7 +504,7 @@ def on(ground: str, color: str, share: float) -> str:
 @pytest.mark.parametrize("look_on", [0, 1])
 def test_every_word_stands_out_from_its_ground(look_on):
     """4.5 to 1 is what WCAG asks for."""
-    colors = look.themes()[look_on].color_scheme
+    colors = theme.themes()[look_on].color_scheme
     grounds = (colors.surface, colors.surface_container_low, colors.surface_container_high)
     words = (colors.on_surface, colors.on_surface_variant, colors.primary, colors.secondary, colors.tertiary,
              colors.error)

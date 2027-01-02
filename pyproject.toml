@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "karoptimus"
-version = "1.2.5"
+version = "2.0.0"
 description = "Judges hardware measurements against written marks, proves its own detector first, and can replay every verdict"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -24,16 +24,17 @@ ai = ["llama-cpp-python>=0.3.38", "onnxruntime>=1.24", "httpx>=0.27"]
 gui = ["flet[desktop]>=1.0"]
 
 [project.scripts]
-karoptimus = "karoptimus.cli.main:entry"
+karoptimus = "karoptimus.shells.cli:entry"
+karo = "karoptimus.shells.cli:entry"
 karoptimus-sysprobe = "karoptimus.sysprobe:main"
-karoptimus-gui = "app_flet.main:entry"
+karoptimus-gui = "karoptimus.shells.app.main:entry"
 
 [project.urls]
 Source = "https://github.com/TheMLEngineer/karoptimus"
 Install = "https://github.com/TheMLEngineer/karoptimus/blob/main/docs/INSTALL.md"
 
 [tool.uv.build-backend]
-module-name = ["karoptimus", "app_flet"]       # two packages in one wheel. The first never imports the second
+module-name = ["karoptimus"]       # only karoptimus/shells/app imports Flet
 module-root = ""
 
 # ---- The finished apps: `flet build` for Linux, Windows and macOS (packaging/build_flet_desktop.py), and for Android
@@ -44,7 +45,7 @@ product = "KarOptimus"
 company = "Karthikeyan Muthu"
 copyright = "Copyright (C) 2026 Karthikeyan Muthu. PolyForm-Noncommercial-1.0.0"
 bundle_id = "com.karoptimus.app"
-build_number = 3            # one more with every version, or Google Play and Android refuse it as an older app
+build_number = 4            # one more with every version, or Google Play and Android refuse it as an older app
 
 [tool.flet.app]
 path = "."          # main.py
@@ -124,6 +125,7 @@ foregroundServiceType = "dataSync"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+faulthandler_timeout = 240        # a test that hangs says where
 pythonpath = ["."]      # the files of this folder, also in the copies that tools/sabotage.py makes
 # Everything the tests write stays inside the repository folder.
 addopts = "--strict-markers --strict-config --basetemp=.pytest_tmp -p no:cacheprovider -m 'not hardware and not live'"

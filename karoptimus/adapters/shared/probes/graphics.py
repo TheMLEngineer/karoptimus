@@ -12,13 +12,9 @@ from karoptimus.adapters.shared import models
 from karoptimus.adapters.shared.bench import Bench, probe
 from karoptimus.adapters.shared.card import SLAB, Product, exact_matrices, freivalds
 from karoptimus.adapters.shared.cells import Cells
+from karoptimus.engine import reference
+from karoptimus.probe import physics, soak
 
-# Rated memory speed in GB/s, from NVIDIA's pages for GeForce laptops and cards, read on December 25, 2026.
-RATED_GB_S = {
-    "NVIDIA GeForce RTX 4090 Laptop GPU": 576.0, "NVIDIA GeForce RTX 4080 Laptop GPU": 432.0,
-    "NVIDIA GeForce RTX 4070 Laptop GPU": 256.0, "NVIDIA GeForce RTX 4060 Laptop GPU": 256.0,
-    "NVIDIA GeForce RTX 4090": 1008.0, "NVIDIA GeForce RTX 4080": 716.8, "NVIDIA GeForce RTX 3090": 936.2,
-}
 SPARE_GB = 1.0      # what the plan leaves free next to the model
 
 
@@ -183,21 +179,40 @@ def memory_speed(bench: Bench) -> Found:
     bench.run.go_on()
     slow = card.copy_gb_s(stretch=2)
     bench.run.values["vram_gb_s"] = fast
-    rated, best = RATED_GB_S.get(card.name), bench.run.history.reference("vram_gb_s")
-    now = [metric("measured_gb_s", fast, "GB/s", 1)]
+    rated, source = physics.rated_memory(bench.gpu, reference.profile("graphics", card.name).get("rated_gb_s"))
+    best = bench.run.history.reference("vram_gb_s")
     if rated is None and best is None:
-        raise NotChecked("NO_BASELINE", "this card isn't in the table and there is no earlier run", now)
+        return against_its_own_peak(bench, card, fast, slow)
 
     def measured(gb_s: float) -> Measurement:
         told = f"copies of {SLAB >> 20} MiB inside the card, best of 10 rounds"
         if rated:
             return Measurement([metric("bandwidth_ratio", gb_s / rated, "ratio", 3),
-                                metric("measured_gb_s", gb_s, "GB/s", 1), metric("rated_gb_s", rated, "GB/s")], 2, told)
+                                metric("measured_gb_s", gb_s, "GB/s", 1), metric("rated_gb_s", rated, "GB/s")], 2,
+                               f"{told}. {physics.SAID[source]}")
         return Measurement([metric("bandwidth_vs_baseline", gb_s / best, "ratio", 3),
                             metric("measured_gb_s", gb_s, "GB/s", 1),
                             metric("baseline_ref_gb_s", best, "GB/s", 1)], 2, told, mode="RUN:LIMITED",
                            limited="the rated speed of this card isn't known", reference="baseline")
     return Found(measured(slow), measured(fast))
+
+
+def against_its_own_peak(bench: Bench, card, fast: float, slow: float) -> Found:
+    """No register, no page of a maker and no earlier day: ten seconds of copies, and the end against the best one."""
+    rates, start = [fast], time.perf_counter()
+    while len(rates) < 3 or time.perf_counter() - start < bench.lasting(soak.PEAK_S):
+        bench.run.go_on()
+        rates.append(card.copy_gb_s(rounds=2))
+    held = soak.judge_steps(rates, 1)
+
+    def measured(sustained: float) -> Measurement:
+        return Measurement([metric("sustained_vs_peak", sustained / held.peak, "ratio", 3),
+                            metric("sustained_gb_s", sustained, "GB/s", 1),
+                            metric("measured_gb_s", held.peak, "GB/s", 1)], round(time.perf_counter() - start, 1),
+                           f"{len(rates)} rounds of copies inside the card, the last third against the best one",
+                           mode="RUN:LIMITED", limited="the rated speed of this card isn't known",
+                           reference="first_day")
+    return Found(measured(min(slow, held.peak / 2)), measured(held.sustained))
 
 
 def link(lanes: int, lanes_max: int, gen: int, gen_max: int, coverage: str) -> Measurement:

@@ -12,6 +12,7 @@ from functools import cache
 from importlib import resources
 
 from karoptimus.karo.language import detect_lang, written_in
+from karoptimus.runtime.karo import ONES, TENS
 
 __all__ = ["ENGLISH", "HINDI", "chunks", "detect_lang", "ids", "route", "sounds"]
 ENGLISH, HINDI = "en", "hi"
@@ -38,9 +39,6 @@ _UNITS = {"GB/s": "gigabytes per second", "MB/s": "megabytes per second", "tok/s
           "MHz": "megahertz", "GHz": "gigahertz", "ms": "milliseconds", "W": "watts", "Wh": "watt hours",
           "°C": "degrees", "°": "degrees", "%": "percent", "V": "volts", "s": "seconds", "x": "times", "×": "times"}
 _UNIT = "|".join(sorted(map(re.escape, _UNITS), key=len, reverse=True))
-_ONES = ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
-         "seventeen eighteen nineteen").split()
-_TENS = "_ _ twenty thirty forty fifty sixty seventy eighty ninety".split()
 _LETTERS = {"a": "ˈA", "b": "bˈi", "c": "sˈi", "d": "dˈi", "e": "ˈi", "f": "ˈɛf", "g": "ʤˈi", "h": "ˈAʧ", "i": "ˈI",
             "j": "ʤˈA", "k": "kˈA", "l": "ˈɛl", "m": "ˈɛm", "n": "ˈɛn", "o": "ˈO", "p": "pˈi", "q": "kjˈu", "r": "ˈɑɹ",
             "s": "ˈɛs", "t": "tˈi", "u": "jˈu", "v": "vˈi", "w": "dˈʌbəlju", "x": "ˈɛks", "y": "wˈI", "z": "zˈi"}
@@ -65,9 +63,9 @@ def _dictionary() -> dict[str, str]:
 
 def _whole(number: int) -> str:
     if number < 20:
-        return _ONES[number]
+        return ONES[number]
     if number < 100:
-        return _TENS[number // 10] + (f" {_ONES[number % 10]}" if number % 10 else "")
+        return TENS[number // 10 - 2] + (f" {ONES[number % 10]}" if number % 10 else "")
     for size, name in ((10**9, "billion"), (10**6, "million"), (1000, "thousand"), (100, "hundred")):
         if number >= size:
             rest = number % size
@@ -78,10 +76,10 @@ def _whole(number: int) -> str:
 def _number(found: re.Match) -> str:
     whole, _, part = found[0].replace(",", "").partition(".")
     if len(whole) > 12:
-        return " ".join(_ONES[int(one)] for one in whole)
+        return " ".join(ONES[int(one)] for one in whole)
     if not part and "," not in found[0] and len(whole) == 4 and whole[1:] != "000" and whole[2] != "0":
         return f"{_whole(int(whole[:2]))} {_whole(int(whole[2:]))}"         # a year, or a card such as 4090
-    return _whole(int(whole)) + (" point " + " ".join(_ONES[int(one)] for one in part) if part else "")
+    return _whole(int(whole)) + (" point " + " ".join(ONES[int(one)] for one in part) if part else "")
 
 
 _FIGURE = r"(?:\d{1,3}(?:,\d{2,3})+|\d+)(?:\.\d+)?"

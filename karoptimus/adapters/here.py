@@ -12,6 +12,7 @@ from collections.abc import Mapping
 from functools import cache
 
 from karoptimus.registry import help
+from karoptimus.runtime.metered import is_metered
 
 SYSTEMS = {"linux": "linux", "win32": "windows", "darwin": "macos", "android": "android"}
 
@@ -89,14 +90,14 @@ def engine_kind():
 
 
 def metered() -> bool | None:
-    """Does this line cost money by the megabyte? None: nobody can tell. So far only phones are asked."""
-    return importlib.import_module("karoptimus.adapters.android.api").metered() if NAME == "android" else None
+    """Does this line cost money by the megabyte? None: the system doesn't tell."""
+    return is_metered(importlib.import_module("karoptimus.adapters.android.api").metered if NAME == "android" else None)
 
 
 def heavy_write_gb() -> float | None:
     """What SSD-06 may write on this drive as it stands now, for the question before it. None: it never runs here."""
-    from karoptimus.engine import room
     from karoptimus.registry.load import installed
+    from karoptimus.runtime import room
     test = next(test for test in installed()["tests"] if test["id"] == "SSD-06")
     if not test["platforms"][NAME].startswith("RUN"):
         return None

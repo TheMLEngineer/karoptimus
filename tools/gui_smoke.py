@@ -44,20 +44,26 @@ import flet as ft
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from app_flet import asking, karo, sheets, studio, talk  # noqa: E402
-from app_flet.look import TOUCH  # noqa: E402
-from app_flet.main import App, configure_page  # noqa: E402
-from app_flet.state import DISCOVER, MINE, Working  # noqa: E402
-from karoptimus.engine import diagnostics, glance  # noqa: E402
+from karoptimus.contracts import ocptv_codec  # noqa: E402
+from karoptimus.contracts.types import Measurement, Provenance, Verdict  # noqa: E402
+from karoptimus.engine import bundle, diagnostics, glance  # noqa: E402
 from karoptimus.karo.teacher import LESSONS  # noqa: E402
+from karoptimus.runtime import fleet  # noqa: E402
+from karoptimus.runtime.store import LOCAL  # noqa: E402
 from karoptimus.runtimes import dictation  # noqa: E402
+from karoptimus.shells.app import asking, karo_view, settings, studio, talk  # noqa: E402
+from karoptimus.shells.app.control import Control  # noqa: E402
+from karoptimus.shells.app.main import App, configure_page  # noqa: E402
+from karoptimus.shells.app.state import MODELS, THREAD, Working  # noqa: E402
+from karoptimus.shells.app.theme import TOUCH  # noqa: E402
+from karoptimus.shells.app.thread import Device  # noqa: E402
 
 PRESSED = (ft.FilledButton, ft.OutlinedButton, ft.TextButton, ft.IconButton, ft.Switch, ft.Dropdown, ft.TextField,
            ft.ListTile)
 BEGUN = time.time()
 FIRST_SCREEN_S = 2.0
 SMALL = "qwen2.5-0.5b-instruct-q4_k_m"
-PAINTER, WRITER = "sdxl-base-1.0-q4_0", "whisper-large-v3-turbo-q5_0"
+PAINTER, WRITER = "z-image-turbo-q4_0", "whisper-large-v3-turbo-q5_0"
 failed: list[str] = []
 ended: list[bool] = []
 parser = argparse.ArgumentParser()
@@ -129,7 +135,9 @@ DRAGGED = [(390, 844), (768, 1024), (1200, 800), (1920, 1080), (1200, 800), (390
 class Walk:
     def __init__(self, page: ft.Page):
         self.page, self.folder = page, asked.folder
-        self.app = App(page)
+        # The given report counts as one of this machine, whoever measured it.
+        whose = None if asked.cold else bundle.replay(asked.report.read_bytes()).report["machine"]["id"]
+        self.app = App(page, Control(machine_id=whose))
         self.app.sets_up = False            # nothing is fetched here
         self.state, self.control = self.app.control.state, self.app.control
         self.opened: list[str] = []         # nothing here opens a real browser or writes into real downloads
@@ -211,7 +219,7 @@ class Walk:
         await self.sheet("cold_more", app.more_checks)
         app.go("studio")
         await self.look("cold_studio")
-        state.studio = MINE
+        state.studio = MODELS
         await self.look("cold_models")
         app.go("karo")
         await self.look("cold_karo")
@@ -236,7 +244,7 @@ class Walk:
         await self.until(lambda: state.mine, 20, "the last report")
         await self.look("health")
         await self.sheet("more", app.more_checks)
-        await self.sheet("parts", lambda: app.show_sheet(sheets.part_list(app)))
+        await self.sheet("parts", lambda: app.show_sheet(settings.part_list(app)))
         control._heavy_write_gb = lambda: 41.5
         await app.run_part("SSD")
         await self.look("heavy_write", app.sheet)
@@ -257,19 +265,22 @@ class Walk:
         await self.sheet("proof", app.proof)
         app.go("studio")
         await self.look("studio")
-        await self.further("studio", app.faces["studio"].faces[DISCOVER].root, most=3)
-        for card in app.faces["studio"].faces[DISCOVER].cards:
+        await self.offers()
+        state.studio = MODELS
+        await self.look("models")
+        await self.further("models", app.faces["studio"].faces[MODELS].root, most=3)
+        for card in app.faces["studio"].faces[MODELS].cards:
             told = [getattr(one, "content", None) for one in inside(card.action)]
             wanted = ("Open", "Uninstall") if control.library.is_ready(card.action.name) else \
-                ("Download anyway",) if card.data.slow else ("Get",)
+                ("Resume",) if control.library.begun(card.action.name) else ("Download anyway",) if card.data.slow \
+                else ("Get",)
             if not set(wanted) <= set(told):
                 failed.append(f"{card.action.name}: {told} instead of {wanted}")
         for kind in ("image", "unfiltered"):
-            await app.faces["studio"].faces[DISCOVER].choose(kind)
+            await app.faces["studio"].faces[MODELS].choose(kind)
             await self.look(f"studio_{kind}")
         control.set_unfiltered(False)
-        state.kind, state.studio = "all", MINE
-        await self.look("models")
+        state.kind = "all"
         if found := control.library.installed():
             await app.uninstall(found[0].name)
             await self.look("uninstall", app.sheet)
@@ -281,6 +292,9 @@ class Walk:
                 await self.look(f"open_{control.library.entries[name].get('kind', 'chat')}")
             if name == asked.chat and control.library.is_ready(name):
                 await self.microphone(app.faces["studio"].view)
+        control.choose("")
+        state.studio = THREAD
+        await self.servers()
         app.go("karo")
         await self.look("karo")
         for key in LESSONS:
@@ -301,11 +315,11 @@ class Walk:
             app.settings_open.voice.fold.expanded = True
         await self.sheet("voice", voice_open)
         app.control.state.language, app.control.talk.hindi = "auto", False
-        for module in (studio, karo):           # as on a machine without the AI engine
+        for module in (studio, karo_view):           # as on a machine without the AI engine
             module.engine_is_here = lambda: False
         app.go("karo")
         await self.look("karo_no_engine")
-        for module in (studio, karo):
+        for module in (studio, karo_view):
             module.engine_is_here = lambda: True
         control.is_here = lambda _: None        # as in the finished app before Karo's first download
         control._karo_model = None
@@ -318,7 +332,49 @@ class Walk:
         await self.look("light_result")
         control.set_light(False)
 
-    async def microphone(self, view: studio.ChatView) -> None:
+    async def servers(self) -> None:
+        """A made-up fleet behind the switch at the top. Seven servers, four of them with something to say."""
+        def said(number: float, verdict: Verdict = Verdict.PASS) -> Measurement:
+            return Measurement("VRAM-04", "memory", "Memory speed", number, "GB/s", verdict, Provenance.EMPIRICAL_SOAK,
+                               "wgpu")
+
+        async def played(command: list[str], _: float) -> tuple[int, bytes, str]:
+            host = command[command.index("--") + 1]
+            if host == "gpu-06":
+                return 255, b"", "No route to host"
+            found = {"gpu-02": said(2310.0), "gpu-05": said(0.0, Verdict.FAIL)}.get(host, said(3010.0))
+            return 0, ocptv_codec.write([found], machine_id=host, version="2.0.0", command="played", platform=(
+                fleet.KIND + "played",), timestamp="2026-12-31T00:00:00Z"), ""
+        control, app = self.control, self.app
+        text = 'fleet_id = "example"\n' + "".join(f'[[racks]]\nid = "r{rack}"\n' + "".join(
+            f'[[racks.nodes]]\nssh_host = "gpu-0{node}"\n' for node in nodes) for rack, nodes in (
+                (1, (1, 2, 3, 4)), (2, (5, 6, 7))))
+        await fleet.check(fleet.read_inventory(text), control.store, control.store.path.parent, "", runner=played)
+        app.go("health")
+        control.set_scope("example")
+        await self.look("fleet")
+        await self.further("fleet", app.faces["fleet"].root, most=2)
+        control.set_scope(LOCAL)
+
+    async def offers(self) -> None:
+        """What the page answers when the model for a wish isn't here, on this machine and on a small phone."""
+        control, thread, ready = self.control, self.control.thread, self.control.library.is_ready
+        control.library.is_ready = lambda name: False
+        try:
+            await control.send("Create an image of a lighthouse on a cliff at sunset")
+            control._device = Device(4, 0)
+            found, control.state.match = control.state.match, None
+            await control.send("Create a 4-second video of a paper boat")
+            control.state.match, control._device = found, None
+            await self.look("studio_offers")
+        finally:
+            control.library.is_ready = ready
+        told = [bool(turn.offer.name) for turn in thread.turns if turn.offer]
+        if told != [True, False] or control.library.queue:
+            failed.append(f"the offers are wrong: {told} {control.library.queue}")
+        control.new_chat()
+
+    async def microphone(self, view: studio.StudioView) -> None:
         """Every state of the button: the card before the first use, somebody who speaks, and the words."""
         speech = self.control.talk
         await asyncio.to_thread(speech.look)
@@ -422,10 +478,16 @@ class Walk:
         name = asked.chat if control.library.is_ready(asked.chat) else SMALL
         if control.library.is_ready(name):
             await self.talk(name)
+        control.choose("")
         if control.library.is_ready(PAINTER):
-            tab = control.open_model(PAINTER)
-            await control.desk.draw(tab, "A lighthouse on a cliff at sunset, warm light, film photo")
-            await self.worked("real_picture", tab)
+            app.go("studio")
+            view = app.faces["studio"].view
+            view.words.value = "Create an image of a lighthouse on a cliff at sunset, in warm light"
+            asking = asyncio.ensure_future(app.do(view.ask))
+            await self.until(lambda: control.desk.busy and control.desk.busy.share, 120, "the first step")
+            await self.picture("real_picture_growing", 0.2)
+            await asking
+            await self.worked("real_picture", control.thread.tab)
         if asked.recording and control.library.is_ready(WRITER):
             tab = control.open_model(WRITER)
             await control.desk.listen(tab, asked.recording)
@@ -461,7 +523,7 @@ class Walk:
     def card(self, name: str) -> ft.Control:
         """The card of a model as it is drawn now. A new one takes its place when the free memory has changed."""
         self.app.sync()
-        return next(one for one in self.app.faces["studio"].faces[DISCOVER].cards if one.action.name == name)
+        return next(one for one in self.app.faces["studio"].faces[MODELS].cards if one.action.name == name)
 
     async def get_and_open(self, name: str) -> None:
         """One card from `Get` to the first answer, only with the buttons that a person sees."""
@@ -488,7 +550,7 @@ class Walk:
         await self.look(f"get_{short}_ready")
         await self.press(self.card(name).action, "Open")
         tab = next((one for one in self.control.desk.tabs if one.name == name), None)
-        if tab is None or state.studio != name:
+        if tab is None or name not in (state.studio, self.control.thread.pinned):
             raise LookupError(f"{name} didn't open")
         await self.look(f"get_{short}_open")
         if tab.modality in ("image", "video"):
@@ -512,7 +574,7 @@ class Walk:
 
     async def remove(self, name: str, get: str) -> None:
         state, library = self.state, self.control.library
-        state.studio = DISCOVER
+        state.studio = MODELS
         self.app.sync()
         before = shutil.disk_usage(Path.home()).free
         await self.press(self.card(name).action, "Uninstall")
@@ -532,7 +594,7 @@ class Walk:
     async def talk(self, name: str) -> None:
         tab = self.control.open_model(name)
         self.app.sync()
-        view = self.app.faces["studio"].faces[name]
+        view = self.app.faces["studio"].view
         view.words.value = ("Write a short Python function that says whether a year is a leap year. Explain it in one "
                             "sentence.")
         asking = asyncio.ensure_future(self.app.do(view.ask))

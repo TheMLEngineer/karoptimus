@@ -63,6 +63,9 @@ def ring(one: Ring, ink: dict[str, str]) -> str:
         parts.append(f'<path d="{_arc(middle, radius, first, last)}" {look} stroke-linecap="round" '
                      f'stroke="{ink[KINDS[status]]}"/>')
         begin += share
+    if one.blocked and not one.judged:      # slate all around, so nobody takes it for good or for bad
+        parts.append(f'<circle cx="{middle}" cy="{middle}" r="{radius}" {look} stroke="{ink["soft"]}" '
+                     'stroke-opacity=".55" stroke-dasharray="3 7"/>')
     told = f"{one.counts[0]}/{one.judged}" if one.judged else "–"
     parts.append(text(middle, 69, told, ink["ink"] if one.judged else ink["soft"], 27, weight=600))
     return drawing(120, 120, parts, f"{one.name}: {one.told}", "ring")

@@ -9,6 +9,7 @@ import json
 import os
 import random
 import re
+import subprocess
 import sys
 from html import unescape
 from html.parser import HTMLParser
@@ -27,6 +28,7 @@ from karoptimus.schemas.load import check
 
 ROOT = Path(__file__).parents[1]
 WEB = ROOT / "web"
+SIGNED = "1.2.5"        # the last version of the Android app that its owner has signed. Every link leads to that one
 sys.path.insert(0, str(ROOT / "tools"))
 import audit_live_site  # noqa: E402
 import build_web  # noqa: E402
@@ -388,7 +390,8 @@ def test_every_link_and_picture_of_the_readme_is_there():
     assert audit_live_site.png_size((ROOT / "docs/assets/readme_hero.png").read_bytes()) == (1280, 640)
     assert audit_live_site.png_size((ROOT / "docs/assets/readme_app_preview.png").read_bytes())[0] >= 1600
     releases = [link for link in found if "/releases/" in link]
-    assert len(releases) >= 5 and all(f"/v{karoptimus.__version__}" in link for link in releases)
+    assert len(releases) >= 5 and all(f"/v{SIGNED if link.endswith('.apk') else karoptimus.__version__}" in link
+                                      for link in releases)
     assert not any(word in text for word in ("shields.io", "badge.svg", "camo.")), "no wall of badges"
     assert text.index("<h1") < text.index("readme_hero") < text.index("## Why it exists") < text.index("app_preview") \
         < text.index("## Proven on real silicon") < text.index("## Get started") < text.index("## Under the hood") \
@@ -423,11 +426,14 @@ def test_every_command_of_the_download_page_is_in_the_guide():
     release = f"https://github.com/TheMLEngineer/karoptimus/releases/download/v{karoptimus.__version__}/"
     links = {link["href"].removeprefix(release) for link in Seen("index.html").all("a") if release in link["href"]}
     assert links == {"karoptimus-linux-x64.tar.gz", "karoptimus-windows-x64.zip", "karoptimus-macos-arm64.zip",
-                     "karoptimus-android.apk", "SHA256SUMS.txt"}
+                     "SHA256SUMS.txt"}
+    phone = release.replace(karoptimus.__version__, SIGNED) + "karoptimus-android.apk"
+    offered = [link["href"] for link in Seen("index.html").all("a") if link["href"].endswith(".apk")]
+    assert offered == [phone] and phone in guide and f"This is version {SIGNED}." in page
     build = (ROOT / ".github/workflows/desktop.yml").read_text(encoding="utf-8")
     build += (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
     build += (ROOT / "packaging/sign_android.sh").read_text(encoding="utf-8")
-    assert all(name in guide and name in build for name in links)
+    assert all(name in guide and name in build for name in (*links, "karoptimus-android.apk"))
 
 
 def test_the_policy_names_every_server_that_the_program_knows():
@@ -435,7 +441,7 @@ def test_the_policy_names_every_server_that_the_program_knows():
     for host in ("www.cloudflare.com", "www.google.com", "pypi.org", "files.pythonhosted.org", "huggingface.co",
                  "github.com", "abetlen.github.io", "karoptimus.com"):
         assert f"`{host}`" in policy and f"<code>{host}</code>" in page
-    code = "".join(path.read_text(encoding="utf-8") for folder in ("karoptimus", "app_flet") for path in
+    code = "".join(path.read_text(encoding="utf-8") for folder in ("karoptimus",) for path in
                    (ROOT / folder).rglob("*") if path.suffix in (".py", ".yaml"))
     hosts = {host.replace("\\", "") for host in re.findall(r"https://([\w\\.-]+\.[a-z]+)/", code)}
     assert hosts <= {"www.cloudflare.com", "www.google.com", "pypi.org", "huggingface.co", "github.com",
@@ -772,7 +778,7 @@ def test_karo_answers_in_two_languages_and_the_engineering_is_one_tap_below(brow
     inside = "document.querySelector('#karo .deeper .facts').checkVisibility({contentVisibilityAuto: true})"
     assert browser.run(inside) is False
     browser.run("document.querySelector('#karo .deeper summary').click()")
-    assert browser.run(inside) is True
+    browser.wait(inside, 5)         # a busy machine draws it a moment later
     assert not browser.complaints()
 
 
@@ -844,7 +850,7 @@ def test_the_release_has_notes_for_people():
     for name in ("karoptimus-windows-x64.zip", "karoptimus-macos-arm64.zip", "karoptimus-linux-x64.tar.gz",
                  "SHA256SUMS.txt"):
         assert base + name in notes
-    assert set(re.findall(r"/v(\d+\.\d+\.\d+)/", notes)) == {karoptimus.__version__}
+    assert set(re.findall(r"/v(\d+\.\d+\.\d+)/", notes)) == {karoptimus.__version__, SIGNED}
     assert "PolyForm-Noncommercial-1.0.0" in notes and "privacy.html" in notes
     assert "docs/releases/$TAG.md" in (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
 
@@ -864,3 +870,80 @@ def test_the_map_of_the_front_page_is_the_one_of_the_sample_report():
     page, sample = ((WEB / name).read_text(encoding="utf-8") for name in ("index.html", "sample-report.html"))
     drawings = re.findall(r'<svg class="map(?: tall)?".*?</svg>', page, re.DOTALL)
     assert len(drawings) == 2 and all(one in sample for one in drawings)
+
+
+# ---- The open format, and the links of all guides ----
+
+def test_every_link_of_every_guide_leads_somewhere():
+    """Also the headings. GitHub shows no error for a heading that was renamed, it just stays at the top."""
+    told = subprocess.run(["git", "ls-files", "-z", "*.md"], cwd=ROOT, capture_output=True, timeout=30,
+                          check=True).stdout
+    broken, count = [], 0
+    for name in filter(None, told.decode().split("\0")):
+        text = re.sub(r"```.*?```", "", (ROOT / name).read_text(encoding="utf-8"), flags=re.DOTALL)
+        for link in re.findall(r"\]\(([^)\s]+)\)", text):
+            if link.startswith(("https://", "mailto:")):
+                continue
+            place, _, heading = link.partition("#")
+            file, count = ((ROOT / name).parent / place if place else ROOT / name), count + 1
+            if not file.exists() or heading and heading not in anchors(file.read_text(encoding="utf-8")):
+                broken.append(f"{name}: {link}")
+    assert broken == [] and count > 40
+
+
+def test_the_site_holds_the_same_list_of_hardware_as_the_app():
+    told = json.loads((ROOT / "karoptimus/specs/hardware_profiles.json").read_text(encoding="utf-8"))
+    text = (WEB / "js/generated.js").read_text(encoding="utf-8")
+    here = json.loads(re.search(r"^export const PROCESSORS = (.*);$", text, re.MULTILINE)[1])
+    assert here == [[one["match"], one["kind"]] for one in told["processors"]] and len(here) > 5
+
+
+def a_run() -> bytes:
+    from karoptimus.contracts import ocptv_codec
+    from karoptimus.contracts.types import EngineeringNote, Measurement, Provenance, Verdict
+    return ocptv_codec.write([
+        Measurement("VRAM-04", "memory", "Memory speed <img src=x onerror=alert(1)>", 518.4, "GB/s", Verdict.NOTE,
+                    Provenance.EMPIRICAL_SOAK, "wgpu", 576.0, "specs_json"),
+        Measurement("GPU-01", "gpu", "Math", 0, "count", Verdict.PASS, Provenance.EMPIRICAL_SOAK, "wgpu"),
+        Measurement("PCIE-01", "gpu", "Lanes", 0.5, "ratio", Verdict.NOTE, Provenance.SILICON_REGISTER, "nvml"),
+        Measurement("COOL-03", "cooling", "Temperature", None, "°C", Verdict.UNAVAILABLE, Provenance.UNAVAILABLE,
+                    "android",
+                    engineering_note=EngineeringNote("Android keeps the degrees for itself.", "SELinux", "")),
+    ], machine_id="a-machine", version="2.0.0", command="karo check", timestamp="2026-12-31T00:00:00Z")
+
+
+DROP = """(files => { const data = new DataTransfer();
+for (const [name, text] of files) data.items.add(new File([text], name));
+document.getElementById("drop").dispatchEvent(
+  new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true }));
+return new Promise(done => setTimeout(() => done(document.getElementById("own").innerText), 400)); })"""
+
+
+@pytest.mark.live
+def test_the_viewer_takes_a_dropped_run_and_never_fills_a_gap(browser, home):
+    browser.open(f"{home}/index.html")
+    browser.run("document.querySelector('.drawer.own').open = true")
+    text = a_run().decode()
+    told = browser.run(f"{DROP}({json.dumps([['ocptv.jsonl', text]])})")
+    assert "518 GB/s" in told and "Compared with 576 GB/s" in told and "50%" in told and "a-machine" in told
+    assert "Android keeps the degrees" in told and "Not checked" in told and "0 °C" not in told
+    assert "<img src=x" in told and browser.run("document.querySelectorAll('#own img').length") == 0
+    lines = text.splitlines()
+    for broken, why in ((lines[:-1], "no end"), (lines[:3] + lines[4:], "missing"), (["{"] * 4, "JSON"),
+                        (lines[:2], "whole run")):
+        told = browser.run(f"{DROP}({json.dumps([['x.jsonl', chr(10).join(broken)]])})")
+        assert "can't be shown" in told and why in told
+    assert "Unpack it first" in browser.run(f"{DROP}([['report.zip', 'PK']])")
+    many = browser.run(f"{DROP}({json.dumps([[f'gpu-{n}.jsonl', text] for n in range(3)])})")
+    assert "3 files" in many and "gpu-2.jsonl" in many
+
+
+@pytest.mark.live
+def test_a_first_visit_says_what_was_measured_and_not_what_is_missing(browser, home):
+    browser.open(f"{home}/index.html")
+    for name in ("VRAM-04", "RAM-04"):
+        test = {"id": name, "status": "NOT_CHECKED", "reason_code": "NO_BASELINE", "coverage": "copies",
+                "metrics": [{"name": "measured_gb_s", "value": 518.2, "unit": "GB/s"}]}
+        told = browser.run("import('./js/show.js').then(m => m.test_row(" + json.dumps(test) + ").textContent)")
+        assert "Measured 518 GB/s · Run again to compare" in told and "NO_BASELINE" not in told
+        assert "Not checked" not in told

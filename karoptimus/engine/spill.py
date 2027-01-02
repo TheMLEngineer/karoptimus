@@ -14,7 +14,7 @@ from karoptimus.engine.gguf_meta import Shape
 WORK_GB = 0.5           # what the engine needs on the card for its sums, on top of the layers
 RAM_ETA = 0.45          # what a processor reaches of the measured copy speed while it calculates its layers
 RAM, DRIVE, PROCESSOR = "Uses system RAM", "Reads from your drive", "Runs on the processor"
-SECTION, NOTE = "May run slowly on your {}", "They may work slowly here, but you can still download and try them."
+NOTE = "They may work slowly here, but you can still download and try them."
 BADGE = "May run slowly"
 LATER = "Speed after first use"
 

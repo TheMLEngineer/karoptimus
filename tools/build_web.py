@@ -24,7 +24,7 @@ import site_frame
 import yaml
 
 import karoptimus
-from karoptimus.engine import kinds, matcher, roofline, spill
+from karoptimus.engine import kinds, matcher, roofline
 from karoptimus.engine.reference import installed_profiles
 from karoptimus.registry.help import installed_help
 from karoptimus.registry.load import installed, installed_bytes
@@ -286,9 +286,9 @@ def all_kinds() -> str:
         made.append(f"<li>{visuals.glyph(kind.key, kind.accents)} <div><h3>{kind.title}</h3> <p>{kind.what}</p></div>"
                     "</li>")
     return "\n".join([*made, "</ul>", '<ul class="free">',
-        "<li><h3>Recommended for your machine</h3> <p>What fits your fast memory comes first. One button, <strong>Get"
+        "<li><h3>Ready for This Device</h3> <p>What fits your fast memory comes first. One button, <strong>Get"
         "</strong>, and it becomes <strong>Open</strong>.</p></li>",
-        f"<li><h3>{spill.SECTION.format('machine')}</h3> <p>Bigger ones stay in sight, with an honest word about "
+        "<li><h3>Full Library</h3> <p>Bigger ones stay in sight, with an honest word about "
         "their speed. You decide: <strong>Download anyway</strong>.</p></li>",
         "<li><h3>Gone when you say so</h3> <p><strong>Uninstall</strong> stands beside every model. It frees the "
         "graphics memory and gives the room on your drive back.</p></li>", "</ul>",

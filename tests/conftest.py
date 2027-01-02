@@ -19,6 +19,7 @@ from karoptimus.registry import load as registry  # noqa: E402
 
 FIXTURES = ROOT / "tests" / "fixtures"
 RUN_ID = "0b0e7a52-6c1d-4d5e-9a57-3f0d2c9b1a11"
+SLOT = "0000:01:00.0" if sys.platform != "win32" else "0000-01-00.0"     # Windows allows no colon in a name
 
 
 @pytest.fixture(autouse=True)

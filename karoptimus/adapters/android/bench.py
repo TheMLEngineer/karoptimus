@@ -3,6 +3,7 @@
 import importlib
 import re
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import numpy as np
 
@@ -11,9 +12,11 @@ from karoptimus.adapters.base import Found, NotChecked
 from karoptimus.adapters.shared.bench import Bench
 from karoptimus.adapters.shared.card import exact_matrices
 from karoptimus.adapters.shared.engine import Engine
-from karoptimus.engine.downloader import COSTS
+from karoptimus.probe import capabilities
+from karoptimus.runtime.assets import COSTS
 
 EXACT = 16_777_216
+THERMAL = Path("/sys/class/thermal")
 CHARGE_LEAST_PCT = 20       # as in the marks of PWR-01
 COSTLY = ("NIC-01", "NIC-02")       # they fetch 18 MB, and nobody pays for that without being asked
 
@@ -133,6 +136,9 @@ class Phone(Bench):
         with ThreadPoolExecutor(len(cores)) as pool:
             list(pool.map(part, zip(cores, rows, strict=True)))
         return found
+
+    def abilities(self) -> dict[str, str]:
+        return capabilities.of_android(api.sdk(), api.memory(), api.heat()[0], THERMAL)
 
     def metered(self) -> bool | None:
         return api.metered()

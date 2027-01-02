@@ -37,7 +37,7 @@ STRIP = "71 tests · 4/4 fault-verified · Private offline AI · Linux · Window
 HERO = ("Processor Temperature", "Graphics Temperature", "Graphics Memory Speed")
 # Its name here, the picture that tools/gui_smoke.py calls so, and the words below it
 SPACES = (("health", "result", "Health.", "One button, one verdict, and what is usual for your chip."),
-          ("studio", "studio", "AI Studio.", "Get, then Open. Offline."),
+          ("studio", "studio", "AI Studio.", "One page for words, pictures and clips. Offline."),
           ("karo", "lesson_map", "Karo.", "Draws your machine and explains it."))
 CAUGHT = 47             # the field that lights up
 VECTORS = ("assets/k_mark.svg", "web/favicon.svg")
@@ -66,7 +66,7 @@ p{{margin-top:34px;font-size:27.5px;font-weight:500;letter-spacing:-.012em;color
 
 
 def hero() -> str:
-    """The head of README.md: the sign, the headline, and beside them the four rings and three ranges of a real report.
+    """The head of README.md: the sign, the headline, and beside them the six rings and three ranges of a real report.
     They're cut out of the sample report, so no number here is made up."""
     page = (ROOT / "docs/sample_rtx4090_report.html").read_text(encoding="utf-8")
     style = re.search(r"<style>(.*?)</style>", page, re.DOTALL)[1]

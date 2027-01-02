@@ -8,9 +8,9 @@ from pathlib import Path
 
 from karoptimus.adapters.android import api
 from karoptimus.adapters.android.files import kilobytes, text, words
-from karoptimus.engine.room import room
 from karoptimus.engine.telemetry import Look, Source
 from karoptimus.engine.watchdog import Reading
+from karoptimus.runtime.room import room
 
 PROC = Path("/proc")
 MODERATE, CRITICAL = 2, 4   # PowerManager.THERMAL_STATUS_...: 0 none, 1 light, 2 moderate, 3 severe, 4 critical
@@ -37,6 +37,7 @@ class Sensors:
                  proc: Path | None = None):
         self.home, self._clock, self._proc = home or Path.home(), clock, proc or PROC
         self._swap: tuple[float, int, int] | None = None
+        self.hottest: dict[str, float] = {}     # the highest forecast and the highest state of this run
         told = api.battery()
         self.battery = "BatteryManager" if told and told["present"] else None
 
@@ -44,6 +45,9 @@ class Sensors:
 
     def cpu(self) -> Look:
         headroom, state = api.heat()
+        for name, value in (("headroom", headroom), ("status", state)):
+            if value is not None:
+                self.hottest[name] = max(value, self.hottest.get(name, value))
         missing = {"temp_c": "SANDBOX", "power_w": "SANDBOX", "clock_mhz": "SANDBOX"}
         values = {} if headroom is None else {"thermal_headroom": headroom}
         if (flags := read_heat(headroom, state)) is None:

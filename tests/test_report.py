@@ -49,7 +49,7 @@ class Page(HTMLParser):
 
 @pytest.fixture(scope="module")
 def cli():
-    return sys.modules["karoptimus.cli.main"]
+    return sys.modules["karoptimus.shells.cli"]
 
 
 @pytest.fixture(scope="module")

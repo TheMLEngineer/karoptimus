@@ -17,15 +17,15 @@ import numpy
 import pytest
 from conftest import ROOT
 
-from app_flet import control as window
-from app_flet.state import Line
-from app_flet.talk import Talk
 from karoptimus.adapters.android import speaker as android
 from karoptimus.adapters.linux import speaker as linux
 from karoptimus.adapters.shared import speaker as shared
 from karoptimus.karo import g2p, voice
 from karoptimus.karo.worker import Inside
 from karoptimus.runtimes import dictation, manager
+from karoptimus.shells.app import control as window
+from karoptimus.shells.app.state import Line
+from karoptimus.shells.app.talk import Talk
 
 BELLA, ALPHA = g2p.ENGLISH, g2p.HINDI       # af_bella and hf_alpha
 

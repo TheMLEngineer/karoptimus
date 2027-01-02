@@ -15,13 +15,14 @@ import pytest
 from test_runtimes import SDXL, cache, nothing_held, start  # noqa: F401  (fixtures)
 
 from karoptimus.adapters.process import reap
-from karoptimus.engine import atomic, gpu_lease
+from karoptimus.engine import gpu_lease
 from karoptimus.engine.gpu_lease import born, end, family
 from karoptimus.karo.worker import WorkerDied
+from karoptimus.runtime import atomic
 from karoptimus.runtimes import recipes, session
 
 ROOT = Path(__file__).resolve().parent.parent
-CODE = [*(ROOT / "karoptimus").rglob("*.py"), *(ROOT / "app_flet").rglob("*.py")]
+CODE = list((ROOT / "karoptimus").rglob("*.py"))
 KILL = getattr(signal, "SIGKILL", signal.SIGTERM)
 
 
@@ -50,7 +51,7 @@ def test_an_error_in_the_middle_keeps_the_old_file(tmp_path, monkeypatch):
 WRITER = """
 import sys
 from pathlib import Path
-from karoptimus.engine import atomic
+from karoptimus.runtime import atomic
 number = 0
 while True:
     number += 1
@@ -111,9 +112,9 @@ def test_a_link_stays_a_link_and_a_device_is_no_file(tmp_path):
 
 # Who may write in another way, and why nothing is lost there.
 WRITES_ITSELF = {
-    "karoptimus/engine/atomic.py": "this is the one way",
+    "karoptimus/runtime/atomic.py": "this is the one way",
     "karoptimus/engine/recorder.py": "appends the lines of a run, which only counts once its bundle is written",
-    "karoptimus/engine/downloader.py": "the .part file, which gets its name only after its SHA-256 was right",
+    "karoptimus/runtime/assets.py": "the .part file, which gets its name only after its SHA-256 was right",
     "karoptimus/engine/faults.py": "a planted fault in a folder that is deleted at once",
     "karoptimus/engine/scheduler.py": "a lock that has to be new",
     "karoptimus/runtimes/manager.py": "unpacks into a new folder, which gets its name only when all sums are right",
@@ -121,6 +122,7 @@ WRITES_ITSELF = {
     "karoptimus/adapters/shared/exam.py": "a planted fault in a folder that is deleted at once",
     "karoptimus/adapters/shared/spoiled.py": "a planted fault in the copy of a test file",
     "karoptimus/adapters/shared/probes/training.py": "the test file of a run",
+    "karoptimus/runtime/log.py": "the log of the app. A line is only added, and a torn last line hurts nobody",
 }
 
 
@@ -181,7 +183,7 @@ HANGS = "import sys, time\nprint('{\"kind\":\"say\",\"text\":\"a\"}', file=sys.s
 
 
 def test_a_check_that_hangs_is_ended_after_a_cancel(monkeypatch):
-    from app_flet import jobs
+    from karoptimus.shells.app import jobs
     monkeypatch.setattr(jobs, "CANCEL_WITHIN_S", 0.5)
     letters = []
     job = jobs.Job([], letters.append, (sys.executable, "-c", HANGS))
@@ -196,8 +198,8 @@ def test_a_check_that_hangs_is_ended_after_a_cancel(monkeypatch):
 
 
 def test_a_run_that_takes_far_too_long_is_stopped_and_says_so(tmp_path):
-    from app_flet.control import Control
-    from app_flet.state import LEVELS, Working
+    from karoptimus.shells.app.control import Control
+    from karoptimus.shells.app.state import LEVELS, Working
     control, asked = Control(tmp_path / "reports"), []
 
     class Job:

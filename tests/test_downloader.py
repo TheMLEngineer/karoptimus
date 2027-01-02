@@ -9,8 +9,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from karoptimus.engine import downloader, room
-from karoptimus.engine.downloader import Order, fetch, proof_of_version
+from karoptimus.runtime import assets as downloader
+from karoptimus.runtime import room
+from karoptimus.runtime.assets import Order, fetch, proof_of_version
 
 DATA = bytes(range(256)) * 12_000       # 3 MB, three pieces
 SUM = hashlib.sha256(DATA).hexdigest()

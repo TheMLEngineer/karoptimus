@@ -12,6 +12,8 @@ from karoptimus.engine import overview, reference
 from karoptimus.karo import diagrams
 from karoptimus.registry.help import device_noun, for_device, form_factor
 from karoptimus.registry.load import human_name
+from karoptimus.runtime import karo as ground
+from karoptimus.runtime.karo import verify_numbers
 
 MOST_TOKENS = 2500
 KEY_TESTS = ("AI-01", "VRAM-01", "VRAM-04", "SYS-01", "GPU-01", "CPU-04", "COOL-01", "PCIE-03", "SSD-01", "SSD-04",
@@ -20,7 +22,7 @@ UNITS = {"ratio": "", "count": "", "bool": "", "text": "", "C": " °C", "pct": "
 MAY_AN_AI = {"allowed": "By this report an AI may be set up on this {device}.",
              "blocked": "By this report no AI should be set up on this {device} yet."}
 SENSORS = (("temp_c", "°C"), ("power_w", "W"), ("clock_mhz", "MHz"))
-_NUMBER = re.compile(r"(?<![\w.])\d+(?:,\d{3})*(?:\.\d+)?")
+_REFERENCE = re.compile(r"limit|rated|baseline|_ref$|forecast|needed|target")       # names of what nobody measured
 
 
 def rough_tokens(text: str) -> int:
@@ -89,11 +91,14 @@ def packet(report: dict, telemetry: list[dict], catalog: dict, help_codes: dict,
               if usual]
     lines += digest(telemetry)
     lines.append(diagrams.label(diagrams.stations(report, telemetry)))
-    if by_status["NOT_CHECKED"]:
+    first = {test["id"]: speed for test in by_status["NOT_CHECKED"] if (speed := reference.first_speed(test))}
+    lines += [f"Measured {name} ({names[name]}): {speed}. No earlier run to compare it with yet."
+              for name, speed in first.items()]
+    if missing := [test for test in by_status["NOT_CHECKED"] if test["id"] not in first]:
         meaning = catalog["reason_codes"]
         lines.append("Not checked: " + "; ".join(
             f"{test['id']} ({meaning.get(test['reason_code'], {}).get('meaning', test['reason_code'])})"
-            for test in by_status["NOT_CHECKED"]))
+            for test in missing))
     rest = [test["id"] for test in by_status["OK"] if test["id"] not in KEY_TESTS]
     if rest:
         lines.append("Also OK: " + ", ".join(rest))
@@ -103,19 +108,55 @@ def packet(report: dict, telemetry: list[dict], catalog: dict, help_codes: dict,
 
 
 def numbers(text: str) -> set[float]:
-    return {float(found.replace(",", "")) for found in _NUMBER.findall(text)}
+    return {ground.value_of(found[0]) for found in ground._NUMBER.finditer(text)}
 
 
-def check_numbers(answer: str, known: str, question: str = "") -> tuple[list[float], list[float]]:
-    """Which numbers of an answer stand in the report, also if they were rounded, and which don't. A small model
-    sometimes makes numbers up, and then the reader has to know."""
-    source, asked = numbers(known), numbers(question)
-    found, strange = [], []
-    for number in sorted(numbers(re.sub(r"(?m)^\s*\d+[.)]\s", "", answer))):      # not the numbers of a list
-        places = len(f"{number:g}".partition(".")[2])
-        near = 0.5 * 10 ** -places + 1e-9       # both ways: people round 494.5 to 495, and Python to 494
-        if number in asked or any(abs(other - number) <= near for other in source):
-            found.append(number)
-        else:
-            strange.append(number)
-    return found, strange
+def _allowed(report: dict, telemetry: list[dict], packet: str) -> dict[str, set[float]]:
+    """Each number with its unit, and apart from them the limits and the usual ranges, which nobody measured here."""
+    seen, usual = [], []
+    for test in report["tests"]:
+        for metric in test["metrics"]:
+            (usual if _REFERENCE.search(metric["name"]) else seen).append(shown(metric))
+            if metric["unit"] == "ratio" and isinstance(metric["value"], int | float):
+                seen.append(f"{100 * metric['value']}%")
+    for _, value, told in reference.highlights(report, telemetry):
+        seen.append(value)
+        usual.append(told)
+        seen += re.findall(r"[\d.]+% of|[\d.]+ °C below", told)
+    machine = report["machine"]
+    seen += [*digest(telemetry), f"{machine['ram_gb']} GB", *(f"{card['vram_gb']} GB" for card in machine["gpus"])]
+    known, told = ground.numbers_in("\n".join(seen)), ground.numbers_in("\n".join(usual), usual=True)
+    known[""] |= numbers(packet) - told[""]
+    return known | {name: values for name, values in told.items() if name}
+
+
+def for_store(report: dict, telemetry: list[dict], catalog: dict, help_codes: dict, facts: list[str],
+              count: Callable[[str], int] = rough_tokens, most: int = MOST_TOKENS) -> dict:
+    """What the database keeps for Karo beside the measured values. `facts` as `chat.plain_facts` gives them."""
+    told = packet(report, telemetry, catalog, help_codes, count, most)
+    whole = packet(report, telemetry, catalog, help_codes, most=10 ** 6)
+    return {"device": device_noun(form_factor(report["machine"])), "headline": overview.headline(report)[0],
+            "setup": report["verdict"]["ai_setup"], "ram_gb": report["machine"]["ram_gb"], "facts": facts[1:],
+            "usual": [f"{name}: {value}. Usual: {usual}" if usual else f"{name}: {value}"
+                      for name, value, usual in reference.highlights(report, telemetry)],
+            "packet": told, "numbers": {name: sorted(values) for name, values in
+                                        _allowed(report, telemetry, "\n".join([whole, *facts])).items()}}
+
+
+def of_text(text: str) -> ground.BoundContext:
+    """For a text that is true as a whole, such as a lesson."""
+    return ground.BoundContext(ground.LOCAL, (), "", "", (
+        ground.Part("LOCAL_MACHINE", re.compile(r"(?!)"), text, ground.numbers_in(text)),))
+
+
+def check_numbers(answer: str, known: "str | ground.BoundContext") -> tuple[list[float], list[float]]:
+    """Which numbers of an answer stand in the report, also if they were rounded, and which don't. What a person typed
+    into the question is no source."""
+    bound = of_text(known) if isinstance(known, str) else known
+    strange = verify_numbers(answer, bound)
+    source = [number for values in bound.allowed_numbers.values() for number in values]
+    def stands(number: float) -> bool:
+        near = 0.5 * 10 ** -len(f"{number:g}".partition(".")[2]) + 1e-9
+        return any(abs(other - number) <= near for other in source)
+    told = numbers(re.sub(r"(?m)^\s*\d+[.)]\s", "", answer)) - set(strange)
+    return sorted(filter(stands, told)), sorted(set(strange))

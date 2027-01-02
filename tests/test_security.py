@@ -29,15 +29,16 @@ from karoptimus.adapters import here
 from karoptimus.adapters.base import Found, NotChecked
 from karoptimus.adapters.shared import exam
 from karoptimus.adapters.shared.probes import chat, circuits, drive, network, readings
-from karoptimus.cli.main import main
-from karoptimus.engine import bundle, downloader, runner
+from karoptimus.engine import bundle, runner
 from karoptimus.engine.bundle import BundleError, replay
 from karoptimus.engine.history import History
-from karoptimus.engine.room import Room, enough_for
 from karoptimus.karo import tts
 from karoptimus.registry.load import ids_for_level, installed
+from karoptimus.runtime import assets as downloader
+from karoptimus.runtime.room import Room, enough_for
+from karoptimus.shells.cli import main
 
-CODE = sorted(path for folder in ("karoptimus", "app_flet", "tools", "packaging") if (ROOT / folder).is_dir()
+CODE = sorted(path for folder in ("karoptimus", "tools", "packaging") if (ROOT / folder).is_dir()
               for path in (ROOT / folder).rglob("*.py") if "__pycache__" not in path.parts)
 
 
@@ -211,7 +212,7 @@ def test_no_program_listens_to_what_is_meant_for_us():
     """A worker is told what to do through its input. A program that it starts would read along, and on Windows it
     would wait there forever."""
     found = {file.relative_to(ROOT).as_posix(): lines for file in CODE
-             if file.relative_to(ROOT).parts[0] in ("karoptimus", "app_flet")
+             if file.relative_to(ROOT).parts[0] in ("karoptimus",)
              and (lines := without_an_input(ast.parse(file.read_text(encoding="utf-8"))))}
     assert found == {}
     assert without_an_input(ast.parse("subprocess.run(a)\nsubprocess.Popen(a, stdin=b)\nsubprocess.run(a, **c)")) == [1]
@@ -311,7 +312,7 @@ def test_no_room_is_known_at_once_and_nothing_is_written(monkeypatch, tmp_path, 
 
 
 def test_a_model_is_not_begun_without_room(monkeypatch, tmp_path):
-    from karoptimus.engine import room
+    from karoptimus.runtime import room
     for found, word in ((Room(3, 1000), "usable"), (Room(900, 1000, True), "read-only")):
         monkeypatch.setattr(room, "room", lambda _, found=found: found)
         assert word in enough_for(tmp_path, 2_000_000_000)
@@ -380,7 +381,7 @@ def public_files() -> list[Path]:
     if (ROOT / ".git").exists():
         told = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, timeout=30, check=True).stdout
         return [ROOT / name for name in told.decode("utf-8").split("\0") if name and (ROOT / name).is_file()]
-    folders = ("karoptimus", "app_flet", "tests", "tools", "spec")
+    folders = ("karoptimus", "tests", "tools", "spec")
     return [path for folder in folders for path in (ROOT / folder).rglob("*")
             if path.is_file() and "__pycache__" not in path.parts]
 

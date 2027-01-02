@@ -7,8 +7,9 @@ import sys
 import pytest
 from conftest import ROOT, unverified_faults
 
-from karoptimus.cli import main as cli
-from karoptimus.cli.main import main
+from karoptimus.engine import bundle
+from karoptimus.shells import cli
+from karoptimus.shells.cli import main
 
 
 def test_verify_detector(capsys):
@@ -73,6 +74,8 @@ def test_replay_says_when_the_catalog_is_another_one(tmp_path, capsys, demo_bund
     from karoptimus.engine.bundle import sha256
     old = report["run"]["registry_sha256"].encode()
     files["report.json"] = files["report.json"].replace(old, sha256(files["tests_catalog.yaml"]).encode())
+    for name in bundle.OPEN:        # they hold the hash of the catalog, too
+        del files[name]
     path.write_bytes(repack(files))
     assert main(["replay", str(path)]) == 0
     assert "another catalog" in capsys.readouterr().out
@@ -107,6 +110,6 @@ def test_a_typing_mistake_is_an_own_error_and_not_an_unverified_detector(argumen
 
 
 def test_the_installed_command_works():
-    answer = subprocess.run([sys.executable, "-m", "karoptimus.cli.main", "list"], cwd=ROOT, capture_output=True,
+    answer = subprocess.run([sys.executable, "-m", "karoptimus.shells.cli", "list"], cwd=ROOT, capture_output=True,
                             text=True)
     assert answer.returncode == 0 and "71 tests in 13 parts" in answer.stdout

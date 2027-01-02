@@ -153,7 +153,8 @@ def test_the_units_of_systemd(tmp_path, monkeypatch):
     system = System()
     timers = scheduler.Systemd(tmp_path, system)
     service, timer = (content.decode() for content in timers.files("pulse", "4x-daily").values())
-    assert 'ExecStart="/opt/a 100%% folder/$$x/python" "-m" "karoptimus.cli.main" "schedule" "run" "pulse"\n' in service
+    assert 'ExecStart="/opt/a 100%% folder/$$x/python" "-m" "karoptimus.shells.cli" "schedule" "run" "pulse"\n' \
+        in service
     assert "User=" not in service and "OnCalendar=*-*-* 09,13,17,21:00:00\nPersistent=true\n" in timer
     assert "OnStartupSec=90\n" in timers.files("pulse", "startup")[timers.folder / "karoptimus-schedule-pulse.timer"
                                                                    ].decode()
@@ -329,7 +330,7 @@ def test_the_commands_are_those_of_a_person_and_never_heavy(tmp_path):
             assert "--allow-heavy-write" not in words and "SSD" not in words and words[-1] == "--offline"
     assert [words[words.index("--part") + 1] for words in asked] == ["Cooling", "Memory"]
     assert len({words[words.index("--bundle") + 1] for words in asked}) == 2
-    from karoptimus.cli import main as cli
+    from karoptimus.shells import cli
     for job in scheduler.JOBS:
         for words in scheduler.arguments(job, tmp_path / "x.zip"):
             assert cli._parser().parse_args(words).function in (cli.run, cli.run_pulse)
@@ -457,7 +458,7 @@ def test_no_desktop_is_no_error():
 # ---- The command line ----
 
 def test_the_command_line(tmp_path, monkeypatch, capsys):
-    from karoptimus.cli import main as cli
+    from karoptimus.shells import cli
     monkeypatch.setattr(scheduler, "backend", scheduler.OnlyAsked)
     assert cli.main(["schedule"]) == 0 and "are off" in capsys.readouterr().out
     assert cli.main(["schedule", "--pulse", "2x-daily", "--battery", "ok"]) == 0

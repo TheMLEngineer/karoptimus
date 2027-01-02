@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 LONGEST = 1500                  # letters of a description. The engines cut long ones off anyway
+MOST_FRAMES = 81                # the makers of these models trained them for clips of 5 seconds
 SHAPES = ("Square 1:1", "Wide 16:9", "Portrait 9:16")
 
 
@@ -23,13 +24,22 @@ class Recipe:
         return self.frames > 0
 
 
+LLM_FILES = ("--diffusion-model", "--vae", "--llm")       # the newer ones read the description with a language model
 LARGE = ((1024, 1024), (1344, 768), (768, 1344))
 RECIPES = {
     "sdxl": Recipe(("-m",), LARGE, 20),
     "flux": Recipe(("--diffusion-model", "--vae", "--clip_l", "--t5xxl"), LARGE, 4,
                    ("--clip-on-cpu", "--cfg-scale", "1.0", "--sampling-method", "euler")),
+    "sd15": Recipe(("-m",), ((512, 512), (768, 448), (448, 768)), 20, ("--vae-tiling",)),
+    "flux2": Recipe(LLM_FILES, LARGE, 4, ("--cfg-scale", "1.0", "--sampling-method", "euler")),
+    "zimage": Recipe(LLM_FILES, LARGE, 8, ("--cfg-scale", "1.0")),
+    "qwenimage": Recipe(LLM_FILES, LARGE, 20,
+                        ("--cfg-scale", "2.5", "--sampling-method", "euler", "--flow-shift", "3")),
     "wan": Recipe(("--diffusion-model", "--vae", "--t5xxl"), ((624, 624), (832, 480), (480, 832)), 20,
                   ("--clip-on-cpu", "--cfg-scale", "6.0", "--sampling-method", "euler", "--flow-shift", "3.0"), 33, 16),
+    "wanhd": Recipe(("--diffusion-model", "--vae", "--t5xxl"), ((960, 960), (1280, 720), (720, 1280)), 20,
+                    ("--clip-on-cpu", "--cfg-scale", "6.0", "--sampling-method", "euler", "--flow-shift", "5.0"),
+                    33, 16),
 }
 
 
@@ -46,8 +56,16 @@ def clean(text: str) -> str:
     return line[:LONGEST].lstrip("- ")
 
 
+def frames(family: str, seconds: int | None = None) -> int:
+    """Of a clip that lasts so long: the engine wants a multiple of 4 and one more. 0 for a picture."""
+    recipe = RECIPES[family]
+    return min(MOST_FRAMES, 4 * max(1, round(recipe.fps * seconds / 4)) + 1) if recipe.video and seconds else \
+        recipe.frames
+
+
 def drawing(family: str, files: list[Path], prompt: str, shape: str, out: Path, seed: int, device: str | None = None,
-            preview: Path | None = None, steps: int | None = None, small_card: bool = False) -> list[str]:
+            preview: Path | None = None, steps: int | None = None, small_card: bool = False,
+            frames: int = 0) -> list[str]:
     """`device` as the engine names it, such as Vulkan1, or CPU. None lets the engine choose, as on a Mac."""
     recipe, told = RECIPES[family], clean(prompt)
     if not told:
@@ -62,7 +80,7 @@ def drawing(family: str, files: list[Path], prompt: str, shape: str, out: Path, 
     if device:
         asked += ["--backend", device.lower()]
     if recipe.video:
-        asked += ["-M", "vid_gen", "--video-frames", str(recipe.frames), "--fps", str(recipe.fps)]
+        asked += ["-M", "vid_gen", "--video-frames", str(frames or recipe.frames), "--fps", str(recipe.fps)]
     elif preview:
         asked += ["--preview", "proj", "--preview-path", str(preview), "--preview-interval", "2"]
     return asked

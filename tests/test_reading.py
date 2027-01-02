@@ -85,9 +85,9 @@ def test_the_headline_in_the_words_of_people():
     assert overview.headline(report(*["OK"] * 14)) == (
         "Your phone is healthy and ready for offline AI.", "All 14 checks passed in 35s · 4/4 self-tests verified")
     assert overview.headline(report("OK", "NOTE", "NOTE", machine=LAPTOP)) == (
-        "Your laptop is healthy, with 2 things worth knowing.",
+        "Your laptop works, with 2 things worth a look.",
         "3 checks, none failed, in 8s · 4/4 self-tests verified")
-    assert overview.headline(report("OK", "NOTE"))[0] == "Your phone is healthy, with 1 thing worth knowing."
+    assert overview.headline(report("OK", "NOTE"))[0] == "Your phone works, with 1 thing worth a look."
     assert overview.headline(report("OK", "FAIL")) == (
         "1 hardware issue needs attention before running AI.", "1 of 2 checks passed in 5s · 4/4 self-tests verified")
     assert overview.headline(report("FAIL", "FAIL"))[0] == "2 hardware issues need attention before running AI."

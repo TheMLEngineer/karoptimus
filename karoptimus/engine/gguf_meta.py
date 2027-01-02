@@ -72,15 +72,29 @@ class Header:
     @property
     def kv_heads(self) -> float:
         """One number for all layers, or a list with one per layer. Without either, each head has its own."""
-        found = next((value for name, value in self.facts.items() if name.endswith(".attention.head_count_kv")), None)
-        if isinstance(found, list) and found:
-            return sum(found) / len(found)
-        return float(found) if isinstance(found, int) else float(self.fact(".attention.head_count"))
+        found = self._told(".attention.head_count_kv")
+        if not isinstance(found, list) or not found:
+            found = [found if isinstance(found, int) else self.fact(".attention.head_count")] * max(1, self.layers)
+        return sum(heads * share for heads, share in zip(found, self._remembers(len(found)), strict=True)) / len(found)
+
+    def _told(self, ending: str) -> object:
+        return next((value for name, value in self.facts.items() if name.endswith(ending)), None)
+
+    def _remembers(self, layers: int) -> list[float]:
+        """How much of the usual keys and values each layer keeps. In some models only every fourth layer keeps any, the
+        last ones use those of the layers before them, or most of them keep narrower ones."""
+        every, borrowed = self.fact(".full_attention_interval", 0), self.fact(".shared_kv_layers", 0)
+        narrow, pattern = self.fact(".attention.key_length_swa", 0), self._told(".sliding_window_pattern")
+        width = self.fact(".attention.key_length", 0)
+        if not narrow or not width or not isinstance(pattern, list) or len(pattern) != layers:
+            narrow, width, pattern = 1, 1, [False] * layers
+        return [0.0 if (every and (at + 1) % every) or at >= layers - borrowed else
+                narrow / width if pattern[at] else 1.0 for at in range(layers)]
 
     @property
     def head_width(self) -> int:
-        return self.fact(".attention.key_length", 0) or self.fact(".embedding_length") // self.fact(
-            ".attention.head_count")
+        heads = self.fact(".attention.head_count")
+        return self.fact(".attention.key_length", 0) or (self.fact(".embedding_length") // heads if heads else 0)
 
     @property
     def shape(self) -> Shape:

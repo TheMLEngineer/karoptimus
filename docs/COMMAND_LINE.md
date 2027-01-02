@@ -26,7 +26,7 @@ python3 -m venv .venv
 .venv/bin/karoptimus replay demo.zip
 ```
 
-The demo uses made-up values and marks all of them as SYNTHETIC. `karoptimus list` shows the 71 tests. Every command takes `--json`.
+The demo uses made-up values and marks all of them as SYNTHETIC. `karoptimus list` shows the 71 tests. `karo` is the same command with a shorter name. Every command takes `--json`.
 
 | Exit code | Meaning |
 | --- | --- |
@@ -66,6 +66,8 @@ The first line adds the packages for the card and the language model. On Windows
 .venv/bin/karoptimus pulse
 ```
 
+`karoptimus check` is the same as `run --level l1`, and `karoptimus probe` tells what a machine says about itself without any load. Each bundle also holds `ocptv.jsonl`, the same measurements in the open [OCP Test & Validation](https://github.com/opencomputeproject/ocp-diag-core) format. Our own words stand there as metadata under `karoptimus`.
+
 `pulse` is the check of 30 seconds that compares today with the days before.
 
 ## The AI that fits
@@ -74,9 +76,9 @@ The first line adds the packages for the card and the language model. On Windows
 .venv/bin/karoptimus match --report mine.zip
 ```
 
-It knows 42 language models for chat, code, reasoning and pictures as input, and 8 more for images, sound, video and search. Each entry has its license, its size and the SHA-256 of its file. The speed of a language model is a forecast from the measured memory speed. For the other kinds the fit is calculated, and where nobody has measured a speed, none is named. `setup --report mine.zip` tries the model that fits, with four gates, and downloads only with `--download`.
+It knows 55 language models for chat, code, reasoning and pictures as input, and 15 more for images, sound, video and search. Each entry has its license, its size and the SHA-256 of its file. The speed of a language model is a forecast from the measured memory speed. For the other kinds the fit is calculated, and where nobody has measured a speed, none is named. `setup --report mine.zip` tries the model that fits, with four gates, and downloads only with `--download`.
 
-11 of the 42 are models whose refusals other people have taken out. They stay hidden until you ask for them, with a switch in the window or `--include-unfiltered`. Three of the 8 others, Kokoro, ACE-Step and LTX-Video, have no engine of their own in AI Studio, so it doesn't list them (Karo speaks with Kokoro, though), and `karoptimus guide` says how their makers run them.
+11 of the 55 are models whose refusals other people have taken out. They stay hidden until you ask for them, with a switch in the window or `--include-unfiltered`. Three of the 15 others, Kokoro, ACE-Step and LTX-Video, have no engine of their own in AI Studio, so it doesn't list them (Karo speaks with Kokoro, though), and `karoptimus guide` says how their makers run them.
 
 ## Karo
 
@@ -87,6 +89,16 @@ It knows 42 language models for chat, code, reasoning and pictures as input, and
 `--download` fetches Qwen3 4B (2.5 GB), or Qwen3 1.7B (1.3 GB) if less than 6 GB of the card are free. The lessons need no model and no download: `--teach map` draws the way from the plug to the answer with your own numbers, and `analogy`, `why`, `apps` and `quiz` do the rest.
 
 Karo answers in the language of the question: English, Hindi or Hinglish. `--tts karo` reads the answer aloud with the app's own voice, and `--tts-out answer.wav` writes it into a file. The names of `--tone` from older versions still work and all mean the one voice of today.
+
+Karo's facts come from the database of your reports. A number in your question is never a source: if it's wrong, Karo says what was measured. A sentence with a number that wasn't measured is left out.
+
+## Many servers
+
+```bash
+karo fleet check inventory.toml --read-only
+```
+
+What that needs, what it does and how far it was tested: [FLEET.md](FLEET.md).
 
 ## The window
 

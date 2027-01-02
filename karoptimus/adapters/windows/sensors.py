@@ -9,9 +9,9 @@ from pathlib import Path
 
 from karoptimus.adapters.windows import api, storage, system
 from karoptimus.adapters.windows.gpu import find_card
-from karoptimus.engine.room import room
 from karoptimus.engine.telemetry import Look, Source
 from karoptimus.engine.watchdog import Reading
+from karoptimus.runtime.room import room
 
 __all__ = ["Sensors", "card_source", "find_card"]
 UNKNOWN, NO_BATTERY = 255, 128

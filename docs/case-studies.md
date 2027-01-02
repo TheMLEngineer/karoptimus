@@ -177,6 +177,8 @@ karoptimus karo --report mine.zip --prompt "Should I worry?" --tts none --verify
 
 **What was checked.** NIC-05 watched each of them every 50 ms, between 81 and 687 looks, after it had caught a connection that it planted itself: 0 connections to the outside. After the memory was given back, the driver counted 0 MB for KarOptimus each time. Since version 1.2.5 that happens by itself after two quiet minutes.
 
+**Once more with version 2.0.0, January 2, 2027.** AI Studio is one page now, so the same real window got its requests in one message field, three times over. Qwen3 4B Instruct 2507 wrote the leap-year function at 112, 146 and 148 tokens per second with 4.1 GB in use. Z-Image Turbo drew a lighthouse of 1024 by 1024 in 18, 12 and 12 seconds. NIC-05 looked 35 to 78 times during a chat and 210 to 322 times during a picture, and found 0 connections to the outside. After each of them the driver counted 0 MB for KarOptimus.
+
 **What surprised us.** With 10.3 GB of the card taken by one model, a second one of 5.3 GB still started, although the card has 16 GB and other programs held 4. The driver on Linux moved memory out to make room. The answer came, but nobody should count on that. That's why `Discover` offers only what fits into the memory that is really free.
 
 **What this doesn't show.** One laptop with a strong card. On GitHub's virtual machines both engines start on Linux and Windows, and Whisper wrote the same speech down there. Nobody has drawn a picture on Windows or on a Mac yet. Recordings into text don't work on a Mac, because the makers publish no program for it. And an AI can be wrong, whatever its speed.

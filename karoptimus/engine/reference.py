@@ -3,7 +3,7 @@
     describe_metric(machine, "VRAM-04", "measured_gb_s", 517.2)
     "Expected for RTX 4090 Laptop: 460–540 GB/s (89.8% of 576 GB/s rated)"
 
-Pure and offline: the names in the report and registry/hardware_profiles.yaml go in, words come out. Nothing in here
+Pure and offline: the names in the report and specs/hardware_profiles.json go in, words come out. Nothing in here
 judges, and nothing is made up. A chip that isn't on the list is measured by the limit that its own system reports, by
 the mark of the test or by its own best run. If there is none of that, the answer is an empty text.
 
@@ -14,11 +14,10 @@ itself, as the system reports them, such as {"cpu": 100, "gpu0": 87}.
 import math
 import re
 from functools import cache
-from importlib.resources import files
 
-import yaml
-
-from karoptimus.registry.load import LIMITED_SETS, CatalogError, _is_number, _Loader, _need, human_name, installed
+from karoptimus import specs
+from karoptimus.contracts.types import NOT_COMPARED
+from karoptimus.registry.load import LIMITED_SETS, CatalogError, _is_number, _need, human_name, installed
 
 LISTS = ("processors", "graphics")
 KEYS = {"match", "name", "kind", "limit_c", "rated_gb_s", "power_w", "runs_to_its_limit", "source"}
@@ -44,8 +43,8 @@ DEVICES = {"cpu": "Processor", "gpu0": "Graphics card", "ssd0": "Drive"}
 def read_profiles(data: bytes) -> dict:
     """A number without a source is refused, so that no guess can ever look like a fact."""
     try:
-        document = yaml.load(data.decode("utf-8"), Loader=_Loader)      # noqa: S506, the safe loader, minus aliases
-    except (UnicodeDecodeError, yaml.YAMLError) as error:
+        document = specs.read(data)
+    except (ValueError, RecursionError) as error:
         raise CatalogError(f"unreadable hardware profiles: {str(error)[:200]}") from None
     _need(isinstance(document, dict) and document.get("schema_version") == "1.0", "unknown hardware profiles")
     for name in LISTS:
@@ -56,12 +55,13 @@ def read_profiles(data: bytes) -> dict:
             _need(not FACTS & set(entry) or {word.strip() for word in entry.get("source", "").split(",")}
                   <= set(document["sources"]), f"{where}: a number without a known source")
             _need("limit_c" not in entry or entry["kind"] is not None, f"{where}: a limit needs a kind")
-    return document
+    lanes = document["pcie_gb_s_per_lane"]
+    return document | {"pcie_gb_s_per_lane": {int(generation): speed for generation, speed in lanes.items()}}
 
 
 @cache
 def installed_profiles() -> dict:
-    return read_profiles(files("karoptimus.registry").joinpath("hardware_profiles.yaml").read_bytes())
+    return read_profiles(specs.text("hardware_profiles"))
 
 
 def profile(kind: str, name: str) -> dict:
@@ -115,6 +115,12 @@ def value(metric: dict) -> str:
         return f"{words(metric['name'])} {'–' if told is None else 'yes' if told else 'no'}"
     after = "" if unit in ("", "count", "ratio", "bool", "text") else " °C" if unit == "C" else f" {unit}"
     return f"{words(metric['name'])} {told}{after}"
+
+
+def first_speed(test: dict) -> str:
+    """"24.7 GB/s", if a speed was measured and only an earlier day to compare it with is missing."""
+    return next((f"{metric['value']:g} {metric['unit']}" for metric in test["metrics"]
+                 if metric["name"] == "measured_gb_s"), "") if test.get("reason_code") == NOT_COMPARED else ""
 
 
 def _temperature(machine: dict, device: str, value: float) -> str:

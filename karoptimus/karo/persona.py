@@ -9,7 +9,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from karoptimus.engine.atomic import write
+from karoptimus.runtime.atomic import write
 
 IDENTITY = """You are Karo. You look after this one {device} and the person it belongs to, the way Alfred Pennyworth
 looks after Bruce Wayne: composed, quietly protective, warm, and calm when something is wrong. You never leave this

@@ -236,7 +236,7 @@ That no test gave a FAIL. A NOTE also gives 0, unless you add `--strict`. It doe
 
 **How it works.** The runner plants the four faults first. Then it starts the telemetry and the watchdog and calls one test after the other. Each test brings back two results: one with its planted fault, one real. The runner writes both down, and the judge decides. At the end it packs the bundle and replays it at once. If that replay differs, the run is an error and no result.
 
-The history is a small SQLite file that stays on the machine. Rows are only added, and the file itself refuses to change or delete one. It holds the best speeds, the versions of all drivers, and a mark that says which test is running. If the machine freezes, the next run finds that mark, and MIX-04 names the test.
+The history is a table in `karoptimus.db`, a small SQLite file that stays on the machine. Rows are only added, and the file itself refuses to change or delete one. It holds the best speeds, the versions of all drivers, and a mark that says which test is running. If the machine freezes, the next run finds that mark, and MIX-04 names the test.
 
 **The decision that matters.** The plant and the real value go through the same code. A plant with a path of its own would only prove that path.
 
@@ -326,7 +326,7 @@ Then no AI is offered. Only five faults may be overruled by hand, because a fres
 
 ---
 
-## 15. Fetch it and try it: `engine/downloader.py` and `engine/setup.py`
+## 15. Fetch it and try it: `runtime/assets.py` and `engine/setup.py`
 
 **The problem.** A file of 9 GB arrives in pieces over a line that breaks. And a forecast is only a forecast.
 
@@ -356,7 +356,9 @@ Because of the tests. A test of the card's memory is worth nothing while a langu
 
 **The decision that matters.** Nobody has to believe that nothing leaves the machine. Inside the worker, a hook in Python refuses connections. Outside of it, a watcher reads the kernel's own list of the worker's connections twenty times a second. Before the first word, the worker opens a planted connection. If the watcher misses it, there is no OK.
 
-**What it can't catch.** A connection from native code that lives shorter than 50 ms, between two looks. And small models make mistakes. So every sentence is held back until each of its numbers was found in the report. One with a strange number is left out, and so is one that calls the machine healthy or certified. The window says how many were left out. Whether a right number stands in the wrong sentence, the program can't tell.
+**Where its numbers come from.** Out of the database, never out of the question (`runtime/karo.py`). Every sentence is held back until each of its numbers was found with the same unit, the same part and the same machine. One with a strange number is left out, and so is one that calls the machine healthy or certified. The window says how many were left out. On a phone with little memory no model runs at all, and Karo answers with the measured facts alone.
+
+**What it can't catch.** A connection from native code that lives shorter than 50 ms, between two looks. And a wrong thought without any number in it: that passes, because the program checks numbers and not reasoning.
 
 **What about its voice?**
 That's section 28. On the command line, `--tts` can also call a speech program that you installed yourself.
@@ -384,7 +386,7 @@ Only if you ask with `karoptimus pulse install-autostart`. That writes two files
 
 **How it works.** One HTML file with everything in it, charts too. No script, no font, no address. A rule in its head tells the browser to refuse all of that anyway.
 
-**What stands at the top.** A verdict, four rings, and one card for each number with a bar that shows what is usual for this chip. `engine/glance.py` decides which cards there are, for the page and for the window, so the two can't tell different things. The proof of the detector, the curves and all 71 tests lie in drawers below, and each FAIL or NOTE has a line of its own at the top.
+**What stands at the top.** A verdict, six rings, and one card for each number with a bar that shows what is usual for this chip. `engine/glance.py` decides which cards there are, for the page and for the window, so the two can't tell different things. The proof of the detector, the curves and all 71 tests lie in drawers below, and each FAIL or NOTE has a line of its own at the top.
 
 **The decision that matters.** The replay draws the page again and compares every byte. So nobody can change a word in it and mend the hashes: the page has to follow from the measurements, like the verdict.
 
@@ -392,7 +394,7 @@ Only if you ask with `karoptimus pulse install-autostart`. That writes two files
 
 ---
 
-## 19. The window: `app_flet/`
+## 19. The window: `karoptimus/shells/app/`
 
 **The problem.** A window that hangs while a test runs looks broken. A window that works while a test runs disturbs what is measured.
 
@@ -412,11 +414,11 @@ No. The window replays it first, and shows only what comes out the same.
 
 ---
 
-## 20. Every kind of AI: `engine/kinds.py` and `registry/models_catalog.yaml`
+## 20. Every kind of AI: `engine/kinds.py` and `specs/models_catalog.json`
 
 **The problem.** "Which AI fits?" once meant language models only. People also want pictures, sound, video and search.
 
-**How it works.** Each model of the list names its kinds, its family, its license and the SHA-256 of its file. Language models get a forecast from the measured memory speed. For companions, such as an image model, only the fit is calculated. Five of the eight run inside the app, see [24](#24-ai-that-opens-inside-the-app-runtimes-and-app_fletworkspacepy). For the others `karoptimus guide` says how their makers start them.
+**How it works.** Each model of the list names its kinds, its family, its license and the SHA-256 of its file. Language models get a forecast from the measured memory speed. For companions, such as an image model, only the fit is calculated. Five of the eight run inside the app, see [24](#24-ai-that-opens-inside-the-app-runtimes-and-karoptimusshellsappworkspacepy). For the others `karoptimus guide` says how their makers start them.
 
 **The decision that matters.** Nobody has measured how fast an image model is on your card. Then the card says so, and shows no number. Only two makers name a speed themselves, and it stands there as theirs.
 
@@ -461,13 +463,13 @@ Because people look for them anyway, and a list with checked files is safer than
 
 ---
 
-## 24. AI that opens inside the app: `runtimes/` and `app_flet/workspace.py`
+## 24. AI that opens inside the app: `runtimes/` and `karoptimus/shells/app/workspace.py`
 
 **The problem.** A list of models that fit helps nobody who then has to install Python and a second program first.
 
-**How it works.** `manager.py` knows one exact release of each engine for each system, by address, size and SHA-256. `Get` fetches the engine if it's missing, then each file of the model, and goes on where it stopped. The archive of an engine is unpacked with suspicion: one folder, no path and no link that leads out of it, a limit for its size, and only the program, its libraries and the licenses. Before every start each file is compared with its sum again. `session.py` holds the three kinds of work: a chat, a drawing board, a dictation. Each runs in a process of its own, and NIC-05 watches it.
+**How it works.** AI Studio is one page with one message field. `runtime/router.py` reads what is asked for with plain rules, a picture, a clip, a program or an answer, and takes the best model of that kind that is here. If none is here, a button under the question fetches one, and the question then goes on by itself. `manager.py` knows one exact release of each engine for each system, by address, size and SHA-256. `Get` fetches the engine if it's missing, then each file of the model, and goes on where it stopped. The archive of an engine is unpacked with suspicion: one folder, no path and no link that leads out of it, a limit for its size, and only the program, its libraries and the licenses. Before every start each file is compared with its sum again. `session.py` holds the three kinds of work: a chat, a drawing board, a dictation. Each runs in a process of its own, and NIC-05 watches it.
 
-**The decision that matters.** Only one model holds the graphics card. `engine/gpu_lease.py` hands it from one to the next, ends the old process and waits until the driver counts 0 MB for it. After five quiet minutes the card is free by itself, and a health check takes it first, because a model in the memory would spoil what is measured.
+**The decision that matters.** Only one model holds the graphics card. `engine/gpu_lease.py` hands it from one to the next, ends the old process and waits until the driver counts 0 MB for it. After two quiet minutes the card is free by itself, and a health check takes it first, because a model in the memory would spoil what is measured.
 
 **What it can't catch.** An engine that its makers built with a fault. The SHA-256 says that it's the file that was looked at, not that the file is good. And a finished program of somebody else is watched for connections, not walled in.
 
@@ -503,7 +505,7 @@ Because nobody has measured it on your machine. After the first picture the card
 
 ---
 
-## 27. Talk instead of typing: `runtimes/dictation.py`, `adapters/*/microphone.py` and `app_flet/talk.py`
+## 27. Talk instead of typing: `runtimes/dictation.py`, `adapters/*/microphone.py` and `karoptimus/shells/app/talk.py`
 
 **The problem.** Typing a long question is work, above all on a phone. But an app with a microphone has to earn trust: when does it listen, where does the sound go, and does it write down things that nobody said?
 
@@ -531,3 +533,39 @@ The usual one brings a sound library that needs a compiler or an installation on
 **On a phone without that download** the voice that Android brings along speaks, but only one that needs no network. Many of them ask a server, and those are never taken.
 
 **What it can't catch.** A name from another language, and a rare Hindi word where the rule about silent vowels is wrong. A second AI wrote down what the voice said, and understood the English sentences word for word and the Hindi ones nearly so. That says the words can be understood. It doesn't say that the voice is beautiful.
+
+---
+
+## 29. One record for everything: `contracts/` and `specs/`
+
+**The problem.** A phone, a laptop and a server each told their results in another shape, and the website kept a list of its own.
+
+**How it works.** `contracts/types.py` holds one record, `Measurement`: value, unit, verdict, where the number comes from, and a note for the engineer. `contracts/ocptv_codec.py` writes it as JSON lines in the open format of the Open Compute Project and reads it back. `specs/` holds the two lists that the app and the website share: what is usual for which hardware, and the models.
+
+**The decision that matters.** A value that the system keeps back is missing, with a reason. It's never 0. The record refuses a verdict of OK without a value.
+
+**What it can't catch.** A sensor that lies with a believable number. Only the fixed answers that some phones are known for are recognised.
+
+---
+
+## 30. Who may work right now: `runtime/session.py`, `cancel.py` and `store.py`
+
+**The problem.** A check, an AI and a download that run at once disturb each other. And a job that is ended by force leaves files half written.
+
+**How it works.** One lock knows what the app does: nothing, a check, an AI or a download. A check makes a download wait and takes the card from an AI. Every long job gets a token and looks at it often, so it ends at a place where nothing is broken. One thread writes into the database, so two writers never meet.
+
+**The decision that matters.** Nothing is ever killed from outside inside our own process. A job that doesn't look at its token would go on, so a test looks for waits without an end.
+
+**What it can't catch.** A driver that hangs inside a call. Then the process is ended, because nobody can look at a token in there.
+
+---
+
+## 31. Many servers: `runtime/fleet.py` and `probe/drivers/server_oob.py`
+
+**The problem.** With many machines the question changes from "is it good?" to "which one is unlike the others?".
+
+**How it works.** One list names the servers. Each one is asked over SSH, first without load and then with the Quick Check, a few of each rack at once. The answers are the same JSON lines as in a bundle. `probe/judge.py` compares servers with the same parts by the middle of their values.
+
+**The decision that matters.** No program stays on a server. The command there ends as soon as its input ends, so a broken line leaves no load behind.
+
+**What it can't catch.** A fault that all servers share, because then the middle is wrong too. And it has only been tried with simulated servers, see [FLEET.md](FLEET.md).

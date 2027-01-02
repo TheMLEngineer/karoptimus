@@ -12,9 +12,9 @@ from pathlib import Path
 
 from karoptimus.adapters.linux.files import number, text, why_missing
 from karoptimus.adapters.shared.nvidia import NoNvidia, Nvidia
-from karoptimus.engine.room import room
 from karoptimus.engine.telemetry import Look, Source
 from karoptimus.engine.watchdog import Reading
+from karoptimus.runtime.room import room
 
 FANS_EVERY_S = 1.0
 PAGE = os.sysconf("SC_PAGE_SIZE") if hasattr(os, "sysconf") else 4096

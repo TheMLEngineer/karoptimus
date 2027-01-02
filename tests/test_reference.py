@@ -6,6 +6,7 @@ import socket
 
 import pytest
 
+from karoptimus import specs
 from karoptimus.engine import bundle, reference
 from karoptimus.engine.reference import banner, describe_metric, describe_peak, describe_sensor, highlights
 from karoptimus.registry.load import CatalogError, installed
@@ -61,25 +62,19 @@ def test_cards_have_the_numbers_of_their_maker(name, rated, limit):
     assert (found.get("rated_gb_s"), found.get("limit_c")) == (rated, limit) and found["name"]
 
 
-def test_the_list_agrees_with_the_one_that_judges():
-    from karoptimus.adapters.shared.probes.graphics import RATED_GB_S
-    for name, rated in RATED_GB_S.items():
-        assert reference.gpu({"gpus": [{"name": name}]}).get("rated_gb_s") == rated, name
-
-
 def test_no_number_without_a_source():
     text = _file()
     reference.read_profiles(text)
-    for old, new in ((b", source: intel}", b"}"), (b"source: amd}", b"source: hearsay}"),
-                     (b"kind: laptop, limit_c: 105", b"kind: null, limit_c: 105"), (b"rated_gb_s: 896", b"rated: 896")):
+    for old, new in ((b', "source": "intel"}', b"}"), (b'"source": "amd"}', b'"source": "hearsay"}'),
+                     (b'"kind": "laptop", "limit_c": 105', b'"kind": null, "limit_c": 105'),
+                     (b'"rated_gb_s": 896', b'"rated": 896')):
         assert old in text
         with pytest.raises(CatalogError):
             reference.read_profiles(text.replace(old, new, 1))
 
 
 def _file() -> bytes:
-    from importlib.resources import files
-    return files("karoptimus.registry").joinpath("hardware_profiles.yaml").read_bytes()
+    return specs.text("hardware_profiles")
 
 
 # ---- Chips that nobody has listed ----

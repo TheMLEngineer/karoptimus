@@ -1,0 +1,176 @@
+{
+ "_about": "made-up values in the public shape of the Redfish schema (DSP2046), for tests only",
+ "/redfish/v1/Systems": {
+  "@odata.id": "/redfish/v1/Systems",
+  "Members": [
+   {
+    "@odata.id": "/redfish/v1/Systems/System.Embedded.1"
+   }
+  ]
+ },
+ "/redfish/v1/Systems/System.Embedded.1": {
+  "@odata.id": "/redfish/v1/Systems/System.Embedded.1",
+  "Id": "System.Embedded.1",
+  "PowerState": "On",
+  "Status": {
+   "State": "Enabled",
+   "Health": "OK",
+   "HealthRollup": "OK"
+  },
+  "MemorySummary": {
+   "TotalSystemMemoryGiB": 1024,
+   "Status": {
+    "Health": "OK"
+   }
+  }
+ },
+ "/redfish/v1/Chassis": {
+  "@odata.id": "/redfish/v1/Chassis",
+  "Members": [
+   {
+    "@odata.id": "/redfish/v1/Chassis/System.Embedded.1"
+   }
+  ]
+ },
+ "/redfish/v1/Chassis/System.Embedded.1": {
+  "@odata.id": "/redfish/v1/Chassis/System.Embedded.1",
+  "Id": "System.Embedded.1",
+  "Status": {
+   "State": "Enabled",
+   "Health": "OK"
+  },
+  "Thermal": {
+   "@odata.id": "/redfish/v1/Chassis/System.Embedded.1/Thermal"
+  },
+  "Power": {
+   "@odata.id": "/redfish/v1/Chassis/System.Embedded.1/Power"
+  }
+ },
+ "/redfish/v1/Chassis/System.Embedded.1/Thermal": {
+  "@odata.id": "/redfish/v1/Chassis/System.Embedded.1/Thermal",
+  "Temperatures": [
+   {
+    "Name": "CPU1 Temp",
+    "ReadingCelsius": 61,
+    "UpperThresholdNonCritical": 95,
+    "UpperThresholdCritical": 100,
+    "Status": {
+     "State": "Enabled",
+     "Health": "OK"
+    },
+    "MemberId": "iDRAC.Embedded.1#CPU1Temp"
+   },
+   {
+    "Name": "System Board Inlet Temp",
+    "ReadingCelsius": 24,
+    "UpperThresholdNonCritical": 38,
+    "UpperThresholdCritical": 42,
+    "Status": {
+     "State": "Enabled",
+     "Health": "OK"
+    }
+   },
+   {
+    "Name": "System Board Exhaust Temp",
+    "ReadingCelsius": 41,
+    "UpperThresholdNonCritical": 70,
+    "UpperThresholdCritical": 75,
+    "Status": {
+     "State": "Enabled",
+     "Health": "OK"
+    }
+   }
+  ],
+  "Fans": [
+   {
+    "FanName": null,
+    "Name": "System Board Fan1",
+    "Reading": 9120,
+    "ReadingUnits": "RPM",
+    "Status": {
+     "State": "Enabled",
+     "Health": "OK"
+    }
+   },
+   {
+    "FanName": null,
+    "Name": "System Board Fan2",
+    "Reading": 9240,
+    "ReadingUnits": "RPM",
+    "Status": {
+     "State": "Enabled",
+     "Health": "OK"
+    }
+   },
+   {
+    "FanName": null,
+    "Name": "System Board Fan3",
+    "Reading": 9360,
+    "ReadingUnits": "RPM",
+    "Status": {
+     "State": "Enabled",
+     "Health": "OK"
+    }
+   },
+   {
+    "FanName": null,
+    "Name": "System Board Fan4",
+    "Reading": 9480,
+    "ReadingUnits": "RPM",
+    "Status": {
+     "State": "Enabled",
+     "Health": "OK"
+    }
+   },
+   {
+    "FanName": null,
+    "Name": "System Board Fan5",
+    "Reading": 9600,
+    "ReadingUnits": "RPM",
+    "Status": {
+     "State": "Enabled",
+     "Health": "OK"
+    }
+   },
+   {
+    "FanName": null,
+    "Name": "System Board Fan6",
+    "Reading": 9720,
+    "ReadingUnits": "RPM",
+    "Status": {
+     "State": "Enabled",
+     "Health": "OK"
+    }
+   }
+  ]
+ },
+ "/redfish/v1/Chassis/System.Embedded.1/Power": {
+  "@odata.id": "/redfish/v1/Chassis/System.Embedded.1/Power",
+  "PowerControl": [
+   {
+    "MemberId": "0",
+    "PowerConsumedWatts": 1830
+   }
+  ],
+  "PowerSupplies": [
+   {
+    "Name": "PS1 Status",
+    "PowerCapacityWatts": 2800,
+    "LastPowerOutputWatts": 900,
+    "Status": {
+     "State": "Enabled",
+     "Health": "OK"
+    }
+   },
+   {
+    "Name": "PS2 Status",
+    "PowerCapacityWatts": 2800,
+    "LastPowerOutputWatts": 900,
+    "Status": {
+     "State": "Enabled",
+     "Health": "OK"
+    }
+   }
+  ]
+ }
+}

@@ -22,6 +22,7 @@ from karoptimus.engine.watchdog import Watchdog, drive_tier
 from karoptimus.karo import egress
 from karoptimus.registry import load as registry
 from karoptimus.registry.models import installed_models_bytes
+from karoptimus.runtime import cancel
 
 HEAVY_WRITES = ("SSD-06",)              # they write many gigabytes, so they wait for an explicit yes at every level
 MATCHED = ("L1_SMOKE", "L3_SOAK")       # the levels that measure everything a forecast needs
@@ -59,6 +60,7 @@ class Run:
             raise NotChecked("USER_SKIPPED", f"the {pulse.BUDGET_S:.0f} s of Pulse were over")
 
     def look(self) -> None:
+        cancel.check()
         self.sidecar.check()
         if self.watchdog.look():
             raise Stopped(self.watchdog.reason)
@@ -134,7 +136,8 @@ def _run(machine: RealMachine, level: str, part: str | None = None, only: list[s
                              shared.facts.get("temp0_answer")) if shared and level == pulse.PULSE else None
         data = bundle.build(folder, registry.installed_bytes(), {**machine.describe(), "id": history.machine_id},
                             level, front_end, strict=strict, before=before,
-                            models=installed_models_bytes() if level in MATCHED else None, page=page)
+                            models=installed_models_bytes() if level in MATCHED else None, page=page,
+                            abilities=getattr(machine, "abilities", dict)())
         started_utc = read_run(folder)[0][0]["t_utc"]
     replay = bundle.replay(data)
     if replay.difference is not None:
@@ -199,7 +202,8 @@ def _one_test(machine: RealMachine, shared: Run, recorder: Recorder, test: dict,
     except NotChecked as told:
         if told.detail:
             recorder.event("OTHER", test_id, told.detail)
-        recorder.measure("real", test_id, told.metrics, reason_code=told.reason_code, adapter=machine.name)
+        why = {"coverage": told.detail} if told.detail else {}      # the report says it in words, not only as a code
+        recorder.measure("real", test_id, told.metrics, reason_code=told.reason_code, adapter=machine.name, **why)
         return
     except Exception as error:      # one broken test must not cost the others. It's written down and never an OK
         recorder.event("OTHER", test_id, f"the test broke off: {type(error).__name__}: {error}")

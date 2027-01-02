@@ -29,7 +29,7 @@ class Workspace:
 
     def __init__(self, entry: dict, where: Path | None, start: Callable[[], Worker], idle_s: float = IDLE_S):
         self.entry, self._where, self._new = entry, where, start
-        self.arbiter = GPULeaseArbiter(self._start, idle_s)
+        self.arbiter = GPULeaseArbiter(self._start, idle_s, vram_est_mb=entry.get("vram_est_mb"))
         self.about: dict = {}
         self._worker: Worker | None = None
         self._ended: list[Proof] = []
@@ -83,6 +83,9 @@ class Turn:
     text: str = ""
     photos: tuple[str, ...] = ()
     tok_s: float | None = None
+    aside: bool = False                 # no words for a language model: a picture, a clip or an offer, and its question
+    made: "Picture | None" = None
+    offer: object | None = None         # what the page shows in place of an answer. See shells/app/thread.py
 
     @property
     def parts(self) -> tuple[str, str]:
@@ -90,12 +93,16 @@ class Turn:
         return split_thoughts(self.text)
 
 
+THOUGHT_MARKS = (("<think>", "</think>"), ("<|channel>thought", "<channel|>"))     # each family writes its own
+
+
 def split_thoughts(text: str) -> tuple[str, str]:
-    begin, mark, rest = text.partition("<think>")
-    if not mark or begin.strip():
-        return "", text
-    thought, _, said = rest.partition("</think>")
-    return thought.strip(), said.lstrip()
+    for opened, closed in THOUGHT_MARKS:
+        begin, mark, rest = text.partition(opened)
+        if mark and not begin.strip():
+            thought, _, said = rest.partition(closed)
+            return thought.strip(), said.lstrip()
+    return "", text
 
 
 class Chat(Workspace):
@@ -128,8 +135,8 @@ class Chat(Workspace):
             with self.arbiter.use() as worker:
                 told = [{"role": "system", "content": MANNERS}, *(
                     {"role": turn.role, "content": turn.parts[1],
-                     **({"photos": list(turn.photos)} if turn.photos else {})}
-                    for turn in self.turns[:-1])]
+                     **({"photos": list(turn.photos)} if turn.photos and self.sees else {})}
+                    for turn in self.turns[:-1] if not turn.aside)]
                 long = think or self.about.get("thinks")
                 found = worker.chat(told, THOUGHTS if long else ANSWER, piece, PATIENT_S,
                                     **({"think": True} if think else {}))
@@ -154,6 +161,11 @@ class Picture:
     shape: str
     seconds: float
     seed: int
+    lasts_s: float = 0                  # of a clip
+
+    @property
+    def video(self) -> bool:
+        return self.path.suffix == ".webp"
 
 
 class Studio(Workspace):
@@ -171,19 +183,22 @@ class Studio(Workspace):
         return worker.load(manager.SD)
 
     def draw(self, prompt: str, shape: str, say: Callable[[float, str], None] = lambda share, word: None,
-             preview: Path | None = None, seed: int | None = None, steps: int | None = None) -> Picture:
+             preview: Path | None = None, seed: int | None = None, steps: int | None = None,
+             lasts_s: int | None = None) -> Picture:
         if not recipes.clean(prompt):
             raise ValueError("Describe what you'd like to see first")
         self.out.mkdir(parents=True, exist_ok=True)
         seed = random.randrange(2 ** 31) if seed is None else seed      # noqa: S311  a seed is no secret
+        frames = recipes.frames(self.entry["family"], lasts_s)
         path = _free_name(self.out, recipes.clean(prompt), ".webp" if self.video else ".png")
         with self.arbiter.use() as worker:
             found = worker.draw(_shares(say), family=self.entry["family"], files=[str(file) for file in self.files],
                                 prompt=prompt, shape=shape, out=str(path), seed=seed,
                                 preview=str(preview) if preview else None, steps=steps,
-                                needs_gb=self.entry["needs_gb"])
+                                needs_gb=self.entry["needs_gb"], frames=frames)
             self._checked(worker)
-        self.pictures.append(Picture(path, recipes.clean(prompt), shape, found["seconds"], seed))
+        self.pictures.append(Picture(path, recipes.clean(prompt), shape, found["seconds"], seed,
+                                     frames / recipes.RECIPES[self.entry["family"]].fps if frames else 0))
         return self.pictures[-1]
 
 

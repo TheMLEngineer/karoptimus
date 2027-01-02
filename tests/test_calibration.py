@@ -11,11 +11,11 @@ import pytest
 from conftest import ROOT
 from test_gui_state import demo, window, window_of  # noqa: F401
 
-from app_flet import asking, main
-from app_flet.main import App
 from karoptimus.adapters import here
 from karoptimus.adapters.shared import reveal
 from karoptimus.engine import bundle, diagnostics
+from karoptimus.shells.app import asking, main
+from karoptimus.shells.app.main import App
 
 
 def went_well(window, demo) -> None:  # noqa: F811
@@ -60,7 +60,7 @@ def test_no_praise_after_a_fail_and_none_for_made_up_values(window, demo, change
 
 def test_a_report_of_a_friend_asks_for_nothing(tmp_path, demo):  # noqa: F811
     other = window_of(tmp_path, demo)
-    other._this_machine = lambda: "Another processor"
+    other.store.local_machine_id = "another machine"
     other.open(demo)
     assert not other.may_ask and not other.state.is_mine
     other.close()
@@ -99,13 +99,14 @@ def test_the_words_promise_only_what_is_true():
     assert asking.WHY == "Building the world's first open hardware-trust standard."
     assert asking.GROW == "Help grow the verified device library" and asking.BY_HAND == "Share Report"
     assert diagnostics.SHARE_HARDWARE == f"{diagnostics.REPOSITORY}/issues/new?template=hardware_report.md"
-    source = "".join((ROOT / f"app_flet/{name}.py").read_text(encoding="utf-8") for name in ("asking", "calibration"))
+    source = "".join((ROOT / f"karoptimus/shells/app/{name}.py").read_text(encoding="utf-8")
+                     for name in ("asking", "calibration"))
     assert not [word for word in ("urllib", "requests", "http.client", "socket") if word in source]
     assert not [word for word in ("donate", "tip jar", "sponsor", "buy") if word in source.lower()]
 
 
 def test_the_app_counts_no_machines():
-    for file in [*(ROOT / "app_flet").glob("*.py"), *(ROOT / "karoptimus/engine").glob("*.py")]:
+    for file in [*(ROOT / "karoptimus/shells/app").glob("*.py"), *(ROOT / "karoptimus/engine").glob("*.py")]:
         text = file.read_text(encoding="utf-8")
         assert "machines calibrated" not in text and "1 of 10" not in text and "By Hand)" not in text, file.name
 

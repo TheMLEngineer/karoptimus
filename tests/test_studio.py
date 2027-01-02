@@ -5,7 +5,9 @@ import asyncio
 import contextlib
 import dataclasses
 import json
+import os
 import re
+import subprocess
 import threading
 import time
 from pathlib import Path
@@ -17,17 +19,18 @@ from test_gui_state import demo, until_done, window, window_of  # noqa: F401
 from test_runtimes import ENTRIES, EYES, NOMIC, SDXL, WAN, WHISPERS, cache, nothing_held, start  # noqa: F401
 from test_worker import new_worker
 
-from app_flet import workspace
-from app_flet.control import Busy
-from app_flet.library import FILTERS, REFERENCE, UNFILTERED, Library, Speeds, size_of
-from app_flet.state import DEVICE, DISCOVER
-from app_flet.workspace import Desk, harmless, pieces, plain, save_picture
 from karoptimus.engine import gpu_lease, kinds
 from karoptimus.engine.gguf_meta import WrongModel
 from karoptimus.engine.gpu_lease import born
 from karoptimus.karo import voice
 from karoptimus.karo.worker import WorkerError
+from karoptimus.runtime.session import Session
 from karoptimus.runtimes import dictation, manager, session
+from karoptimus.shells.app import workspace
+from karoptimus.shells.app.control import Busy
+from karoptimus.shells.app.library import FILTERS, REFERENCE, UNFILTERED, Library, Speeds, size_of
+from karoptimus.shells.app.state import DEVICE, THREAD
+from karoptimus.shells.app.workspace import Desk, harmless, pieces, plain, save_picture
 
 SMALL = ENTRIES["qwen2.5-0.5b-instruct-q4_k_m"]
 
@@ -50,12 +53,17 @@ def ended(library: Library) -> None:
 
 
 def put(entry: dict, folder: Path) -> list[Path]:
-    """The files of a model, empty but as long as the list says."""
+    """The files of a model, empty but as long as the list says. Windows would write every zero of them, 130 GB in
+    one test, unless a file is marked as sparse. Then it stores none, as Linux and macOS do."""
     parts = manager.parts(entry, folder)
     for part in parts:
         part.target.parent.mkdir(parents=True, exist_ok=True)
-        with part.target.open("wb") as file:
-            file.truncate(part.order.size)
+        part.target.touch()
+        if os.name == "nt":
+            subprocess.run(["fsutil", "sparse", "setflag", str(part.target)], check=True, capture_output=True)
+        with part.target.open("r+b") as file:
+            file.seek(part.order.size - 1)
+            file.write(b"\0")
     return [part.target for part in parts]
 
 
@@ -63,7 +71,7 @@ def put(entry: dict, folder: Path) -> list[Path]:
 
 def test_no_card_sends_anybody_to_a_terminal():
     """The old app had guides with steps for ComfyUI and a terminal. Now there's only Get, and it does all of it."""
-    text = "\n".join(path.read_text(encoding="utf-8") for path in (ROOT / "app_flet").glob("*.py")).lower()
+    text = "\n".join(path.read_text(encoding="utf-8") for path in (ROOT / "karoptimus/shells/app").glob("*.py")).lower()
     for old in ("show me how", "comfyui", "open a terminal", "git clone", "step 1", "copy these"):
         assert old not in text, old
 
@@ -143,8 +151,8 @@ def test_no_model_is_hidden_because_it_is_large_or_slow(window, demo):  # noqa: 
 
 
 def test_download_anyway_still_stops_at_a_full_drive(window, demo, monkeypatch):  # noqa: F811
-    from app_flet.library import NoRoom
-    from karoptimus.engine import room
+    from karoptimus.runtime import room
+    from karoptimus.shells.app.library import NoRoom
     window.open(demo)
     slow = window.library.discover(window.found)[1][-1]
     monkeypatch.setattr(room, "room", lambda folder: room.Room(slow.size_gb + 2, 500.0))
@@ -324,11 +332,15 @@ def test_two_models_share_a_file_and_the_second_keeps_it(library, tmp_path):
         kept = library.needed_elsewhere(entry["id"])
         library.delete(entry["id"])
         assert all(path.exists() for path in kept)
+    left = [path.name for path in (tmp_path / "models").rglob("*") if path.is_file()]
+    assert left == ["Qwen3-4B-Instruct-2507-Q4_K_M.gguf"]     # it helps one to draw, and it's a chat model too
+    library.look_again()
+    library.delete("qwen3-4b-instruct-2507-q4_k_m")
     assert not [path for path in (tmp_path / "models").rglob("*") if path.is_file()]
 
 
 def test_a_file_of_the_person_is_never_deleted(library, tmp_path, monkeypatch):
-    from app_flet import library as module
+    from karoptimus.shells.app import library as module
     mine = tmp_path / "Mine-7B.gguf"
     mine.write_bytes(b"GGUF")
     with pytest.raises(WrongModel):
@@ -370,7 +382,19 @@ def test_open_loads_nothing(desk):
     assert desk.open(SDXL) is tabs[1] and len(desk.tabs) == 4
 
 
-def test_a_picture_a_recording_and_the_card_is_free_again(desk, tmp_path):
+def test_two_that_fit_side_by_side_both_stay(desk, tmp_path, monkeypatch):
+    monkeypatch.setattr(gpu_lease.ROUTER, "_usable", lambda: 20_000)
+    (tmp_path / "talk.wav").write_bytes(b"RIFF")
+    board, ear = desk.open(SDXL), desk.open(WHISPERS)
+    assert asyncio.run(desk.draw(board, "A red fox")) and asyncio.run(desk.listen(ear, tmp_path / "talk.wav"))
+    desk.look()
+    assert board.loaded and ear.loaded
+    desk.release_all()
+    assert not board.loaded and not ear.loaded and gpu_lease.ROUTER.used_vram_mb == 0
+
+
+def test_a_picture_a_recording_and_the_card_is_free_again(desk, tmp_path, monkeypatch):
+    monkeypatch.setattr(gpu_lease.ROUTER, "_usable", lambda: 6_000)
     (tmp_path / "talk.wav").write_bytes(b"RIFF")
     board, ear = desk.open(SDXL), desk.open(WHISPERS)
     assert asyncio.run(desk.draw(board, "A red fox")) and board.loaded and board.egress["status"] == "OK"
@@ -462,11 +486,12 @@ def test_closing_a_tab_and_deleting_its_model(window, desk, tmp_path):  # noqa: 
     put(SDXL, tmp_path / "models")
     window.library.look_again()
     board = window.open_model(SDXL["id"])
-    assert (window.state.space, window.state.studio) == ("studio", SDXL["id"])
+    assert (window.state.space, window.state.studio) == ("studio", THREAD)
+    assert window.thread.pinned == SDXL["id"]
     asyncio.run(desk.draw(board, "A red fox"))
     worker = board.room.arbiter.pid
     asyncio.run(window.uninstall(SDXL["id"]))
-    assert born(worker) is None and desk.tabs == [] and window.state.studio == DISCOVER and not gpu_lease.loaded()
+    assert born(worker) is None and desk.tabs == [] and window.thread.pinned == "" and not gpu_lease.loaded()
     assert window.library.installed() == [] and "Uninstalled" in window.state.toasts[-1]
     assert not [path for path in (tmp_path / "models").rglob("*") if path.is_file()]
     fit, slow = window.library.discover({"candidates": [], "companions": [], "fast_memory_free_gb": 1.0})
@@ -508,17 +533,17 @@ def test_old_pictures_go_and_new_ones_stay(desk, monkeypatch):
 
 def test_the_words_on_the_shield_are_measured():
     """"0 bytes sent online" stands on every workspace, so it has to come from the proof and not from a wish."""
-    badge = (ROOT / "app_flet" / "space.py").read_text(encoding="utf-8")
+    badge = (ROOT / "karoptimus/shells/app" / "space.py").read_text(encoding="utf-8")
     assert "0 bytes sent online" in badge and 'proof["status"] != "OK"' in badge and workspace.KEEP_DAYS == 7
-    for file in ("studio.py", "karo.py"):
-        text = (ROOT / "app_flet" / file).read_text(encoding="utf-8")
+    for file in ("studio.py", "karo_view.py"):
+        text = (ROOT / "karoptimus/shells/app" / file).read_text(encoding="utf-8")
         assert "0 bytes sent online" not in text
         assert re.search(r"shield\.show\(.*fetching\(\), (proof|state\.egress)", text)
 
 
 def test_what_the_app_asks_for_never_pushes_the_first_answer_off_the_screen():
     """On a phone the card is taller than the answer. The page follows the newest line, but not this one."""
-    text = (ROOT / "app_flet" / "studio.py").read_text(encoding="utf-8")
+    text = (ROOT / "karoptimus/shells/app" / "studio.py").read_text(encoding="utf-8")
     assert "self.calibration.show(asks)" in text
     assert "self.scroll.auto_scroll = not turns, bool(turns) and not asks" in text
 
@@ -552,12 +577,13 @@ def slow_line(library):
     return opened, closed
 
 
-def test_on_a_phone_a_download_lets_go_of_its_line_before_an_ai_works(library):
+def test_a_download_lets_go_of_its_line_before_an_ai_works(library):
     opened, closed = slow_line(library)
-    with library.resting("karo", needed=True):
+    session = Session(library)
+    with session.ai("Karo"):
         assert closed.is_set() and library.paused and library.getting(SMALL["id"])
         opened.clear()
-        with library.resting("voice", needed=True):
+        with session.ai("Karo's voice"):
             pass
         assert library.paused and not opened.wait(0.1)          # the outer one still wants quiet
     assert opened.wait(10) and not library.paused
@@ -565,14 +591,13 @@ def test_on_a_phone_a_download_lets_go_of_its_line_before_an_ai_works(library):
     ended(library)
 
 
-def test_the_downloads_go_on_after_an_error_and_a_computer_never_pauses(library):
+def test_the_downloads_go_on_after_an_error(library):
     opened, _ = slow_line(library)
+    session = Session(library)
     opened.clear()
-    with pytest.raises(WorkerError), library.resting("studio", needed=True):
+    with pytest.raises(WorkerError), session.ai("Studio"):
         raise WorkerError("it broke")
     assert opened.wait(10) and not library.paused
-    with library.resting("studio", needed=False):
-        assert not library.paused
     library.cancel(SMALL["id"])
     ended(library)
 
@@ -581,13 +606,14 @@ def test_the_studio_asks_for_quiet_around_its_work(tmp_path):
     order = []
 
     @contextlib.contextmanager
-    def resting(who):
+    def resting(who, stop):
+        assert stop == room.stop
         order.append(f"{who} rests")
         yield
         order.append(f"{who} goes on")
     room = SimpleNamespace(arbiter=SimpleNamespace(pid=None, held_gb=lambda: 0.0),
-                           proof=lambda: SimpleNamespace(document=lambda: {"status": "OK"}))
+                           proof=lambda: SimpleNamespace(document=lambda: {"status": "OK"}), stop=print)
     desk = Desk(lambda: tmp_path, tmp_path / "made", Speeds(tmp_path / "s.json"), resting=resting)
     tab = workspace.Tab("a", "A", "text", room)
     asyncio.run(desk._work(tab, "Thinking", lambda: order.append("works")))
-    assert order == ["studio rests", "works", "studio goes on"]
+    assert order == ["A rests", "works", "A goes on"]

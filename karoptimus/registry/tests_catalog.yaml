@@ -16,7 +16,7 @@
 # How marks are read: FAIL first, then NOTE. Several rules with the same status mean "any of them".
 # The conditions inside `all` must all be true. OK is what remains, but only if every value a mark needs was measured.
 
-registry_version: "7"
+registry_version: "8"
 
 # The four faults the detector must catch before a run. The clean_ values come from the same check on clean data.
 detector:
@@ -136,6 +136,7 @@ raw_inputs:
   error_over_limit: [normalized_error, error_limit]
   bandwidth_ratio: [measured_gb_s, rated_gb_s]
   bandwidth_vs_baseline: [measured_gb_s, baseline_ref_gb_s]
+  sustained_vs_peak: [sustained_gb_s, measured_gb_s]
   block_slowdown: [slowest_block_ms, usual_block_ms]
   slowdown_at_share_of_free: [filled_gb, free_gb]
   old_over_fresh: [old_gb_s, fresh_gb_s]
@@ -798,12 +799,14 @@ tests:
   name: "Device-to-device bandwidth"
   human_name: "Graphics memory speed"
   plain_what: "How fast the card's memory moves data. This sets how fast an AI can answer."
-  threshold_text: "OK: ≥ 0.70 · NOTE: < 0.70 · FAIL: never. Rated speed unknown (RUN:LIMITED): against baseline_ref, OK: ≥ 0.85 · NOTE: < 0.85"
+  threshold_text: "OK: ≥ 0.70 · NOTE: < 0.70 · FAIL: never. Rated speed unknown (RUN:LIMITED): against baseline_ref, OK: ≥ 0.85 · NOTE: < 0.85, on the first day the last seconds against the best: OK: ≥ 0.85 · NOTE: < 0.85"
   platforms: {linux: RUN, windows: RUN, macos: "RUN:LIMITED", android: "N/A:UNIFIED_MEMORY", web: "RUN:LIMITED"}
   marks:
     - {status: NOTE, all: [{metric: bandwidth_ratio, op: "<", value: 0.70}]}
   baseline_marks:
     - {status: NOTE, all: [{metric: bandwidth_vs_baseline, op: "<", value: 0.85}]}
+  first_day_marks:
+    - {status: NOTE, all: [{metric: sustained_vs_peak, op: "<", value: 0.85}]}
   plant:
     fault_class: STALL
     expect: NOTE
@@ -811,6 +814,8 @@ tests:
       - {name: bandwidth_ratio, value: 0.43, unit: ratio}
     baseline_metrics:
       - {name: bandwidth_vs_baseline, value: 0.50, unit: ratio}
+    first_day_metrics:
+      - {name: sustained_vs_peak, value: 0.50, unit: ratio}
   suspect: hardware
   blocks_ai: false
   needs_machines: 0

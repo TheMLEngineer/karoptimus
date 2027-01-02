@@ -4,10 +4,10 @@ import json
 
 import pytest
 
-from karoptimus.cli import main as cli
 from karoptimus.engine import bundle, kinds, matcher
 from karoptimus.registry.models import installed_companions, installed_models
 from karoptimus.report import html, visuals
+from karoptimus.shells import cli
 from tests.test_matcher import report, without_a_card
 
 

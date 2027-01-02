@@ -74,6 +74,18 @@ The interesting part was a difference nobody had planned for. Python 3.14 on Win
 
 A replay proves that the verdict follows from the values. It doesn't prove that the values are true.
 
+## One contract for a phone and a rack
+
+Since version 2.0.0 each measurement is one small record: value, unit, verdict, where the number comes from, and a note with the calm sentence and the technical reason. A phone, a laptop and a server write the same record. It goes into the bundle as JSON lines in the open format of the Open Compute Project, and into one SQLite file on your own drive.
+
+Three rules follow from it:
+
+- **A sensor that is kept back has no value.** Android hides most temperatures, and some makers answer with a fixed 0. Both say `UNAVAILABLE` with the reason, never 0 °C and never OK.
+- **A rated speed is worked out and not looked up.** The card reports its memory clock and the width of its bus, and the product is the ceiling. Only where the driver keeps that back does a list help.
+- **Karo can only quote.** The model gets the rows of the database. Each number in its answer has to stand there with the same unit and for the same machine, or the sentence is left out. 35 questions that try to talk it into a wrong number belong to the tests.
+
+Servers with the same parts are compared with each other: a value far from the middle of its peers gets a note, also where no mark exists.
+
 ## Faults that only real machines showed
 
 All of them were mistakes of KarOptimus. The normal tests were green each time. [Case study 3](case-studies.md#3-faults-that-only-real-machines-showed) has the numbers.
@@ -91,11 +103,13 @@ All of them were mistakes of KarOptimus. The normal tests were green each time. 
 | 1.5 minutes of work, then no verdict (AI-02 on Android) | The test looked for room on the storage only at the end | An emulator with little room |
 | A flipped bit on the website that no sum could see | In 1 of 40 page loads one of the 64 numbers was exactly 0, and the last bit of a zero is smaller than any sum can hold | All 64 numbers are pressed before a launch |
 
+| "Install a driver", although it was installed | The system had updated the driver while it was running. Only a restart helps, and the app says that now | It happened on the laptop during the work on version 2.0.0 |
+
 The pattern is worth more than the list: a bare number would have passed in most of these cases. What caught them was a physical limit, a forecast or a planted fault.
 
 ## How the checker itself is checked
 
-- About 3,000 tests run without a graphics card on Linux, Windows and macOS. None is skipped or expected to fail.
+- About 3,800 tests run without a graphics card on Linux, Windows and macOS. None is skipped or expected to fail.
 - `pytest -m hardware` and `pytest -m live` use the real card, real models and a real browser.
 - `tools/sabotage.py` breaks a copy of the code in ten places. The tests have to notice each one.
 - `tests/test_security.py` looks through every public file for private things, and tries damaged bundles, wrong addresses and hanging programs.
@@ -107,7 +121,7 @@ The pattern is worth more than the list: a bare number would have passed in most
 - **Windows and macOS** ran on GitHub's virtual machines. Heat, battery, fans and drive health of a real PC or Mac are unproven there.
 - **Android** ran on emulators and, in version 1.2.4, on one real phone. That phone showed faults that no emulator had shown.
 - **The microphone** was tried with recordings that a machine played into the input: on GitHub's Windows and Mac through a virtual sound card, on an emulated phone, and on Linux through a file. Nobody has judged it with real rooms and real voices on all four yet.
-- **A single machine at a time.** There is no scheduler, no fleet view and no test of the links between machines. A fleet would need all three, and statistics over many machines instead of marks from one.
+- **Many servers** were only simulated: up to 500 of them, slow, dead and flooding ones, and made-up answers of management controllers. Nobody has run `karo fleet check` on a real rack. There is no test of the links between machines, and the load only reaches the first graphics card of each server. See [FLEET.md](FLEET.md).
 
 ## Who did what
 

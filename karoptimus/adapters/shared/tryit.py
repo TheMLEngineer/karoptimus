@@ -14,6 +14,7 @@ from karoptimus.engine.spill import split
 from karoptimus.engine.telemetry import Sidecar
 from karoptimus.engine.watchdog import Watchdog
 from karoptimus.registry.load import installed
+from karoptimus.runtime import cancel
 
 ANSWER_TOKENS = 768         # room for a model that thinks a little before it answers
 THOUGHT_TOKENS = 3072       # and for one that is made for thinking
@@ -48,6 +49,7 @@ class Guard:
             self.gpu.close()
 
     def go_on(self) -> None:
+        cancel.check()
         self.sidecar.check()
         if self.watchdog.look():
             raise Stopped(self.watchdog.reason)

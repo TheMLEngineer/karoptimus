@@ -4,8 +4,8 @@ import os
 from collections.abc import Callable
 from pathlib import Path
 
-from karoptimus.engine import downloader
 from karoptimus.engine.gguf_meta import Header, WrongModel, read_header
+from karoptimus.runtime import assets as downloader
 
 NAME = "qwen2.5-0.5b-instruct-q4_k_m.gguf"      # Apache-2.0, 491 MB
 URL = ("https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/"

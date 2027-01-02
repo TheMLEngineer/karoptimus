@@ -64,7 +64,7 @@ def test_which_tests_have_marks_for_less_evidence():
     assert {name: [test["id"] for test in TESTS.values() if name in test] for name in LIMITED_SETS} == {
         "limited_marks": ["PWR-01", "COOL-02", "COOL-03", "RAM-05", "SSD-01", "PCIE-03", "SYS-06"],
         "baseline_marks": ["CPU-04", "RAM-04", "VRAM-04", "SSD-04", "SSD-05"],
-        "first_day_marks": ["CPU-04", "SSD-04", "SSD-05"]}
+        "first_day_marks": ["CPU-04", "VRAM-04", "SSD-04", "SSD-05"]}
     for test in TESTS.values():
         if set(LIMITED_SETS) & set(test):
             # PCIE-03 depends on the driver and SYS-06 on --offline, so no cell of the matrix can promise either.
@@ -280,9 +280,9 @@ def test_the_four_fault_classes_and_the_metric_names():
     ("GPU-05: 0, ", ""),
     ("blocks_ai: true", "blocks_ai: maybe"),
     ("class: STALL", "class: BITFLIP"),
-    ('registry_version: "7"', 'registry_version: "7"\nregistry_version: "8"'),
-    ('registry_version: "7"', "registry_version: !!python/object/apply:os.getcwd []"),
-    ('registry_version: "7"', "registry_version: &a [1]\nother: *a"),
+    ('registry_version: "8"', 'registry_version: "8"\nregistry_version: "9"'),
+    ('registry_version: "8"', "registry_version: !!python/object/apply:os.getcwd []"),
+    ('registry_version: "8"', "registry_version: &a [1]\nother: *a"),
     ("\ntests:\n", "\nother:\n"),
     ('  human_name: "Power source & performance mode"\n', ""),
     ("  plain_what: ", "  plain_why: "),
@@ -324,7 +324,7 @@ def test_an_older_catalog_has_no_such_names_and_still_reads():
     text = re.sub(r"(?m)^  (human_name|plain_what): .*\n", "", installed_bytes().decode("utf-8"))
     with pytest.raises(CatalogError):
         read_catalog(text.encode("utf-8"))
-    old = read_catalog(text.replace('registry_version: "7"', 'registry_version: "5"').encode("utf-8"))
+    old = read_catalog(text.replace('registry_version: "8"', 'registry_version: "5"').encode("utf-8"))
     assert human_name(old["tests"][0]) == "Power source & performance mode"      # it gets the name of today
     assert human_name({"id": "OLD-99", "name": "Gone since"}) == "Gone since" and human_name("OLD-99") == "OLD-99"
 

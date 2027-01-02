@@ -15,7 +15,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from karoptimus.adapters.process import packaged
-from karoptimus.engine import atomic
+from karoptimus.runtime import atomic
 
 APP_ID = "com.karoptimus.app"
 SIZES = (16, 24, 32, 48, 64, 128, 256, 512)

@@ -1,0 +1,151 @@
+{
+ "_about": "made-up values in the public shape of the Redfish schema (DSP2046), for tests only",
+ "/redfish/v1/Systems": {
+  "@odata.id": "/redfish/v1/Systems",
+  "Members": [
+   {
+    "@odata.id": "/redfish/v1/Systems/1"
+   }
+  ]
+ },
+ "/redfish/v1/Systems/1": {
+  "@odata.id": "/redfish/v1/Systems/1",
+  "Id": "1",
+  "PowerState": "On",
+  "Status": {
+   "State": "Enabled",
+   "Health": "Warning",
+   "HealthRollup": "Critical"
+  },
+  "MemorySummary": {
+   "TotalSystemMemoryGiB": 1024,
+   "Status": {
+    "Health": "OK"
+   }
+  }
+ },
+ "/redfish/v1/Chassis": {
+  "@odata.id": "/redfish/v1/Chassis",
+  "Members": [
+   {
+    "@odata.id": "/redfish/v1/Chassis/1"
+   }
+  ]
+ },
+ "/redfish/v1/Chassis/1": {
+  "@odata.id": "/redfish/v1/Chassis/1",
+  "Id": "1",
+  "Status": {
+   "State": "Enabled",
+   "Health": "OK"
+  },
+  "Thermal": {
+   "@odata.id": "/redfish/v1/Chassis/1/Thermal"
+  },
+  "Power": {
+   "@odata.id": "/redfish/v1/Chassis/1/Power"
+  }
+ },
+ "/redfish/v1/Chassis/1/Thermal": {
+  "@odata.id": "/redfish/v1/Chassis/1/Thermal",
+  "Temperatures": [
+   {
+    "Name": "01-Inlet Ambient",
+    "ReadingCelsius": 23,
+    "UpperThresholdNonCritical": 42,
+    "UpperThresholdCritical": 47,
+    "Status": {
+     "State": "Enabled",
+     "Health": "OK"
+    }
+   },
+   {
+    "Name": "02-CPU 1",
+    "ReadingCelsius": 40,
+    "UpperThresholdNonCritical": null,
+    "UpperThresholdCritical": 70,
+    "Status": {
+     "State": "Enabled",
+     "Health": "OK"
+    }
+   },
+   {
+    "Name": "03-P1 DIMM 1-6",
+    "ReadingCelsius": 0,
+    "UpperThresholdNonCritical": null,
+    "UpperThresholdCritical": 0,
+    "Status": {
+     "State": "Absent",
+     "Health": null
+    }
+   },
+   {
+    "Name": "40-Battery Zone",
+    "ReadingCelsius": 68,
+    "UpperThresholdNonCritical": null,
+    "UpperThresholdCritical": 75,
+    "Status": {
+     "State": "Enabled",
+     "Health": "OK"
+    }
+   }
+  ],
+  "Fans": [
+   {
+    "Name": "Fan 1",
+    "Reading": 38,
+    "ReadingUnits": "Percent",
+    "Status": {
+     "State": "Enabled",
+     "Health": "OK"
+    }
+   },
+   {
+    "Name": "Fan 2",
+    "Reading": 0,
+    "ReadingUnits": "Percent",
+    "Status": {
+     "State": "Enabled",
+     "Health": "Critical"
+    }
+   },
+   {
+    "Name": "Fan 3",
+    "Reading": 0,
+    "ReadingUnits": "Percent",
+    "Status": {
+     "State": "Absent"
+    }
+   }
+  ]
+ },
+ "/redfish/v1/Chassis/1/Power": {
+  "@odata.id": "/redfish/v1/Chassis/1/Power",
+  "PowerControl": [
+   {
+    "MemberId": "0",
+    "PowerConsumedWatts": 742
+   }
+  ],
+  "PowerSupplies": [
+   {
+    "Name": "HpeServerPowerSupply",
+    "MemberId": "0",
+    "PowerCapacityWatts": 1600,
+    "Status": {
+     "State": "Enabled",
+     "Health": "OK"
+    }
+   },
+   {
+    "Name": "HpeServerPowerSupply",
+    "MemberId": "1",
+    "PowerCapacityWatts": 1600,
+    "Status": {
+     "State": "Enabled",
+     "Health": "Warning"
+    }
+   }
+  ]
+ }
+}

@@ -22,8 +22,9 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 from karoptimus.adapters.process import packaged, python
-from karoptimus.engine import atomic, gpu_lease, notify, reference
+from karoptimus.engine import gpu_lease, notify, reference
 from karoptimus.engine.history import History, default_path
+from karoptimus.runtime import atomic
 from karoptimus.schemas.load import write_json
 
 OFF = "off"
@@ -101,7 +102,7 @@ class Unsupported(RuntimeError):
 
 
 def command(job: str) -> list[str]:
-    return [*python("karoptimus.cli.main"), "schedule", "run", job]
+    return [*python("karoptimus.shells.cli"), "schedule", "run", job]
 
 
 def handed_down(variables: Mapping[str, str] = os.environ) -> dict[str, str]:
@@ -544,7 +545,7 @@ def arguments(job: str, bundle: Path) -> list[list[str]]:
 
 def _child(words: list[str], seconds: float) -> tuple[int, dict | None]:
     """The command line in a process of its own, so that a crash of a driver leaves a line in our log."""
-    done = subprocess.run([*python("karoptimus.cli.main"), *words, "--json"], capture_output=True, text=True,
+    done = subprocess.run([*python("karoptimus.shells.cli"), *words, "--json"], capture_output=True, text=True,
                           encoding="utf-8", errors="replace", timeout=seconds, shell=False, check=False,
                           stdin=subprocess.DEVNULL, env=os.environ | {FROM_HERE: "1"},
                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))

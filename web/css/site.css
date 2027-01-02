@@ -167,6 +167,8 @@ summary { cursor: pointer; min-height: 48px; padding: 13px 0; font-weight: 500; 
 .drawer .fine { max-width: 70ch; margin-bottom: 14px; }
 .drawer.own { max-width: 760px; margin: 20px auto 0; border: 0; text-align: center; padding: 0 0 8px; }
 .drawer.own p { margin: 0 auto 14px; }
+.drop { border: 1.5px dashed var(--edge); border-radius: 16px; padding: 22px 18px; }
+.drop.over { border-color: currentColor; }
 .drawer.own #own { text-align: left; margin-top: 22px; }
 .official { padding: 6px 0 0; }
 .official > * + * { margin-top: 10px; }

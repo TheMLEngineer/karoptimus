@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
   push:
     branches: ['v*-launch']
-    paths: ['app_flet/**', 'karoptimus/**', 'main.py', 'packaging/**', 'pyproject.toml', 'tools/try_desktop.py',
+    paths: ['karoptimus/shells/app/**', 'karoptimus/**', 'main.py', 'packaging/**', 'pyproject.toml', 'tools/try_desktop.py',
             '.github/workflows/desktop.yml']
 
 permissions:

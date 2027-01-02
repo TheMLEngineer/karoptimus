@@ -1,6 +1,6 @@
 # Privacy policy of KarOptimus
 
-In force from December 30, 2026. It covers the KarOptimus app for Android, Linux, Windows and macOS (package `com.karoptimus.app` on Google Play), its command line, and the browser check on karoptimus.com. The same text is at [karoptimus.com/privacy.html](https://karoptimus.com/privacy.html).
+In force from January 2, 2027. It covers the KarOptimus app for Android, Linux, Windows and macOS (package `com.karoptimus.app` on Google Play), its command line, and the browser check on karoptimus.com. The same text is at [karoptimus.com/privacy.html](https://karoptimus.com/privacy.html).
 
 **In short: KarOptimus has no accounts, no ads and no analytics. No report and no measurement is ever sent to us or to anybody else by the program. What it measures stays on your device until you delete it or share it yourself.**
 
@@ -11,6 +11,8 @@ KarOptimus is a source-available project by Karthikeyan Muthu, free for personal
 | What | Why | Where it can go |
 | --- | --- | --- |
 | Reports and their raw values: names of the processor and the graphics card, size of the memory, versions of drivers and system, temperatures, speeds | to show you the result and to judge it again later | nowhere, unless you save or share a report yourself |
+| Answers of your own servers, if you check a fleet | to compare them with each other | nowhere |
+| A log of what the app did, at most 10 MB, without names, paths and addresses | to find out what went wrong. `Copy Debug Trace` in the settings puts its last lines on your clipboard | nowhere, unless you paste it |
 | A history of earlier runs | to compare today with your device's best day | nowhere |
 | A random number for this installation | to tell your own runs from others in the history. It's made on your device and says nothing about you | it's inside a report that you share |
 | Names of programs that hold much memory | to tell you what to close | they're inside a report that you share. `--no-program-names` leaves them out |
@@ -20,17 +22,17 @@ KarOptimus is a source-available project by Karthikeyan Muthu, free for personal
 
 A report never holds your name, your user name, the name of your computer, a serial number, a location or a list of your files.
 
-## The first setup, once
+## Nothing is fetched before you tap
 
-When you open the app for the first time on Wi-Fi or a cable, it fetches what Karo needs, without a question. Meanwhile the badge says **Setting up your experience…** with its progress:
+Opening the app loads nothing. The first time you tap **Karo**, it fetches what Karo needs, if you are on Wi-Fi or a cable. Meanwhile the status line says **Setting up your experience** with its progress:
 
 - **Karo's base brain,** a language model of 1.3 or 2.5 GB, whichever suits your device
 - **Karo's voice** for English and Hindi, 93 MB
 - **The ear for the microphone,** made for English, 33 to 265 MB, and on a PC the small engine that runs it
 
-Every file has to match the SHA-256 that stands in our code, or it's thrown away. On mobile data, or a line that your system calls metered, nothing is fetched until you tap `Download on mobile data`. In offline mode, or without enough room on the drive, nothing is fetched at all. `Cancel` stops a download, and what you cancel or remove never comes back by itself. These downloads carry nothing about you, but the servers see the address of your line, like every website.
+Every file has to match the SHA-256 that stands in our code, or it's thrown away. In AI Studio a model is fetched when you tap `Get` or `Download & …` under your own question. On mobile data, or a line that your system calls metered, Karo waits until you tap `Download on mobile data`. In offline mode, or without enough room on the drive, nothing is fetched at all. `Cancel` stops a download, and what you cancel or remove never comes back by itself. These downloads carry nothing about you, but the servers see the address of your line, like every website.
 
-After that, Karo, its voice and the microphone need no internet. The badge turns green and says **0 bytes sent online**, and the test NIC-05 behind it counts the connections of the AI while it works.
+After that, Karo, its voice and the microphone need no internet. The badge says **0 bytes sent online**, and the test NIC-05 behind it counts the connections of the AI while it works.
 
 ## Which connections the program makes
 
@@ -42,10 +44,11 @@ Whoever answers a connection sees the internet address of your line, as with eve
 | Only if you start the tests of the network or the long check | A public file, the source code of NumPy 2.0.0, is loaded and its checksum compared (NIC-01, NIC-02) | `pypi.org` and `files.pythonhosted.org` | don't start these tests, or use offline mode |
 | Only if you start the tests of the network or the long check | Small echo requests to your own router (NIC-03) | your router, at home | don't start these tests, or use offline mode |
 | Only if you start the tests of the network or the long check | One connection that is opened and closed again without content. It's a planted fault: the program must notice its own connection (NIC-05) | `www.cloudflare.com` | don't start these tests, or use offline mode. There the fault is planted without a packet |
-| **Once by itself**, in the first setup of the app on Wi-Fi | Karo's language model, Karo's voice and the model for the microphone. Their SHA-256 is compared before they're used | `huggingface.co` and its storage servers. On a PC also `github.com`, for the engine of the microphone | the switch "Offline mode" in the app before you go on Wi-Fi, or `Cancel` |
-| Only after you tap `Get`, or type that you want a model | The files of the model. Their SHA-256 is compared before they're used | `huggingface.co` and its storage servers | don't download a model |
-| Only on a PC, with the first model for pictures, clips, recordings or the microphone | The engine that runs it: stable-diffusion.cpp or whisper.cpp, an exact release whose SHA-256 is compared | `github.com` and its storage servers | don't get such a model, and cancel the one for the microphone in the first setup |
-| Only on a PC, when the window is opened for the first time | Flet, the toolkit of the window, loads its own window program once | `github.com` | use the command line, which needs no window |
+| Only after your first tap on **Karo** | Karo's language model, Karo's voice and the model for the microphone. Their SHA-256 is compared before they're used | `huggingface.co` and its storage servers. On a PC also `github.com`, for the engine of the microphone | don't open Karo, use the switch "Offline mode", or `Cancel` |
+| Only after you tap `Get` or `Download & …`, or type that you want a model | The files of the model. Their SHA-256 is compared before they're used | `huggingface.co` and its storage servers | don't download a model |
+| Only on a PC, with the first model for pictures, clips, recordings or the microphone | The engine that runs it: stable-diffusion.cpp or whisper.cpp, an exact release whose SHA-256 is compared | `github.com` and its storage servers | don't get such a model, and cancel the one for the microphone |
+| Only if you start `karo fleet check` with a list of your own servers | SSH to these servers, and HTTPS to their management controllers if your list names them. Their answers come back to your computer | the servers in your list | don't use the command |
+| Only on a PC, when the window is opened for the first time from Python. The finished app has it inside | Flet, the toolkit of the window, loads its own window program once | `github.com` | use the command line, which needs no window |
 
 Some buttons open a page in your own browser: how to share a report, the form for one, "Report a problem" or the page of the project at `github.com`, or this policy at `karoptimus.com`. Your browser asks for that page, and the program adds nothing about you or your device to the address.
 

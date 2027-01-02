@@ -7,12 +7,12 @@ on:
     paths-ignore:
       ['STATE.md', 'ROADMAP.md', 'docs/EXPLAIN.md', 'docs/ANDROID_RELEASE.md',
        'docs/CONTRIBUTE_REPORT.md', 'docs/ENGINEERING_NOTES.md', 'docs/DEPLOY_WEB.md',
-       'app_flet/README.md', 'web/README.md']
+       'karoptimus/shells/app/README.md', 'web/README.md']
   pull_request:
     paths-ignore:
       ['STATE.md', 'ROADMAP.md', 'docs/EXPLAIN.md', 'docs/ANDROID_RELEASE.md',
        'docs/CONTRIBUTE_REPORT.md', 'docs/ENGINEERING_NOTES.md', 'docs/DEPLOY_WEB.md',
-       'app_flet/README.md', 'web/README.md']
+       'karoptimus/shells/app/README.md', 'web/README.md']
 
 permissions:
   contents: read

@@ -2,7 +2,7 @@
 
 import math
 import re
-from functools import cache
+from functools import cache, lru_cache
 from importlib.resources import files
 
 import yaml
@@ -164,8 +164,10 @@ def _check_catalog(catalog: object) -> None:
               f"{test['id']}: confirmed_machines is missing")
 
 
+@lru_cache(maxsize=8)
 def read_catalog(data: bytes) -> dict:
-    """Bytes in, checked catalog out. Also used on the catalog inside a stranger's bundle."""
+    """Bytes in, checked catalog out. Also used on the catalog inside a stranger's bundle. The reports of one version
+    all hold the same one, so it's read once for all of them. Shared, so callers must not change it."""
     _need(len(data) <= MAX_BYTES, "the catalog is too large")
     try:
         catalog = yaml.load(data.decode("utf-8"), Loader=_Loader)  # noqa: S506, built on the safe loader

@@ -1,6 +1,8 @@
 """What a person copies after an error: enough to find it, and nothing about them."""
 
 import json
+import sys
+from types import SimpleNamespace
 
 import pytest
 from conftest import ROOT
@@ -53,12 +55,33 @@ def test_a_long_error_is_cut_after_it_was_cleaned():
 
 @pytest.mark.parametrize("system, line", [("Ubuntu 26.04", "ubuntu-drivers devices"), ("macOS 15", "softwareupdate"),
                                           ("Windows 11", "ms-settings:windowsupdate")])
-def test_a_missing_driver_gets_one_line_to_copy(system, line):
+def test_a_missing_driver_gets_one_line_to_copy(system, line, monkeypatch):
+    monkeypatch.setattr(diagnostics, "_waits_for_restart", lambda: False)
     nothing = {"machine": {"gpus": [], "os": system}, "tests": [{"reason_code": "NO_GPU"}]}
     told, fix = diagnostics.missing_graphics(nothing, package=True)
     assert line in fix and "\n" not in fix and "sudo" not in told + fix
     assert diagnostics.missing_graphics(nothing, package=False)[1].startswith("uv tool install ")
     assert diagnostics.missing_graphics({"machine": {"gpus": [{}], "os": system}, "tests": []}) is None
+
+
+def test_a_driver_that_was_updated_under_a_running_system_only_needs_a_restart(monkeypatch):
+    """Seen on a real machine on January 2, 2027. The advice was to install a driver that was already there.
+    NVIDIA's library is played here, because GitHub's machines have none."""
+    class NVMLError(Exception):
+        value = property(lambda self: self.args[0])
+
+    def mismatch():
+        raise NVMLError(18)
+
+    def nothing():
+        raise NVMLError(9)
+    nvml = SimpleNamespace(NVMLError=NVMLError, NVML_ERROR_LIB_RM_VERSION_MISMATCH=18, nvmlInit=mismatch)
+    monkeypatch.setitem(sys.modules, "pynvml", nvml)
+    report = {"machine": {"gpus": [], "os": "Ubuntu 26.04"}, "tests": []}
+    told, line = diagnostics.missing_graphics(report, package=True)
+    assert "start the machine again" in told and line == "systemctl reboot"
+    nvml.nvmlInit = nothing
+    assert diagnostics.missing_graphics(report, package=True)[1] == "ubuntu-drivers devices"
 
 
 def test_a_run_without_the_extras_says_how_to_get_them(monkeypatch):

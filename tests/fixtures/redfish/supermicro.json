@@ -1,0 +1,136 @@
+{
+ "_about": "made-up values in the public shape of the Redfish schema (DSP2046), for tests only",
+ "/redfish/v1/Systems": {
+  "@odata.id": "/redfish/v1/Systems",
+  "Members": [
+   {
+    "@odata.id": "/redfish/v1/Systems/1"
+   }
+  ]
+ },
+ "/redfish/v1/Systems/1": {
+  "@odata.id": "/redfish/v1/Systems/1",
+  "Id": "1",
+  "PowerState": "On",
+  "Status": {
+   "State": "Enabled",
+   "Health": "OK"
+  },
+  "MemorySummary": {
+   "TotalSystemMemoryGiB": 1024,
+   "Status": {
+    "Health": "OK"
+   }
+  }
+ },
+ "/redfish/v1/Chassis": {
+  "@odata.id": "/redfish/v1/Chassis",
+  "Members": [
+   {
+    "@odata.id": "/redfish/v1/Chassis/1"
+   }
+  ]
+ },
+ "/redfish/v1/Chassis/1": {
+  "@odata.id": "/redfish/v1/Chassis/1",
+  "Id": "1",
+  "Status": {
+   "State": "Enabled",
+   "Health": "OK"
+  },
+  "Thermal": {
+   "@odata.id": "/redfish/v1/Chassis/1/Thermal"
+  },
+  "Power": {
+   "@odata.id": "/redfish/v1/Chassis/1/Power"
+  }
+ },
+ "/redfish/v1/Chassis/1/Thermal": {
+  "@odata.id": "/redfish/v1/Chassis/1/Thermal",
+  "Temperatures": [
+   {
+    "Name": "CPU1 Temp",
+    "ReadingCelsius": 88,
+    "UpperThresholdNonCritical": 85,
+    "UpperThresholdCritical": 90,
+    "Status": {
+     "State": "Enabled",
+     "Health": "Warning"
+    }
+   },
+   {
+    "Name": "GPU3 Temp",
+    "ReadingCelsius": null,
+    "UpperThresholdNonCritical": null,
+    "UpperThresholdCritical": null,
+    "Status": {
+     "State": "Absent"
+    }
+   },
+   {
+    "Name": "Inlet Temp",
+    "ReadingCelsius": 27,
+    "UpperThresholdNonCritical": 45,
+    "UpperThresholdCritical": 50,
+    "Status": {
+     "State": "Enabled",
+     "Health": "OK"
+    }
+   }
+  ],
+  "Fans": [
+   {
+    "FanName": "FAN1",
+    "MemberId": "1",
+    "Reading": 7000,
+    "ReadingUnits": "RPM",
+    "Status": {
+     "State": "Enabled",
+     "Health": "OK"
+    }
+   },
+   {
+    "FanName": "FAN2",
+    "MemberId": "2",
+    "Reading": 7000,
+    "ReadingUnits": "RPM",
+    "Status": {
+     "State": "Enabled",
+     "Health": "OK"
+    }
+   },
+   {
+    "FanName": "FAN3",
+    "MemberId": "3",
+    "Reading": null,
+    "Status": {
+     "State": "Absent"
+    }
+   }
+  ]
+ },
+ "/redfish/v1/Chassis/1/Power": {
+  "@odata.id": "/redfish/v1/Chassis/1/Power",
+  "PowerControl": [
+   {
+    "MemberId": "0",
+    "PowerConsumedWatts": null
+   }
+  ],
+  "PowerSupplies": [
+   {
+    "Name": "Power Supply Bay 1",
+    "Status": {
+     "State": "Enabled",
+     "Health": "OK"
+    }
+   },
+   {
+    "Name": "Power Supply Bay 2",
+    "Status": {
+     "State": "Absent"
+    }
+   }
+  ]
+ }
+}

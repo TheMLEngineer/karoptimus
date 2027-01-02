@@ -18,7 +18,7 @@ REPORT_BUG, SHARE_HARDWARE = f"{ISSUES}?template=bug_report.md", f"{ISSUES}?temp
 REPOSITORY = "https://github.com/TheMLEngineer/karoptimus"
 PRIVACY, MAIL = "https://karoptimus.com/privacy.html", "hello@karoptimus.com"
 RELEASE = "https://github.com/TheMLEngineer/karoptimus/releases/download/v{0}/karoptimus-{0}-py3-none-any.whl"
-OURS = ("karoptimus", "app_flet")
+OURS = ("karoptimus",)
 MOST_STEPS, MOST_WORDS = 8, 300
 _MORE = (re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"), re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b"),
          re.compile(r"(?i)(?<![\w:])(?:[0-9a-f]{0,4}:){3,7}[0-9a-f]{0,4}(?![\w:])"),
@@ -89,6 +89,11 @@ def _system_of(report: dict) -> str:
                  if word in system), "linux")
 
 
+def _waits_for_restart() -> bool:
+    from karoptimus.adapters.shared.nvidia import Nvidia
+    return Nvidia.waits_for_restart()
+
+
 def missing_graphics(report: dict, package: bool | None = None) -> tuple[str, str] | None:
     """Words and one line to copy, for a run that has found no graphics card. The tests of the processor, the memory
     and the drive ran anyway. `package`: is the part here that talks to a card?"""
@@ -97,6 +102,9 @@ def missing_graphics(report: dict, package: bool | None = None) -> tuple[str, st
         return None
     if not (_is_here("wgpu") if package is None else package):
         return "This installation lacks the part that talks to a graphics card. This line adds it.", install_line(kind)
+    if kind == "linux" and _waits_for_restart():
+        return ("Its driver was updated while the machine was running, so no program reaches the card until the next "
+                "start. Save your work, start the machine again, then check again.", "systemctl reboot")
     lines = {"linux": ("If this machine has one, its Vulkan driver is probably missing. On Ubuntu and Debian this "
                        "line shows the drivers that fit. Install one, start the machine again, then check again.",
                        "ubuntu-drivers devices"),

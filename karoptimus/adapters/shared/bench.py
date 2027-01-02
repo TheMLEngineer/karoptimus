@@ -8,6 +8,7 @@ import importlib
 import importlib.metadata
 import os
 import shutil
+import sys
 import time
 from collections.abc import Callable
 from dataclasses import replace
@@ -18,7 +19,8 @@ from karoptimus.adapters.base import Found, NotChecked
 from karoptimus.adapters.shared import models
 from karoptimus.adapters.shared.card import Card, NoCard
 from karoptimus.adapters.shared.engine import Engine, NoEngine
-from karoptimus.engine.downloader import COSTS
+from karoptimus.probe import capabilities
+from karoptimus.runtime.assets import COSTS
 
 OFFLINE = "offline, as asked"
 PROBES: dict[str, Callable[["Bench"], Found]] = {}
@@ -166,7 +168,8 @@ class Bench:
                 raise NotChecked("USER_SKIPPED", f"{COSTS}. Connect to Wi-Fi to fetch the model")
             found = models.fetch(go_on=self.run.go_on, metered=self.metered)
         if found is None:
-            raise NotChecked("USER_SKIPPED", "no model here. Name one with --model or use --download-ref-model")
+            raise NotChecked("USER_SKIPPED", "No AI model is here. Name one with --model, or fetch the small test "
+                                             "model with --download-ref-model")
         return found
 
     def model_name(self) -> str:
@@ -228,6 +231,10 @@ class Bench:
                 "ram_gb": round(memory[1], 1) if memory else 0, "gpus": [self.gpu.describe()] if self.gpu else [],
                 "storage": [f"{shutil.disk_usage(Path.home()).total / 1e9:.0f} GB"],
                 "drivers": {name: version for name, version in self.versions().items() if name in ("gpu", "vbios")}}
+
+    def abilities(self) -> dict[str, str]:
+        """What this program may read here, asked and not guessed."""
+        return capabilities.of_desktop() | (capabilities.of_server() if sys.platform.startswith("linux") else {})
 
     def versions(self) -> dict[str, str]:
         """Everything whose change could explain a different result."""

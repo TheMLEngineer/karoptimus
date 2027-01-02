@@ -9,9 +9,9 @@ from collections.abc import Callable
 from pathlib import Path
 
 from karoptimus.adapters.macos import api, metal
-from karoptimus.engine.room import room
 from karoptimus.engine.telemetry import Look, Source
 from karoptimus.engine.watchdog import Reading
+from karoptimus.runtime.room import room
 
 TOOL_EVERY_S = 2.0      # each question to pmset or ioreg starts a program. Nobody needs that ten times a second
 SERIOUS = 2             # nominal 0, fair 1, serious 2, critical 3. From "serious" on the system slows the chips down

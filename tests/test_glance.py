@@ -171,7 +171,7 @@ def test_a_warm_phone_says_so_and_no_number_is_made_up(demo_bundle):
 
 def test_every_ring_of_a_quick_check_on_a_phone_is_filled(demo_bundle):
     report, _ = phone_report(demo_bundle)
-    assert {ring.name for ring in overview.rings(report) if ring.judged} == {"Compute", "Memory", "Thermals", "Storage"}
+    assert {ring.name for ring in overview.rings(report) if ring.judged} == {"Memory", "Storage", "Cooling", "Power"}
     without = {**report, "tests": [test for test in report["tests"] if test["id"] != "SSD-04"]}
-    assert [ring.name for ring in overview.shown(overview.rings(without))] == ["Compute", "Memory", "Thermals"]
-    assert len(overview.shown(overview.rings({**report, "tests": []}))) == 4
+    assert [ring.name for ring in overview.shown(overview.rings(without))] == ["Memory", "Cooling", "Power"]
+    assert len(overview.shown(overview.rings({**report, "tests": []}))) == 6

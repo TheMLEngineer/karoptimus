@@ -41,6 +41,20 @@ class Nvidia:
         except pynvml.NVMLError as error:
             raise NoNvidia(str(error)) from error
 
+    @staticmethod
+    def waits_for_restart() -> bool:
+        """An update has exchanged the driver's files while the old driver was running. Until the machine starts again,
+        no program reaches the card."""
+        try:
+            import pynvml
+            pynvml.nvmlInit()
+        except ImportError:
+            return False
+        except pynvml.NVMLError as error:
+            return error.value == pynvml.NVML_ERROR_LIB_RM_VERSION_MISMATCH
+        pynvml.nvmlShutdown()
+        return False
+
     def ask(self, question: str, *more: object) -> tuple[object, str | None]:
         """The answer and None, or None and the reason code."""
         try:
@@ -106,6 +120,12 @@ class Nvidia:
         """Free and total."""
         memory = self.get("nvmlDeviceGetMemoryInfo")
         return None if memory is None else (memory.free / 1e9, memory.total / 1e9)
+
+    def memory_bus(self) -> tuple[int, int] | None:
+        """The highest memory clock in MHz and the width of the bus in bits, as the driver reads them from the card."""
+        clock = self.get("nvmlDeviceGetMaxClockInfo", self.nvml.NVML_CLOCK_MEM)
+        width = self.get("nvmlDeviceGetMemoryBusWidth")
+        return (clock, width) if clock and width else None
 
     def programs(self) -> dict[int, float]:
         """Process numbers with the GB they hold on the card."""

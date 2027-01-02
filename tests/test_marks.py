@@ -274,6 +274,8 @@ LIMITED = {
     ("RAM-04", "baseline_marks"): ({"bandwidth_vs_baseline": 0.98}, WIDTH := [
         ({"bandwidth_vs_baseline": 0.85}, OK), ({"bandwidth_vs_baseline": below(0.85)}, NOTE)]),
     ("VRAM-04", "baseline_marks"): ({"bandwidth_vs_baseline": 0.98}, WIDTH),
+    ("VRAM-04", "first_day_marks"): ({"sustained_vs_peak": 0.97}, [
+        ({"sustained_vs_peak": 0.85}, OK), ({"sustained_vs_peak": below(0.85)}, NOTE)]),
     ("SSD-04", "baseline_marks"): ({"read_vs_baseline": 0.95}, [
         ({"read_vs_baseline": 0.70}, OK), ({"read_vs_baseline": below(0.70)}, NOTE)]),
     ("SSD-04", "first_day_marks"): ({"read_gb_s": 0.9}, [

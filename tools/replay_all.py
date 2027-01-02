@@ -49,7 +49,7 @@ def tamper(data: bytes) -> list[str]:
             changed[place] ^= 1
             copy = Path(folder) / "changed.zip"
             copy.write_bytes(changed)
-            code = subprocess.run([sys.executable, "-m", "karoptimus.cli.main", "replay", str(copy)],
+            code = subprocess.run([sys.executable, "-m", "karoptimus.shells.cli", "replay", str(copy)],
                                   capture_output=True, timeout=120).returncode
             print(f"  one bit changed in {name}, byte {place}: exit code {code}")
             if code != REFUSED:

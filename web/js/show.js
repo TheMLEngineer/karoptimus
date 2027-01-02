@@ -30,9 +30,14 @@ export const plain_name = test_id => Object.hasOwn(NAMES, test_id) ? NAMES[test_
 const number = value => typeof value !== "number" ? String(value) : Math.abs(value) >= 100
   ? Math.round(value).toLocaleString("en-US") : String(Number(value.toPrecision(3)));
 
+/** A speed that was measured and has no earlier run behind it. Nothing is missing there. */
+const first_run = test => test.reason_code === "NO_BASELINE"
+  && (test.metrics ?? []).some(metric => metric.name === "measured_gb_s");
+
 /** The one or two numbers that matter, in words. */
 export function headline(test) {
   const has = Object.fromEntries((test.metrics ?? []).map(metric => [metric.name, metric.value]));
+  if (first_run(test)) return `Measured ${number(has.measured_gb_s)} GB/s · Run again to compare`;
   switch (test.id) {
     case "GPU-01": return "wrong_products" in has ? `${number(has.wrong_products)} wrong of ${number(has.products_checked)}` : "";
     case "VRAM-04": return "measured_gb_s" in has ? `${number(has.measured_gb_s)} GB/s` : "";
@@ -45,12 +50,13 @@ export function headline(test) {
 }
 
 export function test_row(test) {
-  const why = test.status === "NOT_CHECKED" && test.reason_code
+  const first = first_run(test);
+  const why = test.status === "NOT_CHECKED" && test.reason_code && !first
     ? `${test.reason_code}: ${REASONS[test.reason_code] ?? "unknown reason"}. ` : "";
   const help = ["NOTE", "FAIL"].includes(test.status) && HELP[test.code] ? `${HELP[test.code].means} ` : "";
   return el("tr", {},
     el("td", {}, plain_name(test.id), el("small", {}, el("code", { class: "test-id" }, test.id))),
-    el("td", {}, status(test.status)),
+    el("td", {}, first ? el("span", { class: "status NOT_CHECKED" }, "Measured") : status(test.status)),
     el("td", {}, headline(test), el("small", {}, why + help + (test.coverage ?? "").replace(/^[a-z]/, letter => letter.toUpperCase()))));
 }
 
@@ -94,6 +100,29 @@ export function tests_table(report) {
   return el("div", { class: "scroll" }, el("table", { class: "tests stack" },
     el("thead", {}, el("tr", {}, ...["Test", "Verdict", "Result"].map(head => el("th", { scope: "col" }, head)))),
     el("tbody", {}, ...report.tests.map(test_row))));
+}
+
+// ---- A run in the open format ----
+
+/** How many of each verdict. It judges nothing: that is what the file says. */
+export function run_box({ machine, tool, rows }) {
+  const worst = ["FAIL", "NOTE", "OK"].find(one => rows.some(row => row.verdict === one)) ?? "NOT_CHECKED";
+  const counts = Object.keys(WORDS).map(one => [one, rows.filter(row => row.verdict === one).length]).filter(([, count]) => count);
+  return el("div", { class: "official" },
+    el("p", { class: "verdict" }, status(worst), " ", counts.map(([one, count]) => `${count} ${WORDS[one]}`).join(", ")),
+    el("p", { class: "fine" }, `Machine ${machine}, written by ${tool}. This shows what the file says and judges nothing again.`));
+}
+
+export function measurements_table({ rows }) {
+  const told = (value, unit) => value === null ? "" : unit === "bool" ? (Number(value) ? "yes" : "no")
+    : unit === "ratio" && typeof value === "number" ? `${number(100 * value)}%` : `${number(value)}${unit && unit !== "count" ? ` ${unit}` : ""}`;
+  return el("div", { class: "scroll" }, el("table", { class: "tests stack" },
+    el("thead", {}, el("tr", {}, ...["Test", "Verdict", "Result"].map(head => el("th", { scope: "col" }, head)))),
+    el("tbody", {}, ...rows.map(row => el("tr", {},
+      el("td", {}, row.name, el("small", {}, el("code", { class: "test-id" }, row.id))),
+      el("td", {}, status(row.verdict)),
+      el("td", {}, told(row.value, row.unit), el("small", {},
+        row.note + (row.baseline === null ? "" : ` Compared with ${told(row.baseline, row.unit)}.`))))))));
 }
 
 // ---- The verdict in everyday words ----

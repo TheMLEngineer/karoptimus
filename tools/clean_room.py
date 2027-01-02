@@ -16,7 +16,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-PLACES = ("karoptimus", "app_flet", "docs", "web", "packaging", "tools", "tests", ".github", "spec", "main.py",
+PLACES = ("karoptimus", "docs", "web", "packaging", "tools", "tests", ".github", "spec", "main.py",
           "README.md", "CONTRIBUTING.md", "NOTICE", "pyproject.toml")
 TEXTS = {".py", ".md", ".html", ".js", ".css", ".yaml", ".yml", ".json", ".toml", ".txt", ".wgsl", ".wat", ".svg",
          ".spec", ".xml", ".kt", ".gradle", ".kts", ".desktop", ""}

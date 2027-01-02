@@ -22,10 +22,10 @@ from pathlib import Path
 ROOT = Path(__file__).parents[1]
 sys.path.insert(0, str(ROOT))
 
-from app_flet.proof import recorded  # noqa: E402
 from karoptimus.adapters import here  # noqa: E402
 from karoptimus.adapters.shared.microphone import RATE, WIDTH  # noqa: E402
 from karoptimus.runtimes import dictation, manager  # noqa: E402
+from karoptimus.shells.app.proof import recorded  # noqa: E402
 from tools.try_desktop import fetch_speech  # noqa: E402
 
 RIGHT = "ask not what your country can do for you ask what you can do for your country"

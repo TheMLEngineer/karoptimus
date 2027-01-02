@@ -17,20 +17,20 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-PARTS = ("karoptimus/", "app_flet/")
+PARTS = ("karoptimus/", "karoptimus/shells/app/", "karoptimus/specs/")
 NEVER = (".gguf", ".zip", ".sqlite3", ".db", ".part", ".pyc")
 WITHOUT_THE_WINDOW = """
 import sys
-import karoptimus.cli.main, karoptimus.adapters.here
-loaded = {name.split(".")[0] for name in sys.modules}
-assert not loaded & {"flet", "app_flet"}, loaded & {"flet", "app_flet"}
+import karoptimus.shells.cli, karoptimus.adapters.here
+loaded = {"flet", "karoptimus.shells.app"} & set(sys.modules)
+assert not loaded, loaded
 assert ROOT not in karoptimus.__file__, karoptimus.__file__
 print(karoptimus.__version__)
 """.replace("ROOT", repr(str(ROOT)))
 
 
 def look_into(wheel: Path) -> None:
-    """Both packages, the licence, nothing else, and nothing that never belongs into a package."""
+    """The core, the window, the specs, the licence, nothing else, and nothing that never belongs into a package."""
     names = zipfile.ZipFile(wheel).namelist()
     for part in PARTS:
         assert any(name.startswith(part) for name in names), f"{part} is missing"

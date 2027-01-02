@@ -13,8 +13,8 @@ from karoptimus.adapters.base import Found, Measurement, NotChecked, metric
 from karoptimus.adapters.here import network, system
 from karoptimus.adapters.shared.bench import OFFLINE, Bench, probe
 from karoptimus.adapters.shared.doors import LISTEN, going_out, open_listeners
-from karoptimus.engine.downloader import Refused, client
 from karoptimus.karo import egress
+from karoptimus.runtime.assets import Refused, client
 
 MANIFEST = "https://pypi.org/pypi/numpy/2.0.0/json"      # says which files belong to it, with their SHA-256
 MOST = 64_000_000        # bytes. The file has 18 MB, and no server may fill our memory

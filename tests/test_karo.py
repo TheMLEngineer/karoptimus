@@ -1,5 +1,6 @@
 """Step 21: the packet, the proof that nothing leaves, speech, and the conversation."""
 
+import copy
 import os
 import re
 import socket
@@ -27,6 +28,17 @@ def opened(demo_bundle):
 @pytest.fixture(scope="module")
 def packet(opened):
     return context.packet(opened.report, opened.telemetry, installed(), installed_help())
+
+
+def test_a_first_speed_is_told_as_measured_and_not_as_missing(opened):
+    report = copy.deepcopy(opened.report)
+    speed = next(test for test in report["tests"] if test["id"] == "VRAM-04")
+    speed |= {"status": "NOT_CHECKED", "reason_code": "NO_BASELINE",
+              "metrics": [{"name": "measured_gb_s", "value": 498.7, "unit": "GB/s"}]}
+    told = context.packet(report, [], installed(), installed_help(), most=10 ** 6)
+    assert "Measured VRAM-04 (Graphics memory speed): 498.7 GB/s. No earlier run to compare it with" in told
+    missing = next((line for line in told.splitlines() if line.startswith("Not checked: ")), "")
+    assert "VRAM-04" not in missing
 
 
 # ---- Help ----
@@ -94,10 +106,10 @@ def test_the_digest():
     ("About 495 tokens, or 509 GB/s.", [495.0, 509.0], []), ("494 or 494.4", [494.0], [494.4]),
     ("It writes 900 tokens.", [], [900.0]),
     ("1. First\n2. Second", [], []), ("The RTX 4090 has 17.2 GB.", [17.2, 4090.0], []),
-    ("You asked about 77.", [77.0], [])])
+    ("You asked about 77.", [], []), ("It reached 77 °C.", [], [77.0])])
 def test_made_up_numbers_are_named(answer, known, strange):
     source = "tok_s 494.5 tok/s, 494.96, 509.3 GB/s, RTX 4090 with 17.2 GB"
-    assert context.check_numbers(answer, source, "What about 77?") == (known, strange)
+    assert context.check_numbers(answer, source) == (known, strange)
 
 
 # ---- Nothing leaves ----
@@ -395,16 +407,16 @@ def test_a_report_is_read_once_and_a_test_always_begins_fresh():
 
 @pytest.mark.parametrize("processes, most", [(True, context.MOST_TOKENS), (False, session.PHONE_TOKENS)])
 def test_a_phone_gets_a_shorter_packet(opened, monkeypatch, processes, most):
-    asked = []
+    model = Model("Fine.")
     monkeypatch.setattr(session, "system", SimpleNamespace(PROCESSES=processes))
-    monkeypatch.setattr(session.context, "packet", lambda *given: asked.append(given[-1]) or "HARDWARE REPORT")
-    worker = SimpleNamespace(load=lambda model, room: {}, watcher=None, count=len, refused=lambda: 0,
-                             answer=Model("Fine.").answer, quit=lambda *_: None, kill=lambda: None,
+    worker = SimpleNamespace(load=lambda model, room: {}, watcher=None, count=context.rough_tokens, refused=lambda: 0,
+                             answer=model.answer, quit=lambda *_: None, kill=lambda: None,
                              alive=True, pid=os.getpid())
     talk = session.Session(opened, Path("model.gguf"), start=lambda: worker)
     talk.ask("So?")
     talk.close()
-    assert asked == [most]
+    told = model.heard[0][0]["content"].partition("---\n")[2]
+    assert most / 2 < context.rough_tokens(told) <= most + 20 and told.startswith("[SCOPE: LOCAL_MACHINE]")
 
 
 def test_a_made_up_number_never_reaches_the_reader(packet):
@@ -497,9 +509,9 @@ def test_not_healthy_is_said_when_it_is_true(packet):
 SOURCE = "tok_s 494.5 tok/s, 100 °C, 3 °C below the limit, RTX 4090"
 
 
-def sieved(*pieces, known=SOURCE, question=""):
+def sieved(*pieces, known=SOURCE):
     heard = []
-    sieve = chat.Sieve(known, question, heard.append)
+    sieve = chat.Sieve(known, heard.append)
     for piece in pieces:
         sieve.piece(piece)
     sieve.close()
@@ -521,7 +533,7 @@ def test_a_sentence_passes_only_with_numbers_of_the_report(text, passed, size):
 
 def test_a_sentence_is_said_as_soon_as_it_is_complete():
     heard = []
-    sieve = chat.Sieve(SOURCE, "", heard.append)
+    sieve = chat.Sieve(SOURCE, heard.append)
     sieve.piece("It writes 494")
     sieve.piece(".5 tokens.")
     assert heard == []          # "494." could still have gone on
@@ -634,7 +646,9 @@ def test_a_lesson_names_only_numbers_of_the_report(opened, key):
                        repr(report), reading_marks(opened)])
     now = teacher.room(report)
     sums = f" {now.back_gb} {now.free_gb + now.back_gb:.1f} {matcher_words()}" if now else ""
-    _, strange = context.check_numbers(told, known + sums + " 1 11 3 100")
+    speeds = " ".join(f"{metric['value']} GB" for test in report["tests"] for metric in test["metrics"]
+                      if metric["name"] == "measured_gb_s")         # "86 GB of pages a second"
+    _, strange = context.check_numbers(told, known + sums + f" 1 GB 11 3 100 {speeds}")
     assert not strange, told
 
 
@@ -742,7 +756,7 @@ def test_karo_knows_the_map_too(opened, packet):
 
 
 def test_a_lesson_on_the_command_line_needs_no_model(demo_bundle, tmp_path, capsys, monkeypatch):
-    from karoptimus.cli import main as cli
+    from karoptimus.shells import cli
     monkeypatch.setenv("KAROPTIMUS_STATE", str(tmp_path))
     path = tmp_path / "demo.zip"
     path.write_bytes(demo_bundle)

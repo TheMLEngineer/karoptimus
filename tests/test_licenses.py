@@ -23,8 +23,8 @@ NOTICE_LINE = "Required Notice: Copyright (c) 2026 Karthikeyan Muthu (https://ka
 # The text as polyformproject.org publishes it, to the last byte.
 OFFICIAL = "ffcca38841adb694b6f380647e15f17c446a4d1656fed51a1e2041d064c94cc8"
 # What people read about KarOptimus. Licenses of models and of packages by others are named there too, and stay.
-SHOWN = ["README.md", "CONTRIBUTING.md", "docs/*.md", "docs/*.html", "web/*.html", "web/js/*.js", "app_flet/*.py",
-         "spec/*.svg", ".github/**/*.md"]
+SHOWN = ["README.md", "CONTRIBUTING.md", "docs/*.md", "docs/*.html", "web/*.html", "web/js/*.js",
+         "karoptimus/shells/app/*.py", "spec/*.svg", ".github/**/*.md"]
 
 
 def trees():
@@ -64,7 +64,8 @@ def copyleft(told: str) -> bool:
 
 def test_only_known_packages_are_imported():
     for file, tree in trees():
-        strange = imported(tree) - set(sys.stdlib_module_names) - OURS
+        window = {"flet", "flet_notifications"} if "shells/app" in file.as_posix() else set()
+        strange = imported(tree) - set(sys.stdlib_module_names) - OURS - window
         assert not strange, f"{file.name} imports {strange}"
         assert not imported(tree) & NEVER, file.name
 

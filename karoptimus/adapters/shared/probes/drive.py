@@ -17,9 +17,9 @@ from karoptimus.adapters.here import storage
 from karoptimus.adapters.shared import models
 from karoptimus.adapters.shared.bench import Bench, probe
 from karoptimus.adapters.shared.probes.readings import damaged
-from karoptimus.engine.downloader import file_sha256
-from karoptimus.engine.room import heavy_write_gb
 from karoptimus.engine.watchdog import drive_floor_gb, drive_tier
+from karoptimus.runtime.assets import file_sha256
+from karoptimus.runtime.room import heavy_write_gb
 
 MIB = 1024 ** 2
 PIECE = 8 * MIB

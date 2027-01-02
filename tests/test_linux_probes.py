@@ -12,9 +12,10 @@ from karoptimus.adapters.linux.bench import Linux
 from karoptimus.adapters.linux.sensors import link_limits
 from karoptimus.adapters.shared import models
 from karoptimus.adapters.shared.bench import MODULES, PROBES
-from karoptimus.engine import downloader, roofline
+from karoptimus.engine import roofline
 from karoptimus.engine.judge import is_caught, judge_line
 from karoptimus.registry.load import ids_for_level, installed, metric_names
+from karoptimus.runtime import assets as downloader
 
 for module in MODULES:
     __import__(f"karoptimus.adapters.shared.probes.{module}")

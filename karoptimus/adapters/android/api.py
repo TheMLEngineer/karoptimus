@@ -8,11 +8,12 @@ every answer is None, and the callers look into the files that an app may read.
 import importlib
 import os
 import threading
-import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 
-HEAT_EVERY_S = 10.0     # "calling this API more than once every 10 seconds" gives NaN, says Android's own guide
+from karoptimus.probe.drivers.android_adpf import EVERY_S, EveryTenSeconds
+
+HEAT_EVERY_S = EVERY_S
 TABLET_FROM_DP = 600
 FORECAST_S = 10         # how far ahead the forecast of the heat looks
 ACTIVITY = "MAIN_ACTIVITY_HOST_CLASS_NAME"      # Flet writes the class that holds the activity into this variable
@@ -92,23 +93,12 @@ def battery() -> dict | None:
     return _ask(ask)
 
 
+def sdk() -> int | None:
+    return _ask(lambda java: java.sdk)
+
+
 def power_saver() -> bool | None:
     return _ask(lambda java: bool(java.service("power", "android.os.PowerManager").isPowerSaveMode()))
-
-
-class EveryTenSeconds:
-    """Asks at most that often, whoever wants to know. Who comes too early gets the last answer again."""
-
-    def __init__(self, ask: Callable[[], tuple], clock: Callable[[], float] = time.monotonic):
-        self._ask, self._clock, self._lock = ask, clock, threading.Lock()
-        self._last: tuple[float, tuple] | None = None
-
-    def __call__(self) -> tuple:
-        with self._lock:
-            now = self._clock()
-            if self._last is None or now - self._last[0] >= HEAT_EVERY_S:
-                self._last = (now, self._ask())
-            return self._last[1]
 
 
 def _heat() -> tuple[float | None, int | None]:

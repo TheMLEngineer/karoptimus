@@ -4,9 +4,10 @@ A test of the memory is worthless if a language model still lies in it. So the m
 starts with the first question and not with the program, and goes after 2 minutes without one. Its number is written
 into a small file, so a test that somebody starts in another window finds it too.
 
-The same holds for everything else that wants the card: a chat, a picture, a recording. Only one of them has it at a
-time, and whoever comes next ends the one before. A worker may have a child that does the work, such as the engine for
-pictures. They count as one, and they go together.
+The same holds for everything else that wants the card: a chat, a picture, a recording. The router (runtime/router.py)
+decides who may stay when the next one comes. Two may lie next to each other if both sizes are known and both really
+fit. Otherwise the one that was used the longest ago goes first. A worker may have a child that does the work, such as
+the engine for pictures. They count as one, and they go together.
 """
 
 import contextlib
@@ -17,18 +18,19 @@ import subprocess
 import sys
 import threading
 import time
-import weakref
 from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 from typing import Protocol
 
 from karoptimus.adapters.process import children
-from karoptimus.engine import atomic
 from karoptimus.engine.history import default_path
+from karoptimus.runtime import atomic
+from karoptimus.runtime.router import Router
 from karoptimus.schemas.load import write_json
 
 IDLE_S = 120.0
 FREE_WITHIN_S = 5.0
+SPARE_MB = 1000            # of the card, for everybody else
 
 
 class CardNotFree(RuntimeError):
@@ -83,13 +85,22 @@ def _born_on_windows(pid: int) -> str | None:
         kernel.CloseHandle(process)
 
 
-def loaded() -> bool:
-    """Is a worker of Karo alive, in whichever window?"""
+def _named() -> list[tuple[int, str]]:
+    """The workers that the file names, dead or alive."""
     try:
         lease = json.loads(lease_path().read_text(encoding="utf-8"))
-        return int(lease["pid"]) > 0 and born(int(lease["pid"])) == str(lease["born"])
-    except (OSError, ValueError, KeyError, TypeError):
-        return False
+        return [(int(one["pid"]), str(one["born"])) for one in (lease, *lease.get("others", ()))]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return []
+
+
+def _alive() -> list[tuple[int, str]]:
+    return [(pid, began) for pid, began in _named() if pid > 0 and born(pid) == began]
+
+
+def loaded() -> bool:
+    """Is a worker of Karo alive, in whichever window?"""
+    return bool(_alive())
 
 
 def held_gb(pid: int) -> float | None:
@@ -133,20 +144,16 @@ def _wait_until_free(kin: Iterable[int], held: Callable[[int], float | None]) ->
     return gb
 
 
-def evict(say: Callable[[str], None] = lambda text: None, held: Callable[[int], float | None] = held_gb) -> bool:
-    """Ends the worker that the file names, whichever program started it. True if there was one."""
-    path = lease_path()
-    try:
-        lease = json.loads(path.read_text(encoding="utf-8"))
-        pid, began = int(lease["pid"]), str(lease["born"])
-    except (OSError, ValueError, KeyError, TypeError):
-        return False
-    found = pid > 0 and born(pid) == began
-    if found and pid == os.getpid():        # on Android Karo works inside the program. Nobody ends himself
+def evict(say: Callable[[str], None] = lambda text: None, held: Callable[[int], float | None] = held_gb,
+          but: Iterable[int] = ()) -> bool:
+    """Ends every worker that the file names, whichever program started it, except those in `but`. True if there was
+    one."""
+    found = [(pid, began) for pid, began in _alive() if pid not in set(but)]
+    if any(pid == os.getpid() for pid, _ in found):     # on Android Karo works inside the program. Nobody ends himself
         raise CardNotFree("Karo is still loaded in this program. Unload the model first")
     if found:
         say("Ending Karo first, so that the card is free")
-        kin = family(pid) | {pid: began}
+        kin = {one: birth for pid, began in found for one, birth in (family(pid) | {pid: began}).items()}
         end(kin)
         until = time.monotonic() + FREE_WITHIN_S
         while any(born(one) == birth for one, birth in kin.items()):
@@ -154,26 +161,44 @@ def evict(say: Callable[[str], None] = lambda text: None, held: Callable[[int], 
                 raise CardNotFree("Karo's process doesn't end")
             time.sleep(0.02)
         _wait_until_free(kin, held)
-    path.unlink(missing_ok=True)
-    return found
+    if not but and _named():
+        lease_path().unlink(missing_ok=True)
+    return bool(found)
+
+
+def usable_vram_mb() -> float | None:
+    """What all of our models together may take: what is free on the card, and what they hold already. None without a
+    card, or if the driver doesn't tell both."""
+    from karoptimus.adapters import here
+    if not (card := here.card()):
+        return None
+    try:
+        told, programs = card.memory_gb(), card.programs()
+    finally:
+        card.close()
+    if not told:
+        return None
+    ours = {pid for lease in ROUTER.residents if (one := lease.pid) for pid in (one, *children(one))}
+    return 1000 * (told[0] + sum(gb for pid, gb in programs.items() if pid in ours)) - SPARE_MB
 
 
 _STARTING = threading.Lock()                            # two that want the card at once come one after the other
-_HERE: "weakref.WeakSet[GPULeaseArbiter]" = weakref.WeakSet()
+ROUTER = Router(usable_vram_mb)
 
 
 class GPULeaseArbiter:
-    """Starts the worker when it's needed and sees to it that it goes again. All arbiters of this program know each
-    other, so there is never more than one worker."""
+    """Starts the worker when it's needed and sees to it that it goes again. The router knows all
+    arbiters of this program. `vram_est_mb` is what the model will need. None: unknown, so it lies there alone."""
 
     def __init__(self, start: Callable[[], Holder], idle_s: float = IDLE_S,
-                 clock: Callable[[], float] = time.monotonic, held: Callable[[int], float | None] = held_gb):
+                 clock: Callable[[], float] = time.monotonic, held: Callable[[int], float | None] = held_gb,
+                 vram_est_mb: float | None = None):
+        self.vram_est_mb = vram_est_mb
         self._start, self._idle_s, self._clock, self._held = start, idle_s, clock, held
         self._holder: Holder | None = None
         self._lock, self._busy, self._last = threading.RLock(), 0, clock()
         self._closed = threading.Event()
         self._thread: threading.Thread | None = None
-        _HERE.add(self)
 
     @property
     def pid(self) -> int | None:
@@ -196,14 +221,17 @@ class GPULeaseArbiter:
             if self._holder and not self._holder.alive:
                 self._holder.kill()         # ended from outside. This only tidies up
                 self._holder = None
+                ROUTER.gone(self)
             if self._holder is None:
                 with _STARTING:
                     self._make_room()
                     self._holder = self._start()
+                    ROUTER.hold(self, self.vram_est_mb, self.give_way)
                     self._write()
                 if self._thread is None:
                     self._thread = threading.Thread(target=self._look_after, daemon=True)
                     self._thread.start()
+            ROUTER.touch(self)
             holder = self._holder
             self._busy += 1
         try:
@@ -214,21 +242,26 @@ class GPULeaseArbiter:
                 self._last = self._clock()
 
     def _make_room(self) -> None:
-        for other in list(_HERE):
-            if other is not self and other._holder is not None:
-                other.give_way()
-        if loaded():
-            evict(held=self._held)
+        ROUTER.make_room(self, self.vram_est_mb)
+        evict(held=self._held, but=[pid for other in ROUTER.residents if (pid := other.pid)])
 
     def give_way(self) -> None:
         """Somebody else wants the card. Politely if there is time, at once in the middle of an answer."""
+        if self._holder is None:            # it's ending already, or it's waiting for its own turn to start
+            return
         if self._busy:
             self.terminate()
         else:
             self.unload()
 
-    def _write(self) -> None:
-        atomic.write(lease_path(), write_json({"pid": self._holder.pid, "born": born(self._holder.pid)}))
+    @staticmethod
+    def _write() -> None:
+        """Every worker of this program, the newest first."""
+        here = [{"pid": pid, "born": born(pid)} for other in reversed(ROUTER.residents) if (pid := other.pid)]
+        if here:
+            atomic.write(lease_path(), write_json(here[0] | {"others": here[1:]}))
+        else:
+            lease_path().unlink(missing_ok=True)
 
     def _look_after(self) -> None:
         while not self._closed.wait(min(5.0, self._idle_s / 4)):
@@ -258,12 +291,9 @@ class GPULeaseArbiter:
         kin = (holder.pid,) if holder.pid == os.getpid() else (holder.pid, *children(holder.pid))
         how(holder)
         left = _wait_until_free(kin, self._held)
-        try:
-            mine = json.loads(lease_path().read_text(encoding="utf-8")).get("pid") == holder.pid
-        except (OSError, ValueError, AttributeError):
-            mine = False
-        if mine:
-            lease_path().unlink(missing_ok=True)
+        ROUTER.gone(self)
+        if holder.pid in (pid for pid, _ in _named()):
+            self._write()
         return left
 
     def close(self) -> None:

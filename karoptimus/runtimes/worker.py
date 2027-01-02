@@ -162,14 +162,15 @@ class EngineServer(Server):
         return found[0] if found else None
 
     def draw(self, family: str, files: list[str], prompt: str, shape: str, out: str, seed: int,
-             preview: str | None = None, steps: int | None = None, needs_gb: float = 0) -> dict:
+             preview: str | None = None, steps: int | None = None, needs_gb: float = 0,
+             frames: int = 0) -> dict:
         began, device, free = time.monotonic(), self._card(), None
         if device and device != recipes.CPU:
             free = self._free_gb()
         small_card = free is not None and needs_gb + SPARE_GB > free
         self._run([str(self._program), *recipes.drawing(
             family, [Path(file) for file in files], prompt, shape, Path(out), seed, device,
-            Path(preview) if preview else None, steps, small_card)],
+            Path(preview) if preview else None, steps, small_card, frames)],
             PATIENT_S if small_card or device == recipes.CPU else LONGEST_S)
         if not Path(out).is_file():
             raise Failed("The engine wrote no picture. Try it once more.")

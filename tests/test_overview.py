@@ -69,13 +69,16 @@ def test_every_part_of_the_catalog_belongs_to_one_group():
 
 
 def test_rings_count_verdicts_and_show_the_worst():
-    compute, memory, thermals, storage = overview.rings(report(
-        FULL_SPEED, ("GPU-01", "FAIL", {}), ("AI-01", "NOTE", {}), ("RAM-01", "OK", {}), ("VRAM-01", "OK", {}),
-        heat(), ("SSD-01", "NOT_CHECKED", {}), status="NOTE"))
-    assert (compute.counts, compute.status, compute.told) == ((1, 1, 1), "FAIL", "1 failed, 1 note, 1 OK")
+    cpu, gpu, memory, storage, cooling, power = overview.rings(report(
+        FULL_SPEED, ("GPU-01", "FAIL", {}), ("PCIE-01", "NOTE", {}), ("GPU-02", "OK", {}), ("RAM-01", "OK", {}),
+        ("VRAM-01", "OK", {}), heat(), ("SSD-01", "NOT_CHECKED", {}), status="NOTE"))
+    assert (cpu.counts, cpu.told) == ((1, 0, 0), "1 check OK")
+    assert (gpu.counts, gpu.status, gpu.told) == ((1, 1, 1), "FAIL", "1 failed, 1 note, 1 OK")
     assert (memory.status, memory.told) == ("OK", "All 2 checks OK")
-    assert (thermals.status, thermals.told) == ("NOTE", "1 normal note")        # amber stays amber
-    assert (storage.judged, storage.status, storage.told) == (0, "NOT_CHECKED", "Not in this run")
+    assert (cooling.status, cooling.told) == ("NOTE", "1 normal note")          # amber stays amber
+    assert (storage.judged, storage.status, storage.told) == (0, "NOT_CHECKED", "Unavailable")
+    assert (power.judged, power.blocked, power.told) == (0, False, "Not in this run")
+    assert overview.shown([storage, power]) == [storage]
 
 
 def test_groups_without_a_ring_are_named_if_they_were_judged():
@@ -91,6 +94,9 @@ def test_a_ring_has_the_colours_of_its_verdicts():
     assert all(ink[name] in mixed for name in ("good", "warning", "critical"))
     empty = visuals.ring(Ring("Storage", "", (0, 0, 0)), ink)
     assert not any(ink[name] in empty for name in ("good", "warning", "critical")) and "–" in empty
+    silent = visuals.ring(Ring("Storage", "", (0, 0, 0), blocked=True), ink)
+    assert not any(ink[name] in silent for name in ("good", "warning", "critical"))
+    assert "Unavailable" in silent and silent.count(ink["soft"]) == 2 and empty.count(ink["soft"]) == 1
 
 
 # ---- The ranges ----
@@ -135,13 +141,13 @@ def test_the_dot_never_leaves_the_drawing(at):
 
 def test_the_page_opens_with_word_and_rings_and_is_always_the_same(tmp_path):
     out = tmp_path / "demo.zip"
-    assert importlib.import_module("karoptimus.cli.main").main(["demo", "--html", "--out", str(out)]) == 0
+    assert importlib.import_module("karoptimus.shells.cli").main(["demo", "--html", "--out", str(out)]) == 0
     opened = bundle.replay(out.read_bytes())
     given = opened.report, opened.telemetry, installed(), installed_help() | installed_reasons()
     page = html.render(*given)
     assert page == html.render(*given)
     top = page.decode().split("</header>")[0]
-    assert top.count('class="ring"') == 4 and "MADE-UP VALUES" in top and "HEALTHY" not in top
+    assert top.count('class="ring"') == 6 and "MADE-UP VALUES" in top and "HEALTHY" not in top
     assert opened.report["verdict"]["status"].replace("_", " ") in top      # the strict word stays on the page
 
 

@@ -7,12 +7,11 @@ import struct
 import pytest
 from tiny_gguf import FACTS, TENSORS, gguf
 
-from karoptimus.cli import main as cli
 from karoptimus.engine import bundle, matcher, roofline, spill
-from karoptimus.engine.downloader import file_name
 from karoptimus.engine.gguf_meta import Shape, WrongModel, read_header
 from karoptimus.registry.load import CatalogError
 from karoptimus.registry.models import (
+    FLOORS,
     NEWER,
     installed_companions,
     installed_models,
@@ -21,7 +20,9 @@ from karoptimus.registry.models import (
     read_models,
     shape,
 )
+from karoptimus.runtime.assets import file_name
 from karoptimus.schemas.load import check, schema
+from karoptimus.shells import cli
 
 
 def header(tmp_path, *arguments, **named):
@@ -118,22 +119,30 @@ def test_the_reference_model_is_the_same_in_both_places():
 
 def test_a_mixture_of_experts_reads_little_of_a_large_file():
     mixed = [model for model in installed_models() if "experts" in model]
-    assert len(mixed) == 3 and all(model["read_gb"] < model["weights_gb"] / 5 for model in mixed)
-    assert {(model["experts"], model["experts_used"]) for model in mixed} == {(128, 8), (64, 6)}
+    assert len(mixed) == 6 and all(model["read_gb"] < model["weights_gb"] / 5 for model in mixed)
+    assert {(model["experts"], model["experts_used"]) for model in mixed} == {
+        (128, 8), (64, 6), (256, 8), (512, 10), (16, 1)}
 
 
 @pytest.mark.parametrize("old, new", [
     ("resolve/9217f5db79a29953eb74d5343926648285ec7e67", "resolve/main"), ("https://", "http://"),
-    ("size_bytes: 491400032", "size_bytes: 491400"), ("read_gb: 0.391859712", "read_gb: 9"),
-    ("list: more", "list: new"),
-    ("layers: 24", "layers: 0"), ("  rank: 20\n", "  rank: 10\n"), ("sha256: 74a4", "sha256: 74"),
-    ("experts_used: 8", "experts_used: 800"), ("  heads: 14\n", ""), ('schema_version: "1.1"', 'schema_version: "2"'),
-    ("kinds: [chat]", "kinds: [dance]"), ("kinds: [chat]", "kinds: []"), ("  family: qwen\n", "")])
+    ('"size_bytes": 491400032', '"size_bytes": 491400'), ('"read_gb": 0.391859712', '"read_gb": 9'),
+    ('"list": "more"', '"list": "new"'), ('"layers": 24', '"layers": 0'), ('"rank": 20,', '"rank": 10,'),
+    ('"sha256": "74a4', '"sha256": "74'), ('"experts_used": 8', '"experts_used": 800'), ('"heads": 14, ', ""),
+    ('"schema_version": "1.2"', '"schema_version": "2"'), ('"kinds": ["chat"]', '"kinds": ["dance"]'),
+    ('"kinds": ["chat"]', '"kinds": []'), ('"family": "qwen", ', ""), ('"rank": 10,', '"rank": 10, "rank": 10,')])
 def test_a_broken_list_is_refused(old, new):
     text = installed_models_bytes().decode()
     assert old in text
     with pytest.raises(CatalogError):
         read_models(text.replace(old, new, 1).encode())
+
+
+def test_a_list_from_an_older_bundle_is_still_read():
+    """Until version 1.2.5 the list was YAML, and a bundle keeps the list that its match was made from."""
+    import yaml
+    old = yaml.safe_dump(json.loads(installed_models_bytes()), sort_keys=False).encode()
+    assert not old.startswith(b"{") and read_models(old) == installed_models()
 
 
 # ---- The choice ----
@@ -168,12 +177,15 @@ def names(result, *lists):
 def test_the_best_and_two_more_for_the_measured_laptop(demo):
     result = matcher.match(report(demo), installed_models())
     assert result.answer == "yes"
-    assert names(result, "best") == ["qwen3-14b-q4_k_m"]
-    assert names(result, "more") == ["phi-4-q4_k_m", "mistral-nemo-instruct-2407-q4_k_m"]
-    best = result.match["candidates"][0]
+    assert names(result, "best") == ["gemma-4-12b-it-q4_0"]
+    assert names(result, "more") == ["qwen3-14b-q4_k_m", "phi-4-q4_k_m"]
+    # by hand: 1.02 + 7.204 / (0.8 x 505) + 2.819 / 4 / (0.64 x 505) = 21.03 ms
+    assert result.match["candidates"][0]["forecast_tok_s"] == pytest.approx(47.5, abs=0.2)
+    first = result.match["candidates"][0]
+    assert result.match["eta"] == pytest.approx(first["forecast_tok_s"] / first["limit_tok_s"], abs=0.001)
+    best = next(one for one in result.match["candidates"] if one["model"] == "qwen3-14b-q4_k_m")
     # by hand: 9.002 GB + 1.342 GB for 8,192 tokens + 1 GB. 1.02 + 8.558 / (0.8 x 505) + 0.336 / (0.64 x 505) = 23.24 ms
     assert best["kv_gb"] == pytest.approx(1.342) and best["forecast_tok_s"] == pytest.approx(43.0, abs=0.2)
-    assert result.match["eta"] == pytest.approx(best["forecast_tok_s"] / best["limit_tok_s"], abs=0.001)
 
 
 def test_the_result_fits_into_the_report(demo):
@@ -415,11 +427,13 @@ def test_the_top_three_come_from_three_families(demo):
 
 
 def old_list():
-    """The list as the first bundles hold it: no families, no kinds, no companions."""
+    """The list as the first bundles hold it: no families, no kinds, no companions, and only the models of then."""
     import yaml
     document = yaml.safe_load(installed_models_bytes())
-    models = [{key: value for key, value in model.items() if key not in NEWER | {"unfiltered", "origin", "eyes"}}
-              for model in document["models"] if not model.get("unfiltered")]
+    later = NEWER | FLOORS | {"unfiltered", "origin", "eyes"}
+    models = [{key: value for key, value in model.items() if key not in later}
+              for model in document["models"] if not model.get("unfiltered")
+              and model["architecture"] not in ("qwen35", "qwen35moe", "qwen3next", "gemma4", "llama4")]
     return json.dumps({"schema_version": "1.0", "looked_up": "2026-12-26", "models": models}).encode()
 
 
@@ -450,9 +464,9 @@ def test_every_kind_has_an_answer_on_the_measured_laptop(demo):
     kinds = matcher.first_of_each_kind(result.match)
     assert set(kinds) == {"chat", "code", "reasoning", "vision", "image", "audio", "video", "embed"}
     assert {kind: found[0]["model"] for kind, found in kinds.items()} == {
-        "chat": "qwen3-14b-q4_k_m", "code": "qwen2.5-coder-14b-instruct-q4_k_m",
+        "chat": "gemma-4-12b-it-q4_0", "code": "qwen2.5-coder-14b-instruct-q4_k_m",
         "reasoning": "phi-4-reasoning-q4_k_m", "vision": "qwen2.5-vl-7b-instruct-q4_k_m",
-        "image": "flux.1-schnell-q4_k_s", "audio": "ace-step-v1-3.5b", "video": "wan2.1-t2v-1.3b",
+        "image": "z-image-turbo-q4_0", "audio": "ace-step-v1-3.5b", "video": "wan2.1-t2v-14b-q4_k_m",
         "embed": "nomic-embed-text-v1.5-q8_0"}
     for found in kinds.values():
         assert len({one.get("family", one["model"]) for one in found}) == len(found)
@@ -485,8 +499,10 @@ def test_images_and_videos_need_a_graphics_card(demo):
 
 def test_companions_name_only_files_at_an_exact_commit():
     text = installed_models_bytes().decode()
-    broken = [("resolve/82cd0d7b6322bd28cd4e830fe675ddb6180ce36c", "resolve/main"), ("needs_gb: 3.94", "needs_gb: 3.0"),
-              ("kind: image", "kind: smell"), ("ace_step_transformer/", "../"), ("guide: https://", "guide: http://")]
+    broken = [("resolve/82cd0d7b6322bd28cd4e830fe675ddb6180ce36c", "resolve/main"),
+              ('"needs_gb": 3.94', '"needs_gb": 3.0'),
+              ('"kind": "image"', '"kind": "smell"'), ("ace_step_transformer/", "../"),
+              ('"guide": "https://', '"guide": "http://')]
     for old, new in broken:
         assert old in text
         with pytest.raises(CatalogError):

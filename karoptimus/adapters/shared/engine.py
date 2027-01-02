@@ -1,17 +1,21 @@
 """llama.cpp on the card, one token at a time, so that the watchdog is asked between two tokens."""
 
 import base64
+import contextlib
 import ctypes
 import mimetypes
 import re
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 
+from karoptimus.adapters.here import system
 from karoptimus.adapters.shared.models import CONTEXT
+
+CHUNK = 512 if system.PROCESSES else 256      # tokens of a question between two looks at the Stop button
 
 _LOG: list[str] = []
 _LISTENER = None    # one for the whole program. The engine keeps calling it, also while it closes
@@ -38,13 +42,20 @@ def _logprob_of_the_best(logits: np.ndarray) -> float:
     return float(-np.log(np.exp(logits.astype(np.float64) - logits.max()).sum()))
 
 
+class _Enough(Exception):
+    """Somebody has stopped the answer."""
+
+
 class Engine:
+    _seeing = None          # the handler for photos, if the model has eyes
+
     def __init__(self, model: Path, context: int = CONTEXT, layers: int = -1, kv_kind: str = "F16",
-                 eyes: Path | None = None):
+                 eyes: Path | None = None, chunk: int = CHUNK):
         """With `layers` 0 the processor does everything, and the card isn't asked for anything.
 
         Flash attention is asked for by name. Without it long chats take half as long again, and the default of the
-        package is off. `eyes` is the second file of a model that reads photos."""
+        package is off. `eyes` is the second file of a model that reads photos. A question is read in chunks of
+        `chunk` tokens, and between two of them somebody may stop it."""
         global _LISTENER
         try:
             import llama_cpp
@@ -56,33 +67,60 @@ class Engine:
         begin, kind = len(_LOG), getattr(llama_cpp, f"GGML_TYPE_{kv_kind}")
         self._llama = llama_cpp.Llama(str(model), n_gpu_layers=layers, n_ctx=context, verbose=False, seed=1,
                                       offload_kqv=layers != 0, op_offload=layers != 0, flash_attn=True,
-                                      type_k=kind, type_v=kind)
+                                      type_k=kind, type_v=kind, n_batch=chunk)
+        self._between: Callable[[], None] = lambda: None
+        self._read_in_chunks(chunk)
         self.log = "".join(_LOG[begin:])
-        self._eyes = eyes is not None
+        self._template = self._llama.metadata.get("tokenizer.chat_template", "")
         self._think_less(llama_cpp)
         if eyes:
             from llama_cpp.llama_chat_format import MTMDChatHandler
-            self._llama.chat_handler = MTMDChatHandler(clip_model_path=str(eyes), verbose=False)
+            self._seeing = MTMDChatHandler(clip_model_path=str(eyes), verbose=False)
         self.context = context
+
+    def _read_in_chunks(self, chunk: int) -> None:
+        whole = self._llama.eval
+
+        def read(tokens) -> None:
+            for at in range(0, len(tokens), chunk):
+                if at:
+                    self._between()
+                whole(tokens[at:at + chunk])
+        self._llama.eval = read
 
     def _think_less(self, llama_cpp, think: bool = False) -> None:
         """Some models write long thoughts before they answer. Their template has a switch for that, but the package
         doesn't pass it on. So it's set at the top of the template. An answer has a limit, and thoughts fill it."""
-        template = self._llama.metadata.get("tokenizer.chat_template", "")
+        template, llama = self._template, self._llama
         self.thinks = "think>" in template and "enable_thinking" not in template
-        self.may_think, self._thinking = "enable_thinking" in template and not self._eyes, think
-        # Some templates write the first sign themselves, so it never stands in the answer.
-        last = template.rpartition("add_generation_prompt")[2]
-        self._begins_thinking = "<think>" in last and "</think>" not in last
-        if not self.may_think:
+        self.may_think, self._thinking, self._begins_thinking = "enable_thinking" in template, think, False
+        if not template:
             return
-        llama = self._llama
         words = {name: llama._model.token_get_text(token) if token != -1 else ""
                  for name, token in (("eos_token", llama.token_eos()), ("bos_token", llama.token_bos()))}
-        llama.chat_handler = llama_cpp.llama_chat_format.Jinja2ChatFormatter(
-            f"{{%- set enable_thinking = {str(think).lower()} -%}}" + template, stop_token_ids=[llama.token_eos()],
-            **words
-        ).to_chat_handler()
+        if self.may_think:
+            template = f"{{%- set enable_thinking = {str(think).lower()} -%}}" + template
+            llama.metadata["tokenizer.chat_template"] = template        # the handler for photos reads it from there
+        form = llama_cpp.llama_chat_format.Jinja2ChatFormatter(template, stop_token_ids=[llama.token_eos()], **words)
+        # Some templates write the first sign themselves, so it never stands in the answer.
+        with contextlib.suppress(Exception):        # a template may refuse this question, and then nobody knows
+            asked = form(messages=[{"role": "user", "content": "Hi"}]).prompt
+            self._begins_thinking = asked.rstrip().endswith("<think>")
+        if self.may_think:
+            llama.chat_handler = form.to_chat_handler()
+
+    @contextlib.contextmanager
+    def _looking(self, messages: list[dict]) -> Iterator[None]:
+        """The handler for photos forgets the conversation at every question. So it's only asked if there is a photo."""
+        if self._seeing is None or not any(message.get("photos") for message in messages):
+            yield
+            return
+        llama, usual = self._llama, self._llama.chat_handler
+        llama.chat_handler = self._seeing
+        try:
+            yield
+        finally:
+            llama.chat_handler = usual
 
     @property
     def flash_attn(self) -> bool:
@@ -145,15 +183,19 @@ class Engine:
         llama, pieces = self._llama, []
         if fresh:
             llama.reset()
-        begin = None
-        for chunk in llama.create_chat_completion(messages, temperature=0.0, seed=42, max_tokens=most, stream=True):
-            go_on()
-            piece = chunk["choices"][0]["delta"].get("content")
-            if piece:
-                if begin is None:
-                    begin = llama.n_tokens      # the question is in the memory now, the answer comes after it
-                pieces.append(piece)
-                say(piece)
+        begin, self._between = None, go_on
+        try:
+            for chunk in llama.create_chat_completion(messages, temperature=0.0, seed=42, max_tokens=most,
+                                                      stream=True):
+                go_on()
+                piece = chunk["choices"][0]["delta"].get("content")
+                if piece:
+                    if begin is None:
+                        begin = llama.n_tokens      # the question is in the memory now, the answer comes after it
+                    pieces.append(piece)
+                    say(piece)
+        finally:
+            self._between = lambda: None
         end = llama.n_tokens
         return tuple(int(token) for token in llama.input_ids[begin or end:end]), "".join(pieces)
 
@@ -186,31 +228,41 @@ class Engine:
              go_on: Callable[[], bool] = lambda: True, temperature: float = 0.7, think: bool = False) -> dict:
         """A free conversation. `go_on` may end it early. What the memory still knows of the turns before isn't
         calculated again."""
-        import llama_cpp
         if self.may_think and think != self._thinking:
+            import llama_cpp
             self._think_less(llama_cpp, think)
         most = min(most, self.context // 2)
         pieces, first, last, begin, why = [], None, None, time.perf_counter(), "stop"
         if self._begins_thinking:
             pieces.append("<think>")
             say(pieces[0])
-        stream = self._llama.create_chat_completion(
-            [self._seen(message) for message in self._with_room(messages, most)], temperature=temperature, top_p=0.9,
-            max_tokens=most, stream=True)
+        kept = self._with_room(messages, most)
+        with self._looking(kept):       # the handler is chosen here, once, before the first word
+            stream = self._llama.create_chat_completion(
+                [self._seen(message) for message in kept], temperature=temperature, top_p=0.9, max_tokens=most,
+                stream=True)
         count = 0
-        for chunk in stream:
+
+        def between() -> None:
             if not go_on():
-                why = "stopped"
-                stream.close()
-                break
-            choice = chunk["choices"][0]
-            why = choice.get("finish_reason") or why
-            if piece := choice["delta"].get("content"):
-                last = time.perf_counter()
-                first = first or last
-                count += 1
-                pieces.append(piece)
-                say(piece)
+                raise _Enough
+        self._between = between
+        try:
+            for chunk in stream:
+                between()
+                choice = chunk["choices"][0]
+                why = choice.get("finish_reason") or why
+                if piece := choice["delta"].get("content"):
+                    last = time.perf_counter()
+                    first = first or last
+                    count += 1
+                    pieces.append(piece)
+                    say(piece)
+        except _Enough:
+            why = "stopped"
+            stream.close()
+        finally:
+            self._between = lambda: None
         return {"text": "".join(pieces), "tokens": count, "why": why,
                 "first_s": (first or time.perf_counter()) - begin,
                 "tok_s": (count - 1) / (last - first) if count > 1 and last > first else None}

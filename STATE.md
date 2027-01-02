@@ -1,10 +1,10 @@
-# State of version 1.2.5
+# State of version 2.0.0
 
-What is done, with the command that proves it, what was chosen where the spec was silent, and what is still open. The order of the work is in [ROADMAP.md](ROADMAP.md). Every number was measured in December 2026 on one laptop: Intel Core i9-14900HX, NVIDIA GeForce RTX 4090 Laptop GPU with 16 GB, Ubuntu 26.04.
+What is done, with the command that proves it, what was chosen where the spec was silent, and what is still open. The order of the work is in [ROADMAP.md](ROADMAP.md). Every number was measured in December 2026 and January 2027 on one laptop: Intel Core i9-14900HX, NVIDIA GeForce RTX 4090 Laptop GPU with 16 GB, Ubuntu 26.04.
 
 ## Blocked
 
-Nothing. The signature of the Android app and the closed test on Google Play wait for Karthikeyan's key and Play Console.
+Nothing. The signature of the Android app and the closed test on Google Play wait for Karthikeyan's key and Play Console. Until the signature is there, every Android link leads to the signed version 1.2.5.
 
 ## What works where
 
@@ -17,22 +17,22 @@ Nothing. The signature of the Android app and the closed test on Google Play wai
 | Karo's own voice | English and Hindi, on the laptop | English and Hindi, on GitHub's machines | spoke on an emulator |
 | Finished app | archive with `install.sh` and `uninstall.sh` | archive with the app | signed `.apk`, a beta |
 
-## All checks of version 1.2.5
+## All checks of version 2.0.0
 
-On the laptop, on December 30, 2026, with the final code:
+On the laptop, on January 2, 2027, with the final code:
 
 | Command | Result |
 | --- | --- |
 | `python tools/extract_spec.py --check` | 6 of 6 files the same as in the spec |
 | `ruff check .` | clean |
-| `pytest -q` | 3,301 passed, 0 skipped, 0 expected failures |
+| `pytest -q` | 3,831 passed, 0 skipped, 0 expected failures |
 | `pytest -m hardware -q` | 7 of 7, on the RTX 4090 |
-| `pytest -m live -q` | 34 of 34, on this machine and its real network |
+| `pytest -m live -q` | 36 of 36, on this machine and its real network |
 | `karoptimus verify-detector` | 4 of 4 planted faults caught. Three are real, the sensor reading is simulated |
 | `python tools/sabotage.py` | 10 of 10 planted errors in the code turned tests red |
 | `karoptimus run --level l1 --html --bundle …` | 13 OK and 1 NOTE in 37 s. The published sample is this run |
 | `karoptimus replay …` | IDENTICAL, verdict SHA-256 `06abb6922bd2c35bc2f18d20ae410f76075dfa87cae153fcdb86033910832c06` |
-| The same with 27 bundles of earlier versions | 27 of 27 IDENTICAL |
+| The same with 41 bundles of earlier versions | 41 of 41 IDENTICAL |
 | `python tools/clean_room.py` | no private words in the repository, the pages or the reports |
 | `python tools/try_install.py dist` | the package works in a fresh environment |
 | `python tools/try_desktop.py …` | the finished Linux app checks, replays, answers with a small model and closes |
@@ -40,11 +40,11 @@ On the laptop, on December 30, 2026, with the final code:
 
 A second quick run, started right after three minutes of heavy tests, had 2 notes instead of 1: the processor ran at 75% of its own best speed (CPU-04). A machine that is still hot from other work gets a different answer than a rested one.
 
-GitHub's machines run the tests on Linux, Windows and macOS 15 with Python 3.12 and 3.14, build the three apps, start each one and let its language model answer. They found four faults that the laptop couldn't show, and all four have a test now: the engine for pictures couldn't start on a Mac, Windows called a program ended too early, Windows couldn't exchange a file while somebody read it, and a program that a worker starts could wait forever for the worker's own input. A fifth, a report page 7 pixels too wide on a small phone, was only visible with another font.
+GitHub's machines run the tests on Linux, Windows and macOS 15 with Python 3.12 and 3.14, build the three apps, start each one and let its language model answer. They found four faults that the laptop couldn't show, and all four have a test now: the engine for pictures couldn't start on a Mac, Windows called a program ended too early, Windows couldn't exchange a file while somebody read it, and a program that a worker starts could wait forever for the worker's own input. The third one came back once with Python 3.14, where a pause between two tries let a busy reader in first each time. Without the pause an exchange takes at most 6 ms instead of up to 1,140 ms, and the test passed 120 times in a row there. A fifth, a report page 7 pixels too wide on a small phone, was only visible with another font.
 
 The microphone was tried on each system with a known recording that was played into the real input: every word came out right on Linux, Windows, macOS and an emulated phone, with 0 connections to the outside where NIC-05 watched ([study 8](docs/case-studies.md#8-talk-instead-of-typing-december-29-2026)). The finished apps for Linux, Windows and macOS write the same recording down before they are published.
 
-The Android app of this version was built by GitHub and ran on an emulator with Android 17: the quick check 8 of 8 OK, Karo, his voice and the microphone fetched by themselves in about two minutes, a sentence spoken and written down, an answer read aloud, and the report handed to Android's own share sheet. Karo's first answer there took about two and a half minutes, because he reads the report first, and each one after it about half a minute. How long a real phone needs isn't known yet.
+The Android app of this version was built by GitHub and ran on an emulator with Android 17: the quick check 8 of 8 OK in under 3 minutes, Karo fetched after the first look at his page, his lesson, a typed question, the microphone button, and the report handed to Android's own share sheet. Karo's first answer there took about two minutes, because he reads the report first. How long a real phone needs isn't known yet. Two faults were only visible there, and both are repaired: AI Studio invited to make a picture, which a phone has no engine for, and a memory speed of the very first check was called "Unavailable", although only an earlier run to compare it with was missing. The microphone itself was last tried with a spoken sentence in version 1.2.5. This time the emulator had no sound, and the app said that no words arrived.
 
 ## Not done
 
@@ -52,6 +52,9 @@ The Android app of this version was built by GitHub and ran on an emulator with 
 - **No broken hardware** was tested, only planted faults. One of the four, the false sensor reading, is simulated.
 - **`karoptimus-sysprobe`**, the read-only helper for root, is tested with a made-up table. Nobody has run it as root yet.
 - **A real Windows PC and a real Mac.** One real Android phone has run version 1.2.4, and what it showed is repaired here. The repairs themselves have run on an emulator only. Heat, battery, fans, drive health and the graphics card are unproven there. Cards that aren't from NVIDIA are seen on Windows and macOS, but nobody has tried one. Linux doesn't use them.
+- **A real rack.** `karo fleet check` ran on up to 500 simulated servers, and once in full over a stand-in for SSH with this laptop as the server. The answers of management controllers in the tests are made up after the public format, and NVIDIA's `dcgmi` has never run here. The load reaches only the first card of a server, and the newer form of fans and temperatures (`ThermalSubsystem`) isn't read.
+- **Large models.** Wan 2.1 with 14B, Qwen-Image, LTX-Video and the language models above 24B are in the list with checked files, but never ran here. Wan 2.1 with 1.3B did: a clip of 4 seconds in 364 seconds. In the app a clip has at most 5 seconds.
+- **Android, new in this version,** ran on an emulator only. Photos, pictures and clips don't work on a phone, because its engine has no part for them, and the app shows no button for them.
 - **The microphone with real voices in real rooms.** So far a machine played recordings into it. In Hindi and Tamil it got a third of the words or fewer, and the app says so before the download.
 - **Karo's voice by ear.** A speech model understood it. No person has judged yet how pleasant it sounds. His Hinglish has an odd word now and then.
 - **Signed files and signed bundles.** Windows and macOS ask at the first start. The SHA-256 of a release shows that a file arrived whole, not who made it.
@@ -82,7 +85,7 @@ The Android app of this version was built by GitHub and ran on an emulator with 
 15. **`jsonschema` skips `date-time`** without an extra package, so the project has its own check of dates.
 16. **The AI setup is also blocked** after a stop by the watchdog and when no test reached a verdict.
 17. **Room on the drive** is judged by level, and only what this user may still use. A phone keeps 2 GB free, a PC 8 GB.
-18. **Every file that must survive a crash** is written beside its place and moved there in one step, through one function: `karoptimus/engine/atomic.py`.
+18. **Every file that must survive a crash** is written beside its place and moved there in one step, through one function: `karoptimus/runtime/atomic.py`.
 
 ### Pulse, Karo, AI Studio
 
@@ -102,6 +105,15 @@ The Android app of this version was built by GitHub and ran on an emulator with 
 28. **GPU-01 and VRAM-04 say `NOT_CHECKED` without WebGPU.** The processor doesn't stand in for the card.
 29. **"Your machine's math is spotless ✓"** appears only if the graphics card, the processor and the memory were really checked and all three were right.
 30. **Each result in "Every Layer Verified"** is taken from a run on the laptop. [Study 7](docs/case-studies.md#7-every-layer-once-december-2026) names the run, and a test compares both.
+
+### Version 2.0.0
+
+31. **Programs over a pipe, not servers on this computer.** The plan spoke of a local `llama-server`. The app talks to its own worker through a pipe, so no port is open that another program could reach.
+32. **FLUX.2 dev is left out,** because its license forbids commercial use. FLUX.2 klein 4B and Z-Image Turbo, both Apache-2.0, stand there instead.
+33. **Every new model was looked up at its source** for size, SHA-256 and license before it came into the list. Some floors are higher than in the plan, because the files need more: 12 GB for Gemma 4 E4B, and 10 GB of card memory or 13 GB of main memory for clips.
+34. **Karo's check of numbers is longer than planned,** about 300 lines instead of 120, because a number needs its unit, its part and its machine to count as measured.
+35. **A fleet needs KarOptimus on each server.** "Agentless" means that nothing keeps running there. Root is refused, a password in the list too, and a server with an unknown key isn't asked.
+36. **Older tests were adapted** where the product changed on purpose: the page of AI Studio, the first setup that now waits for a tap, six rings instead of four, and the place of moved modules. No mark was weakened. One was added: on its first day VRAM-04 compares the last seconds of a long copy with the best ones.
 
 ## What the review board decided
 
@@ -126,6 +138,8 @@ All of these were mistakes of KarOptimus, and the normal tests were green each t
 - A finished Mac app couldn't start any model: the lock that lets Karo start no programs also shut out the two system programs that the watchdog asks about heat there.
 - In the browser, VRAM-04 measured while the memory clock was still climbing, and gave a false note in 4 of 12 repeated runs. Now it waits until the speed has stopped rising.
 - The dock showed an old picture for the app, although the archive held the right one.
+
+- On January 2, 2027 the system updated the NVIDIA driver under the running laptop. No program reached the card any more, and KarOptimus advised to install a driver. Now it says that a restart is all it takes.
 
 ## What comes next
 

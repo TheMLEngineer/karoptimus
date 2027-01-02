@@ -9,9 +9,10 @@ from test_runner import Machine, count, go, statuses  # noqa: F401
 
 from karoptimus.adapters import here
 from karoptimus.adapters.base import Found, Measurement, metric
-from karoptimus.cli import main
-from karoptimus.engine import room, runner
+from karoptimus.engine import runner
 from karoptimus.registry.load import ids_for_level, installed
+from karoptimus.runtime import room
+from karoptimus.shells import cli as main
 
 SSD = ids_for_level(installed(), "L2_PART", "SSD")
 

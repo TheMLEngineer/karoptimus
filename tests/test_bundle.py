@@ -16,11 +16,11 @@ import pytest
 from conftest import ROOT, RUN_ID, detector_lines
 
 from karoptimus.adapters.mock_replay import MACHINE
-from karoptimus.cli.main import main
 from karoptimus.engine import bundle
 from karoptimus.engine.bundle import BundleError, canonical, replay
 from karoptimus.engine.recorder import Recorder
 from karoptimus.registry.load import installed, installed_bytes, metric_names, missing_raw_inputs
+from karoptimus.shells.cli import main
 
 
 def unpack(data: bytes) -> dict[str, bytes]:
@@ -73,7 +73,7 @@ def test_every_ratio_can_be_calculated_again(demo_bundle):
     # to SSD-06, which L3 leaves out.
     assert raw_inputs.keys() - calculated == {
         "kl_separation", "ratio_self", "bandwidth_vs_baseline", "read_vs_baseline",
-        "p99_vs_baseline", "round_spread", "round_trend"}
+        "p99_vs_baseline", "round_spread", "round_trend", "sustained_vs_peak"}
 
 
 def test_less_evidence_survives_the_bundle(tmp_path):
@@ -113,7 +113,7 @@ def test_the_zip_is_reproducible(demo_bundle):
     files = unpack(demo_bundle)
     assert bundle._pack(files) == demo_bundle
     with zipfile.ZipFile(io.BytesIO(demo_bundle)) as archive:
-        assert archive.namelist() == sorted(bundle.ALWAYS)
+        assert archive.namelist() == sorted((*bundle.ALWAYS, *bundle.OPEN))
         assert {info.date_time for info in archive.infolist()} == {(1980, 1, 1, 0, 0, 0)}
 
 
@@ -132,7 +132,7 @@ def test_the_zip_writer_gives_the_same_bytes_on_every_system():
 def test_a_fresh_process_with_other_settings_reaches_the_same_bytes(demo_bundle, tmp_path, settings):
     path = tmp_path / "demo.zip"
     path.write_bytes(demo_bundle)
-    answer = subprocess.run([sys.executable, "-m", "karoptimus.cli.main", "replay", "--json", str(path)],
+    answer = subprocess.run([sys.executable, "-m", "karoptimus.shells.cli", "replay", "--json", str(path)],
                             env={**os.environ, **settings}, cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
     assert answer.returncode == 0, answer.stderr
     document = json.loads(answer.stdout)
@@ -323,7 +323,8 @@ def build_from(files: dict[str, bytes], folder, level: str = "L4_BURN_IN") -> by
 def test_a_large_log_is_packed_and_replays_identically(large_run, tmp_path):
     data = build_from(large_run, tmp_path)
     files = unpack(data)
-    assert list(files) == sorted(name if name != "telemetry.jsonl" else "telemetry.jsonl.gz" for name in bundle.ALWAYS)
+    assert list(files) == sorted(name if name != "telemetry.jsonl" else "telemetry.jsonl.gz"
+                                 for name in (*bundle.ALWAYS, *bundle.OPEN))
     assert len(files["telemetry.jsonl.gz"]) < len(large_run["telemetry.jsonl"]) / 10
     assert gzip.decompress(files["telemetry.jsonl.gz"]) == large_run["telemetry.jsonl"]     # any gzip tool can read it
     result = replay(data)
