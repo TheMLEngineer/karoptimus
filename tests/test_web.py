@@ -108,7 +108,8 @@ def test_the_style_loads_nothing():
 def test_links_lead_somewhere_and_foreign_ones_only_to_known_places():
     known = ("https://github.com/TheMLEngineer/karoptimus", "https://docs.github.com/en/site-policy/",
              "https://karoptimus.com/privacy.html", "https://karoptimus.com/terms.html",
-             "mailto:hello@karoptimus.com", "mailto:privacy@karoptimus.com", "./portfolio/")        # the page about the maker lives in the repository of the site
+             "mailto:hello@karoptimus.com", "mailto:privacy@karoptimus.com",
+             "./portfolio/")        # the page about the person who made this lives in the repository of the site
     for page in PAGES:
         for link in Seen(page).all("a"):
             place, _, spot = link["href"].partition("#")
