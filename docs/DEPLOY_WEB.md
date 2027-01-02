@@ -15,10 +15,10 @@ The check in the browser needs HTTPS (or `localhost`) for WebGPU and the copy bu
 This is how karoptimus.com does it. The site has its own repository. KarOptimus lies at the top, the pages about its author in `portfolio/`, and `check/` leads old links to the new place. In that repository, with this one next to it:
 
 ```bash
-rsync -a --exclude README.md --exclude vercel.json --exclude _headers ../karoptimus/web/ ./ && git add -A && git commit -m "Update KarOptimus" && git push
+rsync -a --exclude README.md --exclude _headers ../karoptimus/web/ ./ && git add -A && git commit -m "Update KarOptimus" && git push
 ```
 
-The three files left out are for people who read the source and for other hosts. Without `--delete`, because the top folder holds more than this site. A file that was removed from `web/` has to be removed there by hand. The site needs an empty file `.nojekyll` in its top folder, otherwise GitHub leaves out files whose names begin with an underscore.
+The two files left out are for people who read the source and for other hosts. Without `--delete`, because the top folder holds more than this site. A file that was removed from `web/` has to be removed there by hand. The site needs an empty file `.nojekyll` in its top folder, otherwise GitHub leaves out files whose names begin with an underscore.
 
 The footer and the menu link to `./portfolio/`. Where there is no such folder, take those two links out of `tools/site_frame.py`. The page about the author lies only in the repository of the site and gets the same bar with one command:
 
