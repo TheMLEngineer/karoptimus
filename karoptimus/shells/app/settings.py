@@ -39,8 +39,8 @@ GATE = (f"A check only starts while the {DEVICE} is {'' if KIND == 'desktop' els
 PHONE = "Android lets no app do this by itself. KarOptimus tells you what is due when you open it."
 NETWORK = ("Each check asks two public servers for the time, unless offline mode is on. The network tests load a "
            "public file. No report, no question and no picture is ever sent.")
-RISK = (f"A check under load brings this {DEVICE} to its limits, as a game or a long render does. Keep its vents free. "
-        "You run it at your own risk. What an AI writes, draws or says here is made right here by a model of other "
+RISK = (f"A check under load brings this {DEVICE} to its limits, as a game or a long render does. Let its heat get away. "
+        "You run it at your own risk. What an AI writes, draws or says is made right here by a model of other "
         "people. It can be wrong, so check what matters.")
 KEYS = (("Health, AI Studio, Karo", "Ctrl or ⌘ + 1, 2, 3"), ("Run Quick Check", "Ctrl or ⌘ + R"),
         ("Talk to an AI, and done", "Ctrl or ⌘ + D"), ("Open a report", "Ctrl or ⌘ + O"), ("Settings", "Ctrl or ⌘ + ,"))
