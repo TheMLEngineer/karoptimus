@@ -220,15 +220,18 @@ def test_a_file_that_closes_in_the_middle_hides_no_socket(monkeypatch):
 
 
 FAKE_SERVER = """
-import http.server, json, sys, threading, time
+import http.server, json, os, sys, threading, time
 told = dict(zip(sys.argv[1::2], sys.argv[2::2]))
 assert told["--host"] == "127.0.0.1" and told["--parallel"] == "4"
+key = os.environ["LLAMA_API_KEY"]
+assert len(key) >= 32 and key not in " ".join(sys.argv)
 inside, most, lock = 0, 0, threading.Lock()
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self): self.say({"status": "ok"})
     def do_POST(self):
         global inside, most
         asked = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.headers["Authorization"] != "Bearer " + key: return self.send_error(401)
         with lock: inside += 1; most = max(most, inside)
         time.sleep(0.5)
         with lock: inside -= 1
@@ -249,10 +252,11 @@ def test_four_people_ask_at_once_and_a_silent_door_is_noticed(tmp_path):
     (tmp_path / "server.py").write_text(FAKE_SERVER)
     command = [sys.executable, str(tmp_path / "server.py")]
     with chat.LlamaServer(command, Path("model"), 4, lambda: None) as server:
-        found = chat.ask_all([server.port] * 4, 8, 20, lambda: None)
+        assert chat.ask(server.port, 8, 5) is None, "another program of this computer gets no answer"
+        found = chat.ask_all([server.port] * 4, 8, 20, lambda: None, server.key)
         assert found.metrics[0]["value"] == 4
         with socket.create_server(("127.0.0.1", 0)) as silent:
-            planted = chat.ask_all([server.port] * 3 + [silent.getsockname()[1]], 8, 3, lambda: None)
+            planted = chat.ask_all([server.port] * 3 + [silent.getsockname()[1]], 8, 3, lambda: None, server.key)
         assert planted.metrics[0]["value"] == 3
     assert server._process.poll() is not None
 

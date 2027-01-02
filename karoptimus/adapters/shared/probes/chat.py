@@ -2,6 +2,8 @@
 
 import http.client
 import json
+import os
+import secrets
 import shutil
 import socket
 import statistics
@@ -166,18 +168,21 @@ def longest_pause(bench: Bench) -> Found:
 
 
 class LlamaServer:
-    """llama.cpp's own server, if it's installed: one set of weights and a slot for each person, on 127.0.0.1 only."""
+    """llama.cpp's own server, if it's installed: one set of weights and a slot for each person, on 127.0.0.1 only.
+
+    Every program of this computer can reach that address. So each start has its own random key, and it travels in the
+    environment: arguments stand in the list of processes, where everybody reads them."""
 
     def __init__(self, command: list[str], model: Path, people: int, go_on: Callable[[], None], context: int = 512):
         with socket.create_server(("127.0.0.1", 0)) as free:
             self.port = free.getsockname()[1]
-        self._go_on = go_on
+        self._go_on, self.key = go_on, secrets.token_urlsafe(32)
         self._command = [*command, "--model", str(model), "--host", "127.0.0.1", "--port", str(self.port),
                          "--parallel", str(people), "--ctx-size", str(people * context), "--n-gpu-layers", "99"]
 
     def __enter__(self) -> "LlamaServer":
         self._process = subprocess.Popen(self._command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                         stderr=subprocess.DEVNULL)
+                                         stderr=subprocess.DEVNULL, env=os.environ | {"LLAMA_API_KEY": self.key})
         try:
             end = time.monotonic() + 60
             while not self._ready():
@@ -207,14 +212,14 @@ class LlamaServer:
             reap(self._process)
 
 
-def ask(port: int, tokens: int, wait_s: float) -> float | None:
+def ask(port: int, tokens: int, wait_s: float, key: str = "") -> float | None:
     """Tokens per second of a complete answer, or nothing."""
     start = time.perf_counter()
     line = http.client.HTTPConnection("127.0.0.1", port, timeout=wait_s)
     try:
         line.request("POST", "/completion", json.dumps(
             {"prompt": PROMPT, "n_predict": tokens, "ignore_eos": True, "temperature": 0, "cache_prompt": False}),
-            {"Content-Type": "application/json"})
+            {"Content-Type": "application/json", "Authorization": f"Bearer {key}"})
         answer = line.getresponse()
         said = json.loads(answer.read())["tokens_predicted"] if answer.status == 200 else 0
         return tokens / (time.perf_counter() - start) if said == tokens else None
@@ -224,14 +229,14 @@ def ask(port: int, tokens: int, wait_s: float) -> float | None:
         line.close()
 
 
-def ask_all(ports: list[int], tokens: int, wait_s: float, go_on: Callable[[], None]) -> Measurement:
+def ask_all(ports: list[int], tokens: int, wait_s: float, go_on: Callable[[], None], key: str = "") -> Measurement:
     """Everybody asks in the same moment."""
     speeds: dict[int, float | None] = {}
     gate = threading.Barrier(len(ports))
 
     def one(place: int) -> None:
         gate.wait(60)
-        speeds[place] = ask(ports[place], tokens, wait_s)
+        speeds[place] = ask(ports[place], tokens, wait_s, key)
     crew = [threading.Thread(target=one, args=(place,), daemon=True) for place in range(len(ports))]
     for thread in crew:
         thread.start()
@@ -253,7 +258,7 @@ def four_people(bench: Bench) -> Found:
     if card and (where := exam.server_device(command, card)):
         command += ["--device", where]
     with LlamaServer(command, bench.model(), 4, go_on) as server, socket.create_server(("127.0.0.1", 0)) as silent:
-        ask(server.port, 16, 60)        # the first answer also pays for waking up the card
-        real = ask_all([server.port] * 4, 128, 60, go_on)
-        plant = ask_all([server.port] * 3 + [silent.getsockname()[1]], 128, 8, go_on)
+        ask(server.port, 16, 60, server.key)        # the first answer also pays for waking up the card
+        real = ask_all([server.port] * 4, 128, 60, go_on, server.key)
+        plant = ask_all([server.port] * 3 + [silent.getsockname()[1]], 128, 8, go_on, server.key)
     return Found(plant, real)
