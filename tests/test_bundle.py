@@ -449,6 +449,24 @@ def test_a_changed_byte_in_a_packed_log_is_refused(large_run, tmp_path):
             replay(bytes(damaged))
 
 
+def test_a_stranger_gets_less_room_than_an_own_run(demo_bundle, tmp_path, monkeypatch):
+    """An own run of many hours may be larger than what anybody else may send."""
+    path = tmp_path / "report.zip"
+    path.write_bytes(demo_bundle)
+    own = unpack(demo_bundle)["machine_id"].decode().strip()
+    assert bundle.STRANGE_BYTES == 50_000_000
+    assert bundle.opened(path, lambda: pytest.fail("a small one needs no ID")).difference is None
+    monkeypatch.setattr(bundle, "STRANGE_BYTES", len(demo_bundle) - 1)
+    with pytest.raises(BundleError, match="50 MB"):
+        bundle.opened(path, lambda: "another machine")
+    with pytest.raises(BundleError, match="50 MB"):
+        bundle.opened(path, lambda: "")
+    assert bundle.opened(path, lambda: own).difference is None
+    path.write_bytes(b"PK" + bytes(len(demo_bundle)))
+    with pytest.raises(BundleError, match="50 MB"):
+        bundle.opened(path, lambda: "")
+
+
 def test_a_gzip_bomb_is_stopped_at_the_limit():
     packer = zlib.compressobj(9, zlib.DEFLATED, -zlib.MAX_WBITS)
     bomb = bundle._GZIP_HEAD + packer.compress(bytes(50_000_000)) + packer.flush()

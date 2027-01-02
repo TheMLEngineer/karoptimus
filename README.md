@@ -8,7 +8,7 @@
 
 <p align="center">
 <a href="https://karoptimus.com/">Live 30s Web Check</a> ·
-<a href="https://github.com/TheMLEngineer/karoptimus/releases/tag/v2.0.0">Download v2.0.0</a> ·
+<a href="https://github.com/TheMLEngineer/karoptimus/releases/tag/v2.0.2">Download v2.0.2</a> ·
 <a href="https://karoptimus.com/sample-report.html">RTX 4090 Sample Report</a> ·
 <a href="docs/ENGINEERING_NOTES.md">Engineering Notes</a> ·
 <a href="https://karoptimus.com/portfolio/">Portfolio</a>
@@ -55,10 +55,10 @@ Measured in December 2026 on one laptop with an RTX 4090. How, and with which co
 
 | | Download | Then |
 | --- | --- | --- |
-| **Linux** | [karoptimus-linux-x64.tar.gz](https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.0/karoptimus-linux-x64.tar.gz) | unpack it and run `./install.sh`. The K stands in your apps and in the Ubuntu dock, and `uninstall.sh` takes it away again |
-| **Windows** | [karoptimus-windows-x64.zip](https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.0/karoptimus-windows-x64.zip) | unpack it and open `karoptimus.exe`. The first time: **More info**, then **Run anyway** |
-| **macOS**, Apple Silicon | [karoptimus-macos-arm64.zip](https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.0/karoptimus-macos-arm64.zip) | unpack it and open KarOptimus. The first time: **System Settings**, **Privacy & Security**, **Open Anyway** |
-| **Android** 8 or newer, beta | [karoptimus-android.apk](https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.0/karoptimus-android.apk) | open it on your phone, tap **Allow from this source**, then **Install** |
+| **Linux** | [karoptimus-linux-x64.tar.gz](https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.2/karoptimus-linux-x64.tar.gz) | unpack it and run `./install.sh`. The K stands in your apps and in the Ubuntu dock, and `uninstall.sh` takes it away again |
+| **Windows** | [karoptimus-windows-x64.zip](https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.2/karoptimus-windows-x64.zip) | unpack it and open `karoptimus.exe`. The first time: **More info**, then **Run anyway** |
+| **macOS**, Apple Silicon | [karoptimus-macos-arm64.zip](https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.2/karoptimus-macos-arm64.zip) | unpack it and open KarOptimus. The first time: **System Settings**, **Privacy & Security**, **Open Anyway** |
+| **Android** 8 or newer, beta | [karoptimus-android.apk](https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.2/karoptimus-android.apk) | open it on your phone, tap **Allow from this source**, then **Install** |
 | **Any browser** | [30-second web check](https://karoptimus.com/) | nothing to install, nothing is uploaded |
 
 No account, no administrator rights. Free independent apps without a paid certificate make Windows and macOS ask once: [why, and what to press](docs/INSTALL.md#the-finished-app). Opening the app loads nothing. Your first tap on Karo fetches him, his voice and the microphone, each file compared with its SHA-256. After that: `0 bytes sent online`.
@@ -71,13 +71,13 @@ No account, no administrator rights. Free independent apps without a paid certif
 The 14 most important tests in one line on Linux. It leaves nothing behind ([Windows and macOS](docs/INSTALL.md#one-command)):
 
 ```bash
-uvx --from "karoptimus[linux] @ https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.0/karoptimus-2.0.0-py3-none-any.whl" karoptimus run --level l1
+uvx --from "karoptimus[linux] @ https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.2/karoptimus-2.0.2-py3-none-any.whl" karoptimus run --level l1
 ```
 
-Compare your downloads with [SHA256SUMS.txt](https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.0/SHA256SUMS.txt), in the folder where they are:
+Compare your downloads with [SHA256SUMS.txt](https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.2/SHA256SUMS.txt), in the folder where they are:
 
 ```bash
-curl -LO https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.0/SHA256SUMS.txt && sha256sum --check --ignore-missing SHA256SUMS.txt
+curl -LO https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.2/SHA256SUMS.txt && sha256sum --check --ignore-missing SHA256SUMS.txt
 ```
 
 All commands, the levels and the way from the source: [docs/COMMAND_LINE.md](docs/COMMAND_LINE.md).
@@ -105,6 +105,8 @@ Probes only measure. One small judge without a clock, files or chance compares t
 | [The approved spec](spec/MASTER_SPEC_MATRIX.md) | all 71 tests with their marks and planted faults |
 | [Many servers](docs/FLEET.md) | `karo fleet check`: one list, over SSH, a few per rack at once |
 | [Privacy](docs/PRIVACY.md) | what leaves your computer, and when. No report ever does |
+| [Terms of use](docs/TERMS.md) | no warranty, load at your own risk, and who answers for what an AI makes |
+| [Known issues](KNOWN_ISSUES.md) | small things that we know, and what they mean for you |
 
 ## Help grow the verified device library
 
@@ -120,5 +122,6 @@ If KarOptimus was useful to you, two small things help, and nothing asks for the
 <p align="center"><b>Source-Available · Free for Personal Use (PolyForm-Noncommercial-1.0.0)</b><br>
 Built by <a href="https://karoptimus.com/portfolio/">Karthikeyan Muthu</a></p>
 
-<p align="center"><sub>KarOptimus is a personal, non-commercial research project built in spare time on personal hardware. Every line of code is open to inspect, audit, and run free on personal devices. Commercial use is not granted. <a href="LICENSE">License</a> · <a href="NOTICE">Software by others</a> · <a href="CONTRIBUTING.md">Contributing</a><br>
-Karthikeyan designed it with AI help: the goal, the 71 tests, the planted faults and the marks. Claude, an AI, wrote the code from public sources.</sub></p>
+<p align="center"><sub>KarOptimus is a personal, non-commercial research project built in spare time on personal hardware. Every line of code is open to inspect, audit, and run free on personal devices. Commercial use is not granted. <a href="LICENSE">License</a> · <a href="NOTICE">Software by others</a> · <a href="docs/TERMS.md">Terms of use</a> · <a href="CONTRIBUTING.md">Contributing</a><br>
+Karthikeyan designed it with AI help: the goal, the 71 tests, the planted faults and the marks. Claude, an AI, wrote the code from public sources.<br>
+The names of companies, products and models belong to their owners and only say what KarOptimus works with. None of them has checked, approved or recommended it.</sub></p>

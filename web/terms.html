@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000000">
+<title>Terms of use of KarOptimus</title>
+<meta name="description" content="Free for personal use, as it is and without a warranty. What a check under load means for your hardware, and who answers for what an AI makes.">
+<link rel="canonical" href="https://karoptimus.com/terms.html">
+<meta property="og:title" content="Terms of use of KarOptimus">
+<meta property="og:description" content="Free for personal use, as it is and without a warranty. What a check under load means for your hardware, and who answers for what an AI makes.">
+<meta property="og:url" content="https://karoptimus.com/terms.html">
+<meta property="og:image" content="https://karoptimus.com/og-card.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="KarOptimus. Test your machine. Before you trust its AI. 71 tests, 4/4 fault-verified, private offline AI, for Linux, Windows and macOS">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://karoptimus.com/og-card.png">
+<link rel="icon" href="./favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
+<link rel="stylesheet" href="./css/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<!-- bar -->
+<header class="bar">
+  <nav aria-label="Main">
+    <a class="name" href="./"><img src="./favicon.svg" alt="" width="26" height="26"> <span>KarOptimus</span></a>
+    <a class="place home" href="./">Home</a>
+    <a class="place" href="./#how">How it works</a>
+    <a class="place" href="./#proof">Proof</a>
+    <a class="place" href="./portfolio/">Portfolio</a>
+    <a class="take" href="./#get">Download</a>
+  </nav>
+</header>
+<!-- end bar -->
+<main id="main">
+<article class="text">
+<!-- back -->
+<p class="back"><a href="./">← Back to KarOptimus</a></p>
+<!-- end back -->
+<!-- docs/TERMS.md -->
+<h1>Terms of use of KarOptimus</h1>
+<p>In force from January 2, 2027. They cover the KarOptimus app for Android, Linux, Windows and macOS, its command line <code>karoptimus</code> and <code>karo</code>, and the browser check on karoptimus.com. The same text is at <a href="https://karoptimus.com/terms.html">karoptimus.com/terms.html</a>.</p>
+<p><strong>In short: KarOptimus is free for personal use and comes as it is, without any warranty. A check under load works your hardware hard, and you decide whether to start it. What an AI on your device writes or draws can be wrong, and you are responsible for what you do with it.</strong></p>
+<p>KarOptimus is a source-available project by Karthikeyan Muthu. "We" means this project. What you may do with the code is in the <a href="https://github.com/TheMLEngineer/karoptimus/blob/main/LICENSE">PolyForm Noncommercial License 1.0.0</a>. Where these terms and that license differ about the code, the license counts.</p>
+<h2>As it is, without a warranty</h2>
+<p>KarOptimus is provided "AS IS", without warranty of any kind, express or implied. Nobody promises that it finds every fault, that its results are complete, or that it fits a certain purpose. As far as the law allows, we are not liable for any damage that comes from using it or from not being able to use it. That includes lost data, lost time and damaged hardware. Nothing here takes away a right that the law of your country gives you and that can't be given up.</p>
+<p>A result says what was measured, for how long and on which day. An OK is no promise for tomorrow, and it's no opinion of the maker of your hardware.</p>
+<h2>Tests under load are at your own risk</h2>
+<p>Most tests bring the processor, the graphics card, the memory or the drive to the limits they are rated for, as a game or a long render does. The long ones keep that up for an hour or more. KarOptimus watches the temperatures and stops early, but it can only watch what the device tells it.</p>
+<ul>
+<li>Hardware that is old, damaged, dusty, overclocked or badly cooled can fail under such a load. Start a check only if you accept that.</li>
+<li>Save your work first. Keep the vents free, and plug a laptop in.</li>
+<li>Run it only on devices that are yours, or whose owner has allowed it.</li>
+</ul>
+<h2>Many servers</h2>
+<p><code>karo fleet check</code> starts work on other machines. Whoever starts it is alone responsible for these points, before the first run:</p>
+<ul>
+<li>that they may log in to these servers over SSH and read their management controllers</li>
+<li>that the power strips (PDUs), the supply and the cooling of each rack carry the load of the nodes that work at once. <code>max_concurrent_per_rack</code> sets how many that are, and 4 is a cautious guess of ours and no measurement of your rack</li>
+<li>that it happens in a maintenance window, and that nobody else's work runs on these servers</li>
+</ul>
+<p><code>--read-only</code> reads every server and puts no load on any of them.</p>
+<h2>Not for anything that a life depends on</h2>
+<p>KarOptimus isn't made, tested or approved for medical devices, aircraft, vehicles, power plants, or any other system where a mistake can hurt somebody. Don't decide about such a system with it.</p>
+<h2>What an AI on your device makes</h2>
+<p>Karo and the models in AI Studio run on your own device. They were made by other people, and KarOptimus neither trained nor changed them. Every text, answer, code, picture and clip is made right there. We never see it.</p>
+<ul>
+<li>A model can be wrong and sound certain. Check what matters before you act on it. Nothing it says is medical, legal or financial advice.</li>
+<li>You are responsible for what you ask for, for what you do with the result, and for keeping to the law and to the rights of others.</li>
+<li>Models marked as unfiltered come without the usual refusals. They stay hidden until you switch them on.</li>
+</ul>
+<h2>The models and their licenses</h2>
+<p>We don't store or pass on any model. Your device fetches the file that you choose straight from Hugging Face, and its makers decide under which license. The name of that license stands beside the button, with a link to its text. By using a model you accept its license. Some of them forbid certain uses or business.</p>
+<p>The same goes for Karo's own language model, its voice and the ear for the microphone.</p>
+<h2>Names of others</h2>
+<p>NVIDIA, GeForce, RTX, AMD, Radeon, Intel, Apple, Mac, Google, Android, Windows, Open Compute Project, Hugging Face, Anthropic, Claude and the names of the models belong to their owners. They stand here only to say what KarOptimus was tried on, what it works with, or who made something. None of these companies and organizations has checked, approved or recommended KarOptimus, and it's not part of any of them. "OCPTV-compatible" means that its files follow the published format of the Open Compute Project. It's no certificate.</p>
+<h2>Privacy</h2>
+<p>What stays on your device and which connections there are is in the <a href="https://karoptimus.com/privacy.html">privacy policy</a>.</p>
+<h2>Changes and questions</h2>
+<p>If these terms change, the new date stands at the top, and the old versions stay in the <a href="https://github.com/TheMLEngineer/karoptimus/commits/main/docs/TERMS.md">history of this file</a>. Questions go to <a href="mailto:hello@karoptimus.com">hello@karoptimus.com</a>.</p>
+<!-- end docs/TERMS.md -->
+</article>
+</main>
+<!-- foot -->
+<footer class="foot">
+  <p><strong>Source-Available · Free for Personal Use (<a href="https://github.com/TheMLEngineer/karoptimus/blob/main/LICENSE">PolyForm-Noncommercial-1.0.0</a>).</strong> Every line of code is open to inspect, audit, and run free on personal devices. Commercial use is not granted.</p>
+  <p>This site sets no cookies, counts no visitors and loads nothing from other servers. The app makes one small request by default: it asks Cloudflare and Google for the time, to see whether your clock is right. <code>--offline</code> switches that off.</p>
+  <p class="links"><a href="./">← Back to KarOptimus</a> <a href="./privacy.html">Privacy</a> <a href="./terms.html">Terms of use</a> <a href="mailto:privacy@karoptimus.com">privacy@karoptimus.com</a> <a href="mailto:hello@karoptimus.com">hello@karoptimus.com</a> <a href="https://github.com/TheMLEngineer/karoptimus/issues/new?template=bug_report.md">Report a problem</a> <a href="./portfolio/">Portfolio ›</a></p>
+  <p>Built by Karthikeyan Muthu</p>
+</footer>
+<!-- end foot -->
+</body>
+</html>

@@ -102,7 +102,7 @@ class ModelCard(ft.Container):
             theme.meter(taken, f"Uses {one.needs_gb:.1f} of {free}" if fits else
                        f"Needs {one.wants_gb:.1f} GB · {free}",
                        theme.WARM if one.slow else theme.ACCENT)], spacing=14, tight=True),
-            ft.Column([theme.soft(f"{one.size_gb:.1f} GB · {one.licence}", 12),
+            ft.Column([theme.licensed(f"{one.size_gb:.1f} GB · ", one.licence, one.licence_page),
                        ft.Row([action], alignment=ft.MainAxisAlignment.END)], spacing=6, tight=True)],
             spacing=14, alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
             bgcolor=theme.RAISED, border_radius=theme.RADIUS, padding=20, opacity=0.72 if one.slow else 1, **more)

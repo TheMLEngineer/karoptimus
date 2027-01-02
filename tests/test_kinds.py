@@ -5,7 +5,7 @@ import json
 import pytest
 
 from karoptimus.engine import bundle, kinds, matcher
-from karoptimus.registry.models import installed_companions, installed_models
+from karoptimus.registry.models import installed_companions, installed_licenses, installed_models
 from karoptimus.report import html, visuals
 from karoptimus.shells import cli
 from tests.test_matcher import report, without_a_card
@@ -93,7 +93,8 @@ def test_the_guide_of_each_companion(capsys):
         assert one["guide"] in told and one["start"] in told and all(file["sha256"] in told for file in one["files"])
         for file in one["files"]:       # the command names the very files that were fetched, if it names any
             name = file["url"].rsplit("/", 1)[1]
-            assert name in one["start"] or one["engine"] in ("ComfyUI", "ACE-Step (Python)", "Kokoro (Python)")
+            assert name in one["start"] or one["engine"] in ("ComfyUI", "ACE-Step (Python)", "ONNX Runtime (Python)")
+        assert installed_licenses()[one["license"]] in told
 
 
 def test_an_unknown_guide_names_the_known_ones(capsys):

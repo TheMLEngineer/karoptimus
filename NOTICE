@@ -53,6 +53,9 @@ six                          MIT                     2010-2024 Benjamin Peterson
 No package under the GPL, LGPL or AGPL is imported or bundled. Some tests can call programs that you installed yourself,
 such as smartctl or fio. They run as programs of their own and are never part of KarOptimus.
 
+The file `ocptv.jsonl` in a report follows the format of the Open Compute Project, whose specification and schemas are at
+github.com/opencomputeproject/ocp-diag-core (MIT, 2022 Google LLC). None of its code is contained.
+
 With the first `Get` of a model for pictures, clips, recordings or the microphone, the desktop programs fetch a finished
 program of its makers, together with its license text: stable-diffusion.cpp (MIT, 2023 leejet) or whisper.cpp (MIT,
 2023-2026 the ggml authors). Neither is contained there. The Android app does contain whisper.cpp 1.9.6 with its ggml,
@@ -98,5 +101,8 @@ in karoptimus/karo/words_en.xz, under this license:
   THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
   (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
   OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+The names of companies, products and models belong to their owners. They only say what KarOptimus works with. None of
+them has checked, approved or recommended KarOptimus.
 
 No language model is contained. Each one that you download comes from its own publisher, under its own license.

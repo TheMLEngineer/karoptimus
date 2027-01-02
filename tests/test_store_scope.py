@@ -105,6 +105,14 @@ def test_the_rows_and_the_id_of_version_1_are_taken_over(tmp_path):
     assert (tmp_path / "pulse.db").read_bytes() == before
 
 
+def test_an_order_that_was_taken_back_does_not_end_the_writer(store):
+    """A stopped fleet takes its orders back. The next one must still be written."""
+    held = [store.add(row(f"run-{number}"), [SPEED]) for number in range(300)]
+    assert any([one.cancel() for one in held])
+    assert store.add(row("after"), [SPEED]).result(20) is None
+    assert len(store.runs()) == 301
+
+
 def test_who_writes_after_the_end_gets_a_new_writer(store):
     """The window may close the store while a fleet still reports. Nothing is lost, and nobody waits for ever."""
     told = []

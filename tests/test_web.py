@@ -20,8 +20,8 @@ import yaml
 
 import karoptimus
 from karoptimus.adapters.shared import models
+from karoptimus.engine import diagnostics, matcher, roofline
 from karoptimus.engine import judge as judging
-from karoptimus.engine import matcher, roofline
 from karoptimus.registry.load import installed
 from karoptimus.registry.models import installed_models, shape
 from karoptimus.schemas.load import check
@@ -107,7 +107,8 @@ def test_the_style_loads_nothing():
 
 def test_links_lead_somewhere_and_foreign_ones_only_to_known_places():
     known = ("https://github.com/TheMLEngineer/karoptimus", "https://docs.github.com/en/site-policy/",
-             "https://karoptimus.com/privacy.html", "mailto:hello@karoptimus.com", "mailto:privacy@karoptimus.com",
+             "https://karoptimus.com/privacy.html", "https://karoptimus.com/terms.html",
+             "mailto:hello@karoptimus.com", "mailto:privacy@karoptimus.com",
              "./portfolio/")        # the page about the person who made this lives in the repository of the site
     for page in PAGES:
         for link in Seen(page).all("a"):
@@ -248,14 +249,63 @@ def test_nobody_panics_at_the_first_launch():
 def test_the_rules_for_servers_are_the_same_for_every_host():
     """_headers is for Cloudflare Pages and Netlify, vercel.json for Vercel. Neither may be weaker than it says."""
     lines = (WEB / "_headers").read_text(encoding="utf-8").splitlines()
-    told = dict(line.strip().split(": ", 1) for line in lines if line.startswith("  "))
-    (rule,) = json.loads((WEB / "vercel.json").read_text(encoding="utf-8"))["headers"]
+    place = lines.index("/sample-report.html")
+    told, sample = (dict(line.strip().split(": ", 1) for line in part if line.startswith("  ") and "!" not in line)
+                    for part in (lines[:place], lines[place:]))
+    rule, other = json.loads((WEB / "vercel.json").read_text(encoding="utf-8"))["headers"]
     assert {one["key"]: one["value"] for one in rule["headers"]} == told and "/*" in lines
+    assert {one["key"]: one["value"] for one in other["headers"]} == told | sample
+    # Only the sample report may carry its own style, because it's one file. In exchange it may not run anything.
+    assert "  ! Content-Security-Policy" in lines[place:] and sample.keys() == {"Content-Security-Policy"}
+    assert "script" not in sample["Content-Security-Policy"]
+    assert "default-src 'none'" in sample["Content-Security-Policy"]
+    assert not re.match(rule["source"] + "$", "/sample-report.html")
+    assert re.match(other["source"] + "$", "/sample-report.html")
+    assert all(re.match(rule["source"] + "$", page) for page in ("/", "/terms.html", "/js/check.js"))
     rules = dict(part.strip().split(" ", 1) for part in told["Content-Security-Policy"].split(";"))
     for name in ("default-src", "connect-src", "base-uri", "form-action", "frame-ancestors"):
         assert rules[name] == "'none'"
     assert "'unsafe-inline'" not in rules["script-src"] and "http" not in told["Content-Security-Policy"]
     assert told["X-Content-Type-Options"] == "nosniff" and told["Referrer-Policy"] == "no-referrer"
+    assert rules["style-src"] == "'self'" and told["X-Frame-Options"] == "DENY"
+    assert told["Strict-Transport-Security"] == "max-age=63072000; includeSubDomains; preload"
+    assert all(f"{one}=()" in told["Permissions-Policy"] for one in ("camera", "microphone", "geolocation"))
+
+
+def test_the_terms_say_what_they_have_to():
+    """Somebody may have read them only here, so each point has to be there, and every door has to lead to them."""
+    terms, page = ((place).read_text(encoding="utf-8") for place in (ROOT / "docs/TERMS.md", WEB / "terms.html"))
+    for words in ('"AS IS", without warranty of any kind', "at your own risk", "overclocked or badly cooled",
+                  "power strips (PDUs)", "over SSH", "management controllers", "maintenance window",
+                  "medical devices, aircraft, vehicles", "You are responsible", "straight from Hugging Face",
+                  "None of these companies and organizations has checked, approved or recommended KarOptimus",
+                  "OCPTV-compatible"):
+        assert words in terms and unescape(words) in unescape(re.sub(r"<[^>]+>", "", page)), words
+    assert 'href="./terms.html"' in (WEB / "index.html").read_text(encoding="utf-8")
+    assert "docs/TERMS.md" in (ROOT / "README.md").read_text(encoding="utf-8")
+    assert diagnostics.TERMS == "https://karoptimus.com/terms.html"
+
+
+def test_nothing_of_ours_claims_to_be_recommended_by_somebody():
+    never = re.compile(r"(?i)\b(?:endorsed|certified|approved|recommended|reviewed|official(?:ly)?) "
+                       r"(?:\w+ )?(?:by|partner of) (?:apple|google|nvidia|amd|intel|anthropic|microsoft|"
+                       r"(?:the )?open compute)")
+    for path in (*TEXTS, ROOT / "README.md", ROOT / "NOTICE", *(ROOT / "docs").rglob("*.md"),
+                 *(ROOT / "karoptimus/shells").rglob("*.py")):
+        assert not never.search(path.read_text(encoding="utf-8")), path
+
+
+def test_every_json_of_a_stranger_goes_through_one_door():
+    """`plain_json` leaves out the names that could change how all objects of the page behave."""
+    code = {path.name: path.read_text(encoding="utf-8") for path in SCRIPTS if path.name != "generated.js"}
+    assert sum(text.count("JSON.parse(") for text in code.values()) == 1 and "NEVER.has(name)" in code["ocptv.js"]
+    assert '["__proto__", "constructor", "prototype"]' in code["ocptv.js"] and "plain_json(text)" in code["viewer.js"]
+
+
+def test_every_action_of_github_is_pinned_to_one_commit():
+    for path in (ROOT / ".github/workflows").glob("*.yml"):
+        for name in re.findall(r"uses: (?!\./)(\S+)", path.read_text(encoding="utf-8")):
+            assert re.fullmatch(r"actions/[\w-]+@[0-9a-f]{40}", name), f"{path.name}: {name}"
 
 
 def test_no_private_word_and_no_word_we_never_say():
@@ -274,13 +324,15 @@ def test_no_private_word_and_no_word_we_never_say():
 
 def test_the_generated_parts_are_fresh():
     assert (WEB / "js/generated.js").read_text(encoding="utf-8") == build_web.content()
-    assert (WEB / "privacy.html").read_text(encoding="utf-8") == build_web.privacy()
+    for name in ("privacy", "terms"):
+        assert (WEB / f"{name}.html").read_text(encoding="utf-8") == build_web.legal(name)
     assert (WEB / "index.html").read_text(encoding="utf-8") == build_web.front()
 
 
 def test_the_same_bar_stands_on_every_page():
     """One sign of the page that is open, the K that leads home, and no second way to write it."""
-    here = {"index.html": site_frame.FRONT, "privacy.html": site_frame.OTHER, "sample-report.html": site_frame.SAMPLE}
+    here = {"index.html": site_frame.FRONT, "privacy.html": site_frame.OTHER, "terms.html": site_frame.OTHER,
+            "sample-report.html": site_frame.SAMPLE}
     for name, page in here.items():
         text = (WEB / name).read_text(encoding="utf-8")
         sign = site_frame.sign() if page == site_frame.SAMPLE else ""

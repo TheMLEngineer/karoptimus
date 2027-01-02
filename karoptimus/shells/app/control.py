@@ -23,7 +23,6 @@ from karoptimus.engine import bundle, diagnostics, glance, matcher, measured, sc
 from karoptimus.engine.diagnostics import engine_is_here, install_line  # noqa: F401 (the window takes them here)
 from karoptimus.engine.gpu_lease import IDLE_S, ROUTER, CardNotFree
 from karoptimus.engine.history import DATABASE, History, default_path
-from karoptimus.engine.recorder import Filter
 from karoptimus.karo import persona, session, teacher, voice
 from karoptimus.karo.egress import ZeroEgressViolationError
 from karoptimus.karo.worker import WorkerDied, WorkerError
@@ -125,7 +124,7 @@ class Control:
         self.library = library(self._models, speeds, self.mail.put, place / "own_models.json", metered=self._metered)
         self.session = Session(self.library)
         self.store = Store(place / DATABASE, machine_id or History(place / DATABASE).machine_id)
-        self.log = Log(place / "session.jsonl", Filter([]).text)
+        self.log = Log(place / "session.jsonl", diagnostics.scrubbed)
         self.log.write("start", version=__version__, system=here.NAME)
         self.desk = desk(self._models, place / "made", speeds, self._taken, resting=self.session.ai)
         self.thread = Thread()
@@ -603,9 +602,7 @@ class Control:
 
     def open(self, path: Path) -> None:
         """Only a bundle that replays is shown. BundleError says why not."""
-        if path.stat().st_size > bundle.MAX_BYTES:
-            raise bundle.BundleError("larger than 200 MB")
-        opened = bundle.replay(path.read_bytes())
+        opened = bundle.opened(path, lambda: self.store.local_machine_id)
         if opened.difference is not None:
             raise bundle.BundleError(f"this bundle doesn't replay: {opened.difference}")
         state = self.state
@@ -784,7 +781,7 @@ class Control:
         files = sorted(self._folder.glob("*.zip"), key=lambda path: path.stat().st_mtime, reverse=True)
         for path in files:
             with contextlib.suppress(OSError, ValueError):      # one that was cut off. The one before may be whole
-                opened = await asyncio.to_thread(lambda path=path: bundle.replay(path.read_bytes()))
+                opened = await asyncio.to_thread(bundle.opened, path, lambda: self.store.local_machine_id)
                 if opened.report["run"]["level"] not in WHOLE and self.state.opened:
                     continue
                 if self.state.mine is None and not self.state.showing and not self.state.working:

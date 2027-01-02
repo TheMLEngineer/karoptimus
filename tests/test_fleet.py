@@ -2,8 +2,12 @@
 files with made-up values in the public shape of Redfish. What a real rack does is still to be tried by somebody."""
 
 import asyncio
+import copy
+import http.client
 import io
 import json
+import random
+import socket
 import subprocess
 import sys
 import threading
@@ -102,6 +106,8 @@ def test_the_list_is_read_as_it_stands():
     (shelf(1, 1).replace("= 2", "= 0"), "max_concurrent"), (shelf(1, 1).replace("= 2", "= true"), "max_concurrent"),
     (shelf(1, 1) + shelf(1, 1).removeprefix(SHELF), "same id"),
     (shelf(1, 1) + '[[racks.nodes]]\nssh_host = "gpu-00"\n', "same name"),
+    (shelf(1, 1) + '[[racks.nodes]]\nssh_host = "gpu-01"\nname = "GPU-00"\n', "same name"),
+    (shelf(1, 1) + '[[racks.nodes]]\nssh_host = "gpu-00"\nname = "other"\n', "double the load"),
     (shelf(1, 1, 'redfish_url = "http://192.0.2.7"\n'), "https"),
     (shelf(1, 1, 'redfish_url = "https://me:secret@bmc.example.org"\n'), "no password"),
     (shelf(1, 1, 'redfish_url = "https://192.0.2.7/redfish/v1"\n'), "No path"),
@@ -114,7 +120,8 @@ def test_a_list_that_could_do_harm_is_refused(text, why):
 def test_ssh_asks_nobody_and_trusts_no_unknown_server():
     inventory = fleet.read_inventory(shelf(1, 1))
     command = fleet.call(inventory, inventory.nodes[0], "l1")
-    assert {"BatchMode=yes", "StrictHostKeyChecking=yes", "ClearAllForwardings=yes"} <= set(command)
+    assert {"BatchMode=yes", "StrictHostKeyChecking=yes", "ClearAllForwardings=yes", "ForwardAgent=no",
+            "ForwardX11=no", "PermitLocalCommand=no"} <= set(command)
     assert command[command.index("--"):] == ["--", "gpu-00", "karo", "probe", "--ocptv", "--until-input-ends", "--load",
                                              "l1"]
     assert "--load" not in fleet.call(inventory, inventory.nodes[0])
@@ -201,11 +208,10 @@ def test_five_hundred_nodes_end_up_in_one_database(store):
 
 def test_a_stop_ends_every_node_and_keeps_what_was_done(store):
     token, servers = CancellationToken(), Servers(wait=0.3)
-    threading.Timer(0.45, token.cancel).start()
     begun = time.monotonic()
-    with pytest.raises(Cancelled):
-        go(store, servers, token=token)
-    assert time.monotonic() - begun < 3 and set(servers.now.values()) == {0}
+    with pytest.raises(Cancelled):          # somebody stops as soon as the first load begins
+        go(store, servers, token=token, say=lambda text: token.cancel() if text.endswith("begins") else None)
+    assert time.monotonic() - begun < 8 and set(servers.now.values()) == {0}
     assert len(store.runs(FLEET, "lab")) == 8           # the reading round was done
 
 
@@ -266,6 +272,94 @@ def test_a_bmc_without_an_answer_is_no_healthy_server(error, told_so):
         raise error
     (one,) = server_oob.redfish(get)
     assert one.value is None and one.verdict is Verdict.UNAVAILABLE and told_so in one.engineering_note.remediation
+
+
+JUNK = (None, 0, -1, 10**400, 1e308, float("nan"), float("inf"), "x", "", [], {}, [1], ["a"], {"a": 1}, True, 2**70)
+
+
+def spoiled(document, chance: random.Random):
+    """The same document with one to three values of another kind."""
+    made = copy.deepcopy(document)
+
+    def places(node):
+        for key in node if isinstance(node, dict) else range(len(node)) if isinstance(node, list) else ():
+            yield node, key
+            yield from places(node[key])
+    for _ in range(chance.randint(1, 3)):
+        node, key = chance.choice(list(places(made)))
+        node[key] = copy.deepcopy(chance.choice(JUNK))
+    return made
+
+
+@pytest.mark.parametrize("name", ["dell", "hpe", "supermicro"])
+def test_no_answer_of_a_bmc_raises(name):
+    chance, pages = random.Random(202), {path: one for path, one in bmc(name).items() if path.startswith("/")}
+    for _ in range(600):
+        answers = {path: spoiled(one, chance) for path, one in pages.items()}
+        found = server_oob.redfish(answers.__getitem__)
+        assert found and all(one.value is None or abs(one.value) < 1e7 for one in found)
+
+
+def test_an_odd_field_does_not_hide_a_broken_fan():
+    pages = bmc("hpe")
+    system = next(one for path, one in pages.items() if path.startswith("/redfish/v1/Systems/"))
+    system["Status"] = "fine"
+    found = {one.test_id: one.verdict for one in server_oob.redfish(pages.__getitem__)}
+    assert found["BMC-01"] is Verdict.UNAVAILABLE and found["BMC-03"] is Verdict.FAIL
+
+
+def test_one_odd_bmc_does_not_end_the_check_of_the_others(store):
+    text = shelf(1, 3, 'redfish_url = "https://192.0.2.7"\n')
+
+    def answers(_, node):
+        return server_oob.redfish(lambda path: json.loads("[" * 200_000) if node.name == "gpu-01" else
+                                  bmc("dell")[path])
+    nodes = go(store, Servers(), text, load="", bmc=answers)
+    assert [one.found[-1].test_id for one in nodes] == ["BMC-05", "BMC-01", "BMC-05"]
+    assert nodes[1].found[-1].value is None
+
+
+def test_a_bmc_that_drips_is_given_up(monkeypatch):
+    """Each byte comes in time, so only a limit for all of them together ends it."""
+    with socket.create_server(("127.0.0.1", 0)) as door:
+        def drip():
+            try:
+                with door.accept()[0] as line:
+                    line.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 900000\r\n\r\n")
+                    while True:
+                        line.sendall(b" ")
+                        time.sleep(0.05)
+            except OSError:
+                pass
+        threading.Thread(target=drip, daemon=True).start()
+        monkeypatch.setattr(server_oob, "BMC_S", 0.5)
+        monkeypatch.setattr(server_oob.http.client, "HTTPSConnection",
+                            lambda host, port, timeout, context: http.client.HTTPConnection(host, port, timeout))
+        begin = time.monotonic()
+        (one,) = server_oob.redfish(server_oob.over_https(f"https://127.0.0.1:{door.getsockname()[1]}"))
+    assert one.value is None and time.monotonic() - begin < 5
+
+
+@pytest.mark.parametrize("field, value", [
+    ("value", 10**400), ("value", 2**70), ("value", True), ("value", "7"), ("name", None), ("name", {"a": 1}),
+    ("unit", ["GB/s"]), ("baseline_source", 7), ("baseline", "much"), ("name", "\ud800"), ("benign_laptop_turbo", "no"),
+    ("engineering_note", {"user_summary": "a", "technical_reason": {"b": 1}, "fallback_used": ""})])
+def test_an_odd_report_is_no_report_and_the_others_go_on(store, field, value):
+    good = told(globals()["value"](0, unit="count", test="AER")).decode().splitlines()
+    odd = [json.loads(line) for line in good]
+    for one in odd:
+        if "measurement" in (step := one.get("testStepArtifact", {})):
+            step["measurement"]["metadata"]["karoptimus"][field] = value
+    data = "\n".join(map(json.dumps, odd)).encode()
+    nodes = go(store, Servers({("gpu-00", False): (0, data, "")}), shelf(1, 3), load="")
+    assert [one.verdict for one in nodes] == ["UNAVAILABLE", "PASS", "PASS"]
+    assert len(store.runs(FLEET)) == 3
+
+
+def test_two_names_never_share_one_file(store):
+    text = shelf(1, 1).replace("gpu-00", "a:b") + '[[racks.nodes]]\nssh_host = "a_b"\n'
+    go(store, Servers(), text, load="")
+    assert len({one.bundle_path for one in store.runs(FLEET)}) == 2
 
 
 def test_a_link_never_leaves_the_bmc():

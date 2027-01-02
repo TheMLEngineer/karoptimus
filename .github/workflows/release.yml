@@ -27,12 +27,12 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7       # for the notes of this version, docs/releases/
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1, for the notes of this version, docs/releases/
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           name: packages
           path: packages
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           pattern: desktop-*
           path: apps
@@ -66,7 +66,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - run: curl -fsSLO "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/${{ matrix.file }}"
         shell: bash
       - if: ${{ runner.os != 'Windows' }}

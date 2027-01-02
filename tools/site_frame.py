@@ -45,7 +45,8 @@ def foot(page: str, home: str = "./") -> str:
         "  <p>This site sets no cookies, counts no visitors and loads nothing from other servers. The app makes one "
         "small request by default: it asks Cloudflare and Google for the time, to see whether your clock is right. "
         "<code>--offline</code> switches that off.</p>",
-        f'  <p class="links">{away}<a href="{home}privacy.html">Privacy</a> {mails} '
+        f'  <p class="links">{away}<a href="{home}privacy.html">Privacy</a> '
+        f'<a href="{home}terms.html">Terms of use</a> {mails} '
         f'<a href="{SOURCE}/issues/new?template=bug_report.md">Report a problem</a> '
         f'<a href="{home}portfolio/">Portfolio ›</a></p>',
         "  <p>Built by Karthikeyan Muthu</p>",

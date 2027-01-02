@@ -1,5 +1,5 @@
 // Opens reports from the visitor's own disk, chosen or dropped. The files are read by this page and go nowhere.
-import { read_ocptv } from "./ocptv.js";
+import { plain_json, read_ocptv } from "./ocptv.js";
 import { el, fill, measurements_table, run_box, tests_table, verdict_box } from "./show.js";
 
 const MOST_FILES = 200;
@@ -10,7 +10,7 @@ function parts_of(name, text) {
     const run = read_ocptv(text);
     return [run_box(run), measurements_table(run)];
   }
-  const report = JSON.parse(text);
+  const report = plain_json(text);
   if (report?.schema_version !== "1.0" || !Array.isArray(report.tests) || !report.verdict || !report.detector_proof?.faults) {
     throw new Error("it isn't a report of KarOptimus");
   }

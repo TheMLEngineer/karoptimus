@@ -15,7 +15,7 @@ from pathlib import Path
 from karoptimus.engine import kinds, matcher, spill
 from karoptimus.engine.gguf_meta import read_header
 from karoptimus.karo import voice
-from karoptimus.registry.models import comfortable, installed_companions, installed_models, shape
+from karoptimus.registry.models import comfortable, installed_companions, installed_models, license_page, shape
 from karoptimus.runtime import atomic
 from karoptimus.runtime.room import enough_for, room
 from karoptimus.runtimes import dictation, manager
@@ -65,6 +65,7 @@ class Offered:
     free_gb: float
     licence: str
     size_gb: float                  # to fetch
+    licence_page: str               # where it can be read
     unfiltered: bool = False
     others: tuple[str, ...] = ()    # the other things that it can do
     slow: bool = False              # it stands under "May run slowly on your machine"
@@ -286,7 +287,7 @@ class Library:
                                          else spill.LATER)
         return Offered(one["model"], title_of(entry), kind, kinds.BEST_FOR[kind], told, kinds.needs_gb(one),
                        found["fast_memory_free_gb"],
-                       entry["license"], size_of(entry) / 1e9, bool(one.get("unfiltered")),
+                       entry["license"], size_of(entry) / 1e9, license_page(entry), bool(one.get("unfiltered")),
                        tuple(kinds.BY_KEY[key].title for key in one.get("kinds", ()) if key != kind),
                        slow is not None, slow[1] if slow else "", not found.get("free_known", True))
 
@@ -337,7 +338,8 @@ class Library:
         smooth = comfortable(entry, ram_gb, vram_gb)
         return Offered(entry["id"], title_of(entry), kind, kinds.BEST_FOR[kind],
                        self.speeds.told(entry["id"], kind) or spill.LATER, entry["vram_est_mb"] / 1000,
-                       vram_gb or ram_gb or 0.0, entry["license"], size_of(entry) / 1e9, bool(entry.get("unfiltered")),
+                       vram_gb or ram_gb or 0.0, entry["license"], size_of(entry) / 1e9, license_page(entry),
+                       bool(entry.get("unfiltered")),
                        slow=not smooth, about=True, wants=needs_told(entry))
 
     def shelf(self, found: dict | None, chosen: str = ALL, where: spill.Here | None = None,

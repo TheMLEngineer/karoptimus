@@ -17,10 +17,19 @@ ISSUES = "https://github.com/TheMLEngineer/karoptimus/issues/new"
 REPORT_BUG, SHARE_HARDWARE = f"{ISSUES}?template=bug_report.md", f"{ISSUES}?template=hardware_report.md"
 REPOSITORY = "https://github.com/TheMLEngineer/karoptimus"
 PRIVACY, MAIL = "https://karoptimus.com/privacy.html", "hello@karoptimus.com"
+TERMS = "https://karoptimus.com/terms.html"
 RELEASE = "https://github.com/TheMLEngineer/karoptimus/releases/download/v{0}/karoptimus-{0}-py3-none-any.whl"
 OURS = ("karoptimus",)
 MOST_STEPS, MOST_WORDS = 8, 300
-_MORE = (re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"), re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b"),
+_MORE = (re.compile(r"(?s)-----BEGIN [A-Z ]*KEY-----.*?(?:-----END [A-Z ]*KEY-----|\Z)"),
+         re.compile(r"\b(?:ssh|ecdsa|sk-ssh|sk-ecdsa)-[\w@.-]+\s+AAAA\S*|\b(?:SHA256|MD5):[\w+/=:]{20,}"),
+         re.compile(r"(?i)\b(?:bearer|basic)\s+[\w.~+/=-]{8,}"),
+         re.compile(r"(?i)\b[\w-]*(?:password|passwd|passphrase|secret|token|api[_-]?key|authorization)[\"']?\s*[:=]\s*"
+                    r"(?:\"[^\"]*\"|'[^']*'|\S+)"),
+         re.compile(r"(?i)\b(?:hostname|connect to host)\s+\S+"),
+         re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)*"),
+         re.compile(r"(?i)(?<![\w:])[0-9a-f]{0,4}::[0-9a-f:]*[0-9a-f](?!\w)"),
+         re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b"),
          re.compile(r"(?i)(?<![\w:])(?:[0-9a-f]{0,4}:){3,7}[0-9a-f]{0,4}(?![\w:])"),
          re.compile(r"(?i)\b\w+://\S+"), re.compile(r"(?i)\b[0-9a-f]{16,}\b"))
 

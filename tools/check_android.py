@@ -90,6 +90,12 @@ def check_manifest(told: str) -> list[str]:
     return wrong + [f"doesn't ask for {name}" for name in sorted(PERMISSIONS - asked)]
 
 
+def check_encryption(told: str) -> list[str]:
+    """`told` is what `aapt2 dump xmltree` says. The setting has to be there in words, not only as what is usual."""
+    return [] if re.search(r"usesCleartextTraffic\(0x[0-9a-f]+\)=false", told) else [
+        "the manifest doesn't forbid connections without encryption (usesCleartextTraffic)"]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.partition("\n")[0])
     parser.add_argument("files", nargs="+", type=Path)
@@ -99,9 +105,10 @@ def main() -> int:
         data, is_apk = path.read_bytes(), path.suffix == ".apk"
         count, wrong = check_libraries(data, is_apk)
         if is_apk and asked.aapt2:
-            told = subprocess.run([asked.aapt2, "dump", "badging", str(path)], capture_output=True, text=True,
-                                  encoding="utf-8", check=True, shell=False).stdout
-            wrong += check_manifest(told)
+            for check, words in ((check_manifest, ["badging"]),
+                                 (check_encryption, ["xmltree", "--file", "AndroidManifest.xml"])):
+                wrong += check(subprocess.run([asked.aapt2, "dump", *words, str(path)], capture_output=True, text=True,
+                                              encoding="utf-8", check=True, shell=False).stdout)
         print(f"{path.name}: {len(data) / 1e6:.1f} MB, {count} native libraries, "
               + (f"{len(wrong)} things are wrong" if wrong else "all made for pages of 16 KB"))
         print("".join(f"  {line}\n" for line in wrong), end="")

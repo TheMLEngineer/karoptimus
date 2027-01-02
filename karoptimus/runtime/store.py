@@ -96,6 +96,9 @@ class Store:
         file = None
         while (order := orders.get()) is not None:
             row, measurements, done = order
+            # From here on nobody can take the order back. Who did so before still gets it written, but isn't told:
+            # an answer to somebody who is gone would end this thread, and with it every later order.
+            told = done.set_running_or_notify_cancel()
             try:
                 file = file or self._open()
                 with file:
@@ -105,9 +108,11 @@ class Store:
                         (row.run_id, one.test_id, one.subsystem, one.name, one.value, one.unit, one.verdict.value,
                          one.provenance.value, one.engineering_note and json.dumps(asdict(one.engineering_note)))
                         for one in measurements])
-                done.set_result(None)
+                if told:
+                    done.set_result(None)
             except Exception as error:      # told to the one who asked. The next node still gets its turn
-                done.set_exception(error)
+                if told:
+                    done.set_exception(error)
         if file:
             file.close()
 

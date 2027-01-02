@@ -6,8 +6,11 @@ import threading
 import time
 
 import pytest
+from test_gui_state import demo, window  # noqa: F401
+from test_phone_window import app  # noqa: F401
 
 from karoptimus.contracts.types import Mode
+from karoptimus.engine import diagnostics
 from karoptimus.engine.recorder import REMOVED, Filter
 from karoptimus.runtime import metered, session
 from karoptimus.runtime.cancel import CancellationToken
@@ -140,6 +143,27 @@ def test_the_log_holds_no_name_and_no_path(tmp_path):
     log.write("error", told="Dana can't open /srv/dana/secret.txt on aa:bb:cc:dd:ee:ff", code=4)
     line = json.loads(log.last())
     assert "dana" not in log.last().lower() and REMOVED in line["told"] and line["code"] == 4
+
+
+@pytest.mark.parametrize("words, secret", [
+    ("192.0.2.77", "192"), ("2001:db8::17", "db8"), ("fe80::1", "fe80"), ("2001:db8:0:0:0:0:0:17", "db8"),
+    ("probe@gpu-07", "gpu"), ("someone@example.org", "example"), ("https://bmc.example.org/redfish", "bmc"),
+    ("password=hunter2", "hunter2"), ('KARO_REDFISH_PASSWORD: "two words"', "two"), ("api_key = abc123", "abc"),
+    ("Authorization: Basic cHJvYmU6aHVudGVyMg==", "cHJ"), ("Bearer abcdefgh12345678", "abcd"),
+    ("hostname gpu-07.example.org", "gpu"), ("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAbc", "AAAA"),
+    ("SHA256:0123456789abcdefghijklmnopqrstuvwxyzABCDEFG", "0123"),
+    ("-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXk\n-----END OPENSSH PRIVATE KEY-----", "b3Bl")])
+def test_the_log_of_the_app_holds_no_address_and_no_secret(tmp_path, app, words, secret):  # noqa: F811
+    log = Log(tmp_path / "its_own.jsonl", app.control.log._clean)
+    log.write("error", told=f"it broke at {words} in the end")
+    told = json.loads(log.last())["told"]
+    assert secret not in told and told.startswith("it broke at") and told.endswith("in the end")
+
+
+@pytest.mark.parametrize("words", ["std::bad_alloc in step 3 of 12", "CUDA 12.8 at 14:03:22", "gemma-4-12b-it-q4_0",
+                                   "used 512 tokens = 3 %"])
+def test_the_log_keeps_what_an_engineer_needs(words):
+    assert diagnostics.scrubbed(words) == words
 
 
 def test_the_log_stays_small_and_hands_out_the_last_fifty_lines(tmp_path):

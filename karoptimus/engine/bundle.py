@@ -10,6 +10,7 @@ import struct
 import uuid
 import zipfile
 import zlib
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -46,6 +47,7 @@ ALWAYS_A_NUMBER = ("1", "2", "3", "4")
 # These offered nothing if their silent estimate was low. Since registry 7 the measured limit has the last word.
 CHOSEN_BY_ESTIMATE = ("5", "6")
 MAX_BYTES = 200_000_000
+STRANGE_BYTES = 50_000_000  # for a report from elsewhere. Only an own run of many hours gets larger
 GZIP_FROM = 1_000_000    # from this many bytes on, the telemetry is packed with gzip, and never below
 _GZIP_HEAD = b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\xff"    # no name, no time, no system: always these ten bytes
 # The lines about memory end with the programs that hold it: "also on the card: some-game 2.3 GB, a-browser 0.4 GB".
@@ -100,22 +102,26 @@ def gunzip_bytes(data: bytes, limit: int) -> bytes:
     except zlib.error as error:
         raise BundleError(f"damaged gzip: {error}") from None
     if len(text) > limit:
-        raise BundleError("more than 200 MB unpacked")
+        raise _too_large(limit)
     if not unpacker.eof or unpacker.unused_data != struct.pack("<II", zlib.crc32(text), len(text) & 0xFFFFFFFF):
         raise BundleError("the packed telemetry is cut off, damaged, or followed by other bytes")
     return text
 
 
-def _telemetry(files: dict[str, bytes]) -> bytes:
+def _too_large(limit: int) -> BundleError:
+    return BundleError(f"more than {50 if limit == STRANGE_BYTES else 200} MB unpacked")
+
+
+def _telemetry(files: dict[str, bytes], most: int | None = None) -> bytes:
     """The telemetry as text. Small runs keep it readable, large ones pack it, and nothing in between is allowed."""
     if TELEMETRY in files:
         text = files[TELEMETRY]
     else:
-        text = gunzip_bytes(files[TELEMETRY_GZ], MAX_BYTES)
+        text = gunzip_bytes(files[TELEMETRY_GZ], most or MAX_BYTES)
     if (len(text) >= GZIP_FROM) != (TELEMETRY_GZ in files):
         raise BundleError(f"telemetry is packed from {GZIP_FROM} bytes on, and only then")
-    if len(text) + sum(len(data) for name, data in files.items() if name != TELEMETRY) > MAX_BYTES:
-        raise BundleError("more than 200 MB unpacked")
+    if len(text) + sum(len(data) for name, data in files.items() if name != TELEMETRY) > (most or MAX_BYTES):
+        raise _too_large(most or MAX_BYTES)
     return text
 
 
@@ -262,10 +268,11 @@ def _open_format(files: dict[str, bytes], report: dict, catalog: dict, platform:
     return made | {SUMS: "".join(f"{sha256(told[name])}  {name}\n" for name in sorted(told)).encode()}
 
 
-def _unpack(data: bytes) -> dict[str, bytes]:
+def _unpack(data: bytes, most: int | None = None) -> dict[str, bytes]:
     """Reads the zip in memory. Everything unusual is refused before its content is touched."""
-    if len(data) > MAX_BYTES:
-        raise BundleError("larger than 200 MB")
+    most = most or MAX_BYTES
+    if len(data) > most:
+        raise _too_large(most)
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             entries = archive.infolist()
@@ -280,8 +287,8 @@ def _unpack(data: bytes) -> dict[str, bytes]:
                 raise BundleError(f"missing or doubled in the bundle: {', '.join(sorted(wanted ^ set(names)))}")
             if any(entry.compress_type != zipfile.ZIP_STORED for entry in entries):
                 raise BundleError("compressed content, but a bundle is never compressed")
-            if sum(entry.file_size for entry in entries) > MAX_BYTES:
-                raise BundleError("more than 200 MB unpacked")
+            if sum(entry.file_size for entry in entries) > most:
+                raise _too_large(most)
             return {entry.filename: archive.read(entry) for entry in entries}
     except BundleError:
         raise
@@ -305,13 +312,39 @@ def _check_hashes(data: bytes, files: dict[str, bytes]) -> None:
         raise BundleError("the zip holds bytes that don't belong to its files")
 
 
-def replay(data: bytes) -> Replay:
+def _whose(data: bytes) -> str:
+    """The random ID of the machine that made it. Reports from before version 2.0.0 have none."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            if archive.getinfo(MACHINE_ID).file_size < 200:
+                return archive.read(MACHINE_ID).decode().strip()
+    except (KeyError, UnicodeDecodeError, *_ZIP_ERRORS):
+        pass
+    return ""
+
+
+def opened(path: Path, own_id: Callable[[], str]) -> Replay:
+    """A report that somebody has chosen. One from a stranger may be a trap that fills the memory, so it gets less room
+    than an own run. `own_id` is only asked about a large one."""
+    if path.stat().st_size > MAX_BYTES:
+        raise _too_large(MAX_BYTES)
+    data = path.read_bytes()
+    try:
+        return replay(data, STRANGE_BYTES)
+    except BundleError as error:
+        if str(error) != str(_too_large(STRANGE_BYTES)) or not (maker := _whose(data)) or maker != own_id():
+            raise
+    return replay(data)
+
+
+def replay(data: bytes, most: int | None = None) -> Replay:
     """Checks every hash, judges the measurements again with the bundle's own catalog, and compares."""
-    files = _unpack(data)
+    files = _unpack(data, most)
     try:
         _check_hashes(data, files)
         catalog = read_catalog(files[CATALOG])
-        lines, telemetry = read_lines("measurement", files[MEASUREMENTS]), read_lines("telemetry", _telemetry(files))
+        lines, telemetry = read_lines("measurement", files[MEASUREMENTS]), read_lines("telemetry",
+                                                                                            _telemetry(files, most))
         if len({line["run_id"] for line in [*lines, *telemetry]}) != 1:
             raise BundleError("the lines belong to more than one run")
         report, stored = read_json(files[REPORT]), read_json(files[VERDICT])

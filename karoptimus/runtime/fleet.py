@@ -30,7 +30,10 @@ COMMAND = re.compile(r"(~/)?[A-Za-z0-9_./-]{1,200}")
 KEYS = {"fleet": {"fleet_id", "max_concurrent_per_rack", "command", "redfish_ca", "racks"}, "rack": {"id", "nodes"},
         "node": {"name", "ssh_host", "ssh_user", "redfish_url"}}
 SSH = ("ssh", "-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=10",
-       "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4", "-o", "ClearAllForwardings=yes")
+       "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4", "-o", "ClearAllForwardings=yes",
+       # Whatever the person's own settings say: a server that somebody has taken over must not get hold of their keys.
+       "-o", "ForwardAgent=no", "-o", "ForwardX11=no", "-o", "PermitLocalCommand=no")
+USUAL = 4               # nodes of a rack under load at once, if the list says nothing else
 AT_ONCE = 64            # connections of the reading round. More would only wait for this computer
 MOST_NODES = 1000
 MOST_BYTES = 20_000_000
@@ -56,7 +59,7 @@ class Node:
 class Inventory:
     fleet_id: str
     nodes: tuple[Node, ...]
-    per_rack: int = 4
+    per_rack: int = USUAL
     command: str = "karo"
     redfish_ca: str | None = None
 
@@ -112,7 +115,7 @@ def read_inventory(text: str) -> Inventory:
         told = _only(tomllib.loads(text), "fleet")
     except tomllib.TOMLDecodeError as error:
         raise InventoryError(f"no TOML: {error}") from None
-    per_rack, nodes = told.get("max_concurrent_per_rack", 4), []
+    per_rack, nodes = told.get("max_concurrent_per_rack", USUAL), []
     if type(per_rack) is not int or not 1 <= per_rack <= 1000:
         raise InventoryError("max_concurrent_per_rack is a whole number from 1 on")
     racks = [_only(rack, "rack") for rack in _list(told, "racks")]
@@ -134,8 +137,10 @@ def read_inventory(text: str) -> Inventory:
             nodes.append(node)
     if not 1 <= len(nodes) <= MOST_NODES:
         raise InventoryError(f"a fleet has 1 to {MOST_NODES} nodes, and this one has {len(nodes)}")
-    if len({node.name for node in nodes}) < len(nodes):
+    if len({node.name.lower() for node in nodes}) < len(nodes):         # Windows can't tell A.jsonl from a.jsonl
         raise InventoryError("two nodes have the same name")
+    if len({node.ssh_host.lower() for node in nodes}) < len(nodes):
+        raise InventoryError("the same ssh_host stands there twice, so it would get double the load")
     ca = told.get("redfish_ca")
     if ca is not None and not isinstance(ca, str):
         raise InventoryError("redfish_ca is the name of a file")
@@ -262,7 +267,7 @@ async def check(inventory: Inventory, store: Store, folder: Path, load: str = "l
     async def keep(one: Done) -> None:
         told = judge.summary(one.node.name, one.found) | {"verdict": one.verdict, "kind": one.kind}
         told["is_healthy"] = told["is_healthy"] and one.verdict == Verdict.PASS
-        path = place / f"{one.node.name.replace(':', '_')}.jsonl"
+        path = place / f"{one.node.name.replace(':', '~')}.jsonl"        # no name can hold a ~
         if one.lines:
             await asyncio.to_thread(atomic.write, path, one.lines)
         row = Row(one.run_id, FLEET, inventory.fleet_id, one.node.rack, one.node.name, one.node.name, started,

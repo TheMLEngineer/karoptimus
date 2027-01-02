@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 
 import flet as ft
 
+from karoptimus.registry.models import license_page
 from karoptimus.shells.app import talk, theme
 from karoptimus.shells.app.library import told_size
 from karoptimus.shells.app.space import ON_PHONE
@@ -161,6 +162,9 @@ class Microphone:
             self.share.value = order.share if order.now else None
             self.size.value = ("Paused during the check" if library.paused else "Waiting" if not order.now else
                                f"{order.share:.0%} of {told_size(order.size)}")
-        elif not ready:
+        self.size.spans = []
+        if not order and not ready:
+            entry = library.entries[name]
+            self.size.spans = theme.licensed("", entry["license"], license_page(entry)).spans
             self.size.value = (f"One download of {told_size(library.to_fetch(name))}, chosen for this {DEVICE}. "
-                               "Then it works offline.")
+                               "Then it works offline. License: ")

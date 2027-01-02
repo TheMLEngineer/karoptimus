@@ -74,6 +74,8 @@ def read_models(data: bytes) -> list[dict]:
     models = document.get("models")
     keys = KEYS | (NEWER if document["schema_version"] != "1.0" else set()) | _floors(document)
     _need(isinstance(models, list) and bool(models), "the list of models is empty")
+    _need(all(str(page).startswith("https://") for page in document.get("licenses", {}).values()),
+          "the address of a license is no https address")
     for model in models:
         _need(isinstance(model, dict) and keys <= set(model) <= keys | EXPERTS, "a model has missing or unknown keys")
         name = str(model["id"])
@@ -114,6 +116,11 @@ def read_companions(data: bytes) -> list[dict]:
         _need("needs_source" in one or abs(one["needs_gb"] - on_card) < 0.001, f"{name}: needs_gb isn't its files")
     _different(found, "id")
     return found
+
+
+def license_page(entry: dict) -> str:
+    """Where the license of a model can be read. Empty for a person's own file."""
+    return installed_licenses().get(entry["license"], "")
 
 
 def shape(model: dict) -> Shape:
@@ -164,6 +171,12 @@ def floor(entries: list[dict]) -> tuple[float, float]:
 @cache
 def installed_models_bytes() -> bytes:
     return specs.text("models_catalog")
+
+
+@cache
+def installed_licenses() -> dict[str, str]:
+    """Each license with the address of its text."""
+    return _document(installed_models_bytes())["licenses"]
 
 
 @cache

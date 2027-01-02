@@ -10,10 +10,10 @@ Python, the window and the engine for language models are inside. No AI model is
 
 | System | File | First start |
 | --- | --- | --- |
-| Linux, 64-bit PC | [karoptimus-linux-x64.tar.gz](https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.0/karoptimus-linux-x64.tar.gz) | unpack it and run `./install.sh` in its folder |
-| Windows, 64-bit PC | [karoptimus-windows-x64.zip](https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.0/karoptimus-windows-x64.zip) | unpack it and start `karoptimus.exe` |
-| macOS 14 or newer with Apple Silicon | [karoptimus-macos-arm64.zip](https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.0/karoptimus-macos-arm64.zip) | unpack it and open KarOptimus |
-| Android 8 or newer, beta | [karoptimus-android.apk](https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.0/karoptimus-android.apk) | open it on your phone, see [below](#install-and-remove-on-android) |
+| Linux, 64-bit PC | [karoptimus-linux-x64.tar.gz](https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.2/karoptimus-linux-x64.tar.gz) | unpack it and run `./install.sh` in its folder |
+| Windows, 64-bit PC | [karoptimus-windows-x64.zip](https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.2/karoptimus-windows-x64.zip) | unpack it and start `karoptimus.exe` |
+| macOS 14 or newer with Apple Silicon | [karoptimus-macos-arm64.zip](https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.2/karoptimus-macos-arm64.zip) | unpack it and open KarOptimus |
+| Android 8 or newer, beta | [karoptimus-android.apk](https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.2/karoptimus-android.apk) | open it on your phone, see [below](#install-and-remove-on-android) |
 
 **First launch? 2 quick steps, and why your system asks once.** Compare the checksum first, as [described below](#check-the-sha-256-first).
 
@@ -61,7 +61,7 @@ Delete the folder on Windows, or move the app to the Trash on a Mac. What it sav
 You need [uv](https://docs.astral.sh/uv/getting-started/installation/) or [pipx](https://pipx.pypa.io/), and Python 3.12 or newer. uv fetches Python itself if it's missing. This runs the quick check and installs nothing for good. It reads the hardware and downloads no model:
 
 ```bash
-uvx --from "karoptimus[linux] @ https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.0/karoptimus-2.0.0-py3-none-any.whl" karoptimus run --level l1
+uvx --from "karoptimus[linux] @ https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.2/karoptimus-2.0.2-py3-none-any.whl" karoptimus run --level l1
 ```
 
 On Windows write `windows` instead of `linux`, on a Mac `macos`.
@@ -73,19 +73,19 @@ The AI engine, llama.cpp, comes in several builds. The one on PyPI is source cod
 **Linux:**
 
 ```bash
-uv tool install --index https://abetlen.github.io/llama-cpp-python/whl/vulkan "karoptimus[linux,gui,ai] @ https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.0/karoptimus-2.0.0-py3-none-any.whl"
+uv tool install --index https://abetlen.github.io/llama-cpp-python/whl/vulkan "karoptimus[linux,gui,ai] @ https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.2/karoptimus-2.0.2-py3-none-any.whl"
 ```
 
 **Windows:**
 
 ```bash
-uv tool install --index https://abetlen.github.io/llama-cpp-python/whl/vulkan "karoptimus[windows,gui,ai] @ https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.0/karoptimus-2.0.0-py3-none-any.whl"
+uv tool install --index https://abetlen.github.io/llama-cpp-python/whl/vulkan "karoptimus[windows,gui,ai] @ https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.2/karoptimus-2.0.2-py3-none-any.whl"
 ```
 
 **macOS with Apple Silicon:**
 
 ```bash
-uv tool install --index https://abetlen.github.io/llama-cpp-python/whl/metal "karoptimus[macos,gui,ai] @ https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.0/karoptimus-2.0.0-py3-none-any.whl"
+uv tool install --index https://abetlen.github.io/llama-cpp-python/whl/metal "karoptimus[macos,gui,ai] @ https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.2/karoptimus-2.0.2-py3-none-any.whl"
 ```
 
 Then there are four commands:
@@ -100,7 +100,7 @@ Then there are four commands:
 **With pipx** the same package is one line too:
 
 ```bash
-pipx install --pip-args="--extra-index-url https://abetlen.github.io/llama-cpp-python/whl/vulkan" "karoptimus[linux,gui,ai] @ https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.0/karoptimus-2.0.0-py3-none-any.whl"
+pipx install --pip-args="--extra-index-url https://abetlen.github.io/llama-cpp-python/whl/vulkan" "karoptimus[linux,gui,ai] @ https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.2/karoptimus-2.0.2-py3-none-any.whl"
 ```
 
 ## The extras
@@ -164,28 +164,28 @@ Each release has a file `SHA256SUMS.txt`. One line fetches it and compares. Run 
 On Linux, it has to say `OK`:
 
 ```bash
-curl -LO https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.0/SHA256SUMS.txt && sha256sum --check --ignore-missing SHA256SUMS.txt
+curl -LO https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.2/SHA256SUMS.txt && sha256sum --check --ignore-missing SHA256SUMS.txt
 ```
 
 On a Mac, it has to say `OK`:
 
 ```bash
-curl -LO https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.0/SHA256SUMS.txt && shasum -a 256 --check --ignore-missing SHA256SUMS.txt
+curl -LO https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.2/SHA256SUMS.txt && shasum -a 256 --check --ignore-missing SHA256SUMS.txt
 ```
 
 On Windows, in PowerShell, it has to say `True`:
 
 ```powershell
-Invoke-WebRequest https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.0/SHA256SUMS.txt -OutFile SHA256SUMS.txt -UseBasicParsing; (Get-FileHash karoptimus-windows-x64.zip).Hash -in (-split (Get-Content SHA256SUMS.txt -Raw))
+Invoke-WebRequest https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.2/SHA256SUMS.txt -OutFile SHA256SUMS.txt -UseBasicParsing; (Get-FileHash karoptimus-windows-x64.zip).Hash -in (-split (Get-Content SHA256SUMS.txt -Raw))
 ```
 
 To fetch the wheel as well, for an installation from your disk:
 
 ```bash
-curl -LO https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.0/karoptimus-2.0.0-py3-none-any.whl
+curl -LO https://github.com/TheMLEngineer/karoptimus/releases/download/v2.0.2/karoptimus-2.0.2-py3-none-any.whl
 ```
 
-A wheel can then be installed from your disk: write its full path instead of the address, such as `"karoptimus[linux] @ file:///full/path/to/karoptimus-2.0.0-py3-none-any.whl"`.
+A wheel can then be installed from your disk: write its full path instead of the address, such as `"karoptimus[linux] @ file:///full/path/to/karoptimus-2.0.2-py3-none-any.whl"`.
 
 The sum proves that the file arrived whole and is the one of the release. It doesn't prove who made it. The files aren't signed yet.
 

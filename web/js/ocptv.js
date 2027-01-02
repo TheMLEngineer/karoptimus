@@ -5,13 +5,18 @@ const VERDICTS = { PASS: "OK", NOTE: "NOTE", FAIL: "FAIL", UNAVAILABLE: "NOT_CHE
 
 const known = verdict => Object.hasOwn(VERDICTS, verdict) ? VERDICTS[verdict] : null;
 
+const NEVER = new Set(["__proto__", "constructor", "prototype"]);
+
+/** JSON out of a stranger's file. Names that could change how every object of this page behaves are left out. */
+export const plain_json = text => JSON.parse(text, (name, value) => NEVER.has(name) ? undefined : value);
+
 /** One row for each measurement. Our own words come from the metadata; a file of another tool has the plain ones. */
 export function read_ocptv(text) {
   const lines = text.split(/\r?\n/).filter(line => line.trim());
   if (lines.length < 3 || lines.length > MOST_LINES) throw new Error("it isn't a whole run in the OCP format");
   let parts;
   try {
-    parts = lines.map(line => JSON.parse(line));
+    parts = lines.map(plain_json);
   } catch {
     throw new Error("one of its lines isn't JSON");
   }

@@ -12,7 +12,7 @@ KarOptimus is a source-available project by Karthikeyan Muthu, free for personal
 | --- | --- | --- |
 | Reports and their raw values: names of the processor and the graphics card, size of the memory, versions of drivers and system, temperatures, speeds | to show you the result and to judge it again later | nowhere, unless you save or share a report yourself |
 | Answers of your own servers, if you check a fleet | to compare them with each other | nowhere |
-| A log of what the app did, at most 10 MB, without names, paths and addresses | to find out what went wrong. `Copy Debug Trace` in the settings puts its last lines on your clipboard | nowhere, unless you paste it |
+| A log of what the app did, at most 10 MB, without names, paths, addresses, keys and passwords | to find out what went wrong. `Copy Debug Trace` in the settings puts its last lines on your clipboard | nowhere, unless you paste it |
 | A history of earlier runs | to compare today with your device's best day | nowhere |
 | A random number for this installation | to tell your own runs from others in the history. It's made on your device and says nothing about you | it's inside a report that you share |
 | Names of programs that hold much memory | to tell you what to close | they're inside a report that you share. `--no-program-names` leaves them out |
@@ -50,7 +50,7 @@ Whoever answers a connection sees the internet address of your line, as with eve
 | Only if you start `karo fleet check` with a list of your own servers | SSH to these servers, and HTTPS to their management controllers if your list names them. Their answers come back to your computer | the servers in your list | don't use the command |
 | Only on a PC, when the window is opened for the first time from Python. The finished app has it inside | Flet, the toolkit of the window, loads its own window program once | `github.com` | use the command line, which needs no window |
 
-Some buttons open a page in your own browser: how to share a report, the form for one, "Report a problem" or the page of the project at `github.com`, or this policy at `karoptimus.com`. Your browser asks for that page, and the program adds nothing about you or your device to the address.
+Some buttons open a page in your own browser: how to share a report, the form for one, "Report a problem" or the page of the project at `github.com`, the license of a model on the page of its makers, or this policy and the terms of use at `karoptimus.com`. Your browser asks for that page, and the program adds nothing about you or your device to the address.
 
 Installing or updating the program is a download too, from Google Play or GitHub. If you install Karo's engine with the command that the window or the guide shows, your installer also asks `abetlen.github.io`, the package index of llama-cpp-python. The program itself never does. Their own rules apply there.
 

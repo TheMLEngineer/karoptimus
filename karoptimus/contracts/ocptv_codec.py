@@ -66,7 +66,7 @@ def platform_of(data: bytes) -> list[str]:
     try:
         start = json.loads(data.split(b"\n", 2)[1])["testRunArtifact"]["testRunStart"]
         return [str(one["info"]) for one in start["dutInfo"]["platformInfos"]]
-    except (ValueError, KeyError, IndexError, TypeError) as error:
+    except (ValueError, KeyError, IndexError, TypeError, AttributeError, RecursionError) as error:
         raise OcptvError(f"no word about the system: {str(error)[:120]}") from None
 
 

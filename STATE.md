@@ -1,10 +1,10 @@
-# State of version 2.0.0
+# State of version 2.0.2
 
 What is done, with the command that proves it, what was chosen where the spec was silent, and what is still open. The order of the work is in [ROADMAP.md](ROADMAP.md). Every number was measured in December 2026 and January 2027 on one laptop: Intel Core i9-14900HX, NVIDIA GeForce RTX 4090 Laptop GPU with 16 GB, Ubuntu 26.04.
 
 ## Blocked
 
-Nothing. The closed test on Google Play waits for Karthikeyan's Play Console. The Android app of 2.0.0 is signed and published since January 2, 2027.
+Nothing. The closed test on Google Play waits for Karthikeyan's Play Console. The small things that we know are in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
 ## What works where
 
@@ -17,26 +17,27 @@ Nothing. The closed test on Google Play waits for Karthikeyan's Play Console. Th
 | Karo's own voice | English and Hindi, on the laptop | English and Hindi, on GitHub's machines | spoke on an emulator |
 | Finished app | archive with `install.sh` and `uninstall.sh` | archive with the app | signed `.apk`, a beta |
 
-## All checks of version 2.0.0
+## All checks of version 2.0.2
 
-On the laptop, on January 2, 2027, with the final code:
+On the laptop, on January 2, 2027, in the evening:
 
 | Command | Result |
 | --- | --- |
 | `python tools/extract_spec.py --check` | 6 of 6 files the same as in the spec |
 | `ruff check .` | clean |
-| `pytest -q` | 3,831 passed, 0 skipped, 0 expected failures |
+| `pytest -q` | 3,887 passed, 0 skipped, 0 expected failures |
 | `pytest -m hardware -q` | 7 of 7, on the RTX 4090 |
-| `pytest -m live -q` | 36 of 36, on this machine and its real network |
+| `pytest -m live -q` | 37 of 37, on this machine and its real network |
 | `karoptimus verify-detector` | 4 of 4 planted faults caught. Three are real, the sensor reading is simulated |
 | `python tools/sabotage.py` | 10 of 10 planted errors in the code turned tests red |
 | `karoptimus run --level l1 --html --bundle …` | 13 OK and 1 NOTE in 37 s. The published sample is this run |
 | `karoptimus replay …` | IDENTICAL, verdict SHA-256 `06abb6922bd2c35bc2f18d20ae410f76075dfa87cae153fcdb86033910832c06` |
-| The same with 41 bundles of earlier versions | 41 of 41 IDENTICAL |
+| The same with 248 bundles of this and earlier versions | 248 of 248 IDENTICAL |
 | `python tools/clean_room.py` | no private words in the repository, the pages or the reports |
 | `python tools/try_install.py dist` | the package works in a fresh environment |
 | `python tools/try_desktop.py …` | the finished Linux app checks, replays, answers with a small model and closes |
-| `python tools/gui_smoke.py …` | every face drawn at 390x844, 768x1024, 1200x800 and 1920x1080, with a report and as a first start in an empty home, and while the window changes its size |
+| `python tools/gui_smoke.py …` | every face drawn at 360x780, 768x1024, 1280x900 and 1920x1080 with a report, and as a first start in an empty home. `strace` saw 0 connections to the internet during that first start |
+| 12,000 broken answers of management controllers, 20,000 broken lines and 500 simulated fleets | no exception. Before the repairs there were about 2,000 |
 
 A second quick run, started right after three minutes of heavy tests, had 2 notes instead of 1: the processor ran at 75% of its own best speed (CPU-04). A machine that is still hot from other work gets a different answer than a rested one.
 
@@ -58,7 +59,7 @@ The Android app of this version was built by GitHub and ran on an emulator with 
 - **The microphone with real voices in real rooms.** So far a machine played recordings into it. In Hindi and Tamil it got a third of the words or fewer, and the app says so before the download.
 - **Karo's voice by ear.** A speech model understood it. No person has judged yet how pleasant it sounds. His Hinglish has an odd word now and then.
 - **Signed files and signed bundles.** Windows and macOS ask at the first start. The SHA-256 of a release shows that a file arrived whole, not who made it.
-- **Some models of the library have no engine in the app:** the Python build of Kokoro, ACE-Step and LTX-Video. `karoptimus guide` says how their makers run them. Recordings into text don't work on a Mac yet.
+- **Some models of the library have no engine in the app:** the separate Kokoro, ACE-Step and LTX-Video. `karoptimus guide` says how their makers run them. Recordings into text don't work on a Mac yet.
 - **GPU-05 and AI-07** need two programs that the engine's Python package doesn't contain, and say `NOT_CHECKED` without them. [docs/INSTALL.md](docs/INSTALL.md) says how to build both.
 
 ## What Claude chose where the spec was silent
@@ -105,6 +106,13 @@ The Android app of this version was built by GitHub and ran on an emulator with 
 28. **GPU-01 and VRAM-04 say `NOT_CHECKED` without WebGPU.** The processor doesn't stand in for the card.
 29. **"Your machine's math is spotless ✓"** appears only if the graphics card, the processor and the memory were really checked and all three were right.
 30. **Each result in "Every Layer Verified"** is taken from a run on the laptop. [Study 7](docs/case-studies.md#7-every-layer-once-december-2026) names the run, and a test compares both.
+
+### Version 2.0.2
+
+37. **Strangers get 50 MB, an own run 200 MB.** A run of eight hours can be larger than what anybody else may send.
+38. **The rules for servers carry an exception for the sample report.** It's one file with its own style, and in exchange it may not run anything.
+39. **`.bin` is allowed twice:** for whisper.cpp's `ggml-*.bin` and for Kokoro's voices. Both are plain numbers, and no program opens them as a pickle.
+40. **A server whose key isn't known is never asked.** The plan had a switch to skip that check. There is none, because nobody has needed it.
 
 ### Version 2.0.0
 

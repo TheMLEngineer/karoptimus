@@ -9,6 +9,7 @@ import flet as ft
 from karoptimus.engine.diagnostics import engine_is_here
 from karoptimus.karo import teacher, voice
 from karoptimus.karo.diagrams import stations
+from karoptimus.registry.models import license_page
 from karoptimus.shells.app import lessons, theme
 from karoptimus.shells.app.microphone import Microphone
 from karoptimus.shells.app.models_view import Action
@@ -192,8 +193,10 @@ class Karo:
     def _offer(self, name: str) -> None:
         if self.action is None or self.action.name != name:
             self.action = Action(self.app, name, both=False)
-            size = self.app.control.library.entries[name]["size_bytes"] / 1e9
-            self.get_told.value = f"Get Karo ready for your own questions. {size:.1f} GB, and it works offline."
+            entry = self.app.control.library.entries[name]
+            self.get_told.value = (f"Get Karo ready for your own questions. {entry['size_bytes'] / 1e9:.1f} GB, and it "
+                                   "works offline. License: ")
+            self.get_told.spans = theme.licensed("", entry["license"], license_page(entry)).spans
             self._stacked = None
         stacked = self._narrow()
         if stacked != self._stacked:        # beside a wide row of buttons the words had room for one letter a line

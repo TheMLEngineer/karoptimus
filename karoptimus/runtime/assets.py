@@ -37,6 +37,9 @@ COSTS = "this line costs money by the megabyte"
 FULL = (errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC))       # Windows knows no quota
 AT_HOME = ("127.0.0.1", "::1", "localhost")
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,200}")
+# These can carry a program that runs when the file is opened. No model here comes as one of them. The `.bin` of
+# whisper.cpp and of Karo's voices are plain numbers, and no loader of Python ever opens them.
+_RUNS = re.compile(r".*\.(pkl|pickle|pt|pth|ckpt|joblib|dill|npy|npz|h5|keras|marshal)|pytorch_model.*\.bin", re.I)
 _RANGE = re.compile(r"bytes (\d+)-(\d+)/(\d+|\*)")
 
 
@@ -117,6 +120,8 @@ def file_name(url: str) -> str:
     name = urlsplit(url).path.rsplit("/", 1)[-1]
     if not _NAME.fullmatch(name):
         raise ValueError(f"no safe file name in this address: {name[:80]!r}")
+    if _RUNS.fullmatch(name):
+        raise ValueError(f"{name[:80]!r} could carry a program, so it's never fetched")
     return name
 
 
