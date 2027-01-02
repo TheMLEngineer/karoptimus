@@ -602,9 +602,7 @@ class Control:
 
     def open(self, path: Path) -> None:
         """Only a bundle that replays is shown. BundleError says why not."""
-        if path.stat().st_size > bundle.MAX_BYTES:
-            raise bundle.BundleError("larger than 200 MB")
-        opened = bundle.replay(path.read_bytes())
+        opened = bundle.opened(path, lambda: self.store.local_machine_id)
         if opened.difference is not None:
             raise bundle.BundleError(f"this bundle doesn't replay: {opened.difference}")
         state = self.state
@@ -783,7 +781,7 @@ class Control:
         files = sorted(self._folder.glob("*.zip"), key=lambda path: path.stat().st_mtime, reverse=True)
         for path in files:
             with contextlib.suppress(OSError, ValueError):      # one that was cut off. The one before may be whole
-                opened = await asyncio.to_thread(lambda path=path: bundle.replay(path.read_bytes()))
+                opened = await asyncio.to_thread(bundle.opened, path, lambda: self.store.local_machine_id)
                 if opened.report["run"]["level"] not in WHOLE and self.state.opened:
                     continue
                 if self.state.mine is None and not self.state.showing and not self.state.working:
