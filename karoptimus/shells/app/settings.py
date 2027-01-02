@@ -11,6 +11,7 @@ from karoptimus import __version__
 from karoptimus.engine import diagnostics, kinds, reading, reference, scheduler
 from karoptimus.karo import voice
 from karoptimus.registry.help import installed_reasons
+from karoptimus.registry.models import license_page
 from karoptimus.report import curves
 from karoptimus.shells.app import theme
 from karoptimus.shells.app.library import told_size
@@ -38,6 +39,9 @@ GATE = (f"A check only starts while the {DEVICE} is {'' if KIND == 'desktop' els
 PHONE = "Android lets no app do this by itself. KarOptimus tells you what is due when you open it."
 NETWORK = ("Each check asks two public servers for the time, unless offline mode is on. The network tests load a "
            "public file. No report, no question and no picture is ever sent.")
+RISK = (f"A check under load brings this {DEVICE} to its limits, as a game or a long render does. Keep its vents free. "
+        "You run it at your own risk. What an AI writes, draws or says here is made right here by a model of other "
+        "people. It can be wrong, so check what matters.")
 KEYS = (("Health, AI Studio, Karo", "Ctrl or ⌘ + 1, 2, 3"), ("Run Quick Check", "Ctrl or ⌘ + R"),
         ("Talk to an AI, and done", "Ctrl or ⌘ + D"), ("Open a report", "Ctrl or ⌘ + O"), ("Settings", "Ctrl or ⌘ + ,"))
 CURVES = {"cpu": "#2997ff", "gpu0": "#ff8a4c", "gpu1": "#00c49f", "machine": "#e0a526"}
@@ -147,14 +151,15 @@ class Settings:
                               theme.switch_line("Also on battery, from 70% on", self.battery),
                               theme.soft(PHONE if ON_PHONE else GATE), self.last], spacing=14, tight=True)
         links = [("Privacy", ft.Icons.LOCK_OUTLINE, diagnostics.PRIVACY),
+                 ("Terms of use", ft.Icons.GAVEL_OUTLINED, diagnostics.TERMS),
                  ("What a report holds", ft.Icons.DESCRIPTION_OUTLINED, SHARE),
                  ("Report a problem", ft.Icons.BUG_REPORT_OUTLINED, diagnostics.REPORT_BUG),
                  ("Share how it ran on my computer", ft.Icons.VOLUNTEER_ACTIVISM_OUTLINED, diagnostics.SHARE_HARDWARE),
                  (diagnostics.MAIL, ft.Icons.MAIL_OUTLINE, f"mailto:{diagnostics.MAIL}")]
         self.voice = Speech(app)
         about = ft.Column([
-            theme.soft(NETWORK), *(ft.TextButton(name, icon=icon, url=url, height=theme.TOUCH) for name, icon, url
-                                  in links),
+            theme.soft(NETWORK), theme.soft(RISK),
+            *(ft.TextButton(name, icon=icon, url=url, height=theme.TOUCH) for name, icon, url in links),
             ft.TextButton("Copy diagnostic details", icon=ft.Icons.CONTENT_COPY, height=theme.TOUCH,
                           on_click=app.does(app.copy_details)),
             ft.TextButton("Copy Debug Trace", icon=ft.Icons.TERMINAL, height=theme.TOUCH,
@@ -239,7 +244,9 @@ class Speech:
         if name not in self._offers:
             self._offers[name] = Action(self.app, name, both=False)
             size = told_size(self.app.control.library.to_fetch(name))
-            place.controls = [theme.soft(told.format(size=size)),
+            entry = self.app.control.library.entries[name]
+            place.controls = [theme.licensed(f"{told.format(size=size)} License: ", entry["license"],
+                                             license_page(entry), 13),
                               ft.Row([self._offers[name]], alignment=ft.MainAxisAlignment.END)]
         self._offers[name].sync()
 

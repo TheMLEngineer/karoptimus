@@ -35,7 +35,8 @@ def words(control) -> str:
 
 # ---- The layout ----
 
-@pytest.mark.parametrize("width, side", [(320, False), (719, False), (720, True), (900, True), (1920, True)])
+@pytest.mark.parametrize("width, side", [(320, False), (360, False), (719, False), (720, True), (768, True),
+                                         (900, True), (1280, True), (1920, True)])
 def test_the_places_stand_at_the_side_from_720_points_on(app, width, side):  # noqa: F811
     resize(app, width, 900)
     assert app.side.visible is side and app.bottom.visible is not side

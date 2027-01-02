@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 import flet as ft
 
 from karoptimus.engine.diagnostics import engine_is_here
+from karoptimus.registry.models import license_page
 from karoptimus.runtime import router
 from karoptimus.runtimes import recipes, session, texts
 from karoptimus.runtimes.worker import hears
@@ -162,7 +163,9 @@ class Bubble(ft.Row):
         told = [ft.TextSpan("Ready to go on with " if ready else "Ready to download "), ft.TextSpan(
             offer.title if ready else f"{offer.title} ({told_size(offer.size)})",
             style=ft.TextStyle(weight=ft.FontWeight.W_600)), ft.TextSpan(f", tuned for your {DEVICE}.")]
-        return [*parts, ft.Text(spans=told, size=15), ft.Row([theme.primary(
+        entry = library.entries[offer.name]
+        under = [] if ready else [theme.licensed("License: ", entry["license"], license_page(entry), 13)]
+        return [*parts, ft.Text(spans=told, size=15), *under, ft.Row([theme.primary(
             offer.button.removeprefix("Download & ") if ready else offer.button, does(self._page.take, self.turn),
             height=theme.TOUCH)])]
 

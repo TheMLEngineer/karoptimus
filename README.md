@@ -105,6 +105,7 @@ Probes only measure. One small judge without a clock, files or chance compares t
 | [The approved spec](spec/MASTER_SPEC_MATRIX.md) | all 71 tests with their marks and planted faults |
 | [Many servers](docs/FLEET.md) | `karo fleet check`: one list, over SSH, a few per rack at once |
 | [Privacy](docs/PRIVACY.md) | what leaves your computer, and when. No report ever does |
+| [Terms of use](docs/TERMS.md) | no warranty, load at your own risk, and who answers for what an AI makes |
 
 ## Help grow the verified device library
 
@@ -120,5 +121,6 @@ If KarOptimus was useful to you, two small things help, and nothing asks for the
 <p align="center"><b>Source-Available · Free for Personal Use (PolyForm-Noncommercial-1.0.0)</b><br>
 Built by <a href="https://karoptimus.com/portfolio/">Karthikeyan Muthu</a></p>
 
-<p align="center"><sub>KarOptimus is a personal, non-commercial research project built in spare time on personal hardware. Every line of code is open to inspect, audit, and run free on personal devices. Commercial use is not granted. <a href="LICENSE">License</a> · <a href="NOTICE">Software by others</a> · <a href="CONTRIBUTING.md">Contributing</a><br>
-Karthikeyan designed it with AI help: the goal, the 71 tests, the planted faults and the marks. Claude, an AI, wrote the code from public sources.</sub></p>
+<p align="center"><sub>KarOptimus is a personal, non-commercial research project built in spare time on personal hardware. Every line of code is open to inspect, audit, and run free on personal devices. Commercial use is not granted. <a href="LICENSE">License</a> · <a href="NOTICE">Software by others</a> · <a href="docs/TERMS.md">Terms of use</a> · <a href="CONTRIBUTING.md">Contributing</a><br>
+Karthikeyan designed it with AI help: the goal, the 71 tests, the planted faults and the marks. Claude, an AI, wrote the code from public sources.<br>
+The names of companies, products and models belong to their owners and only say what KarOptimus works with. None of them has checked, approved or recommended it.</sub></p>

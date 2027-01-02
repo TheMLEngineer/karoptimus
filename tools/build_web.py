@@ -1,8 +1,9 @@
-"""Writes the parts of the website that come from the rest of the project: web/js/generated.js, the text of
-docs/PRIVACY.md inside web/privacy.html, and the parts of web/index.html that say what the project holds: Karo's map,
-the kinds of AI, the layers with their results, and the list of all tests. The bar and the foot come from site_frame.py.
+"""Writes the parts of the website that come from the rest of the project: web/js/generated.js, the texts of
+docs/PRIVACY.md and docs/TERMS.md inside their pages, and the parts of
+web/index.html that say what the project holds: Karo's map, the kinds of AI, the layers with their results, and the
+list of all tests. The bar and the foot come from site_frame.py.
 
-    python tools/build_web.py            writes all three
+    python tools/build_web.py            writes all four
     python tools/build_web.py --check    exit code 1 if one is no longer the same as its sources
     python tools/build_web.py --portfolio ../site/portfolio/index.html     the bar of the page about the maker
 
@@ -218,10 +219,11 @@ def page(text: str) -> str:
     return "\n".join(made)
 
 
-def privacy() -> str:
-    text = (WEB.parent / "docs" / "PRIVACY.md").read_text(encoding="utf-8")
-    return filled("privacy.html", {
-        "bar": site_frame.bar(site_frame.OTHER), "back": site_frame.back(), "docs/PRIVACY.md": page(text),
+def legal(name: str) -> str:
+    """The privacy policy and the terms of use: one text for the repository and for the website."""
+    text = (WEB.parent / "docs" / f"{name.upper()}.md").read_text(encoding="utf-8")
+    return filled(f"{name}.html", {
+        "bar": site_frame.bar(site_frame.OTHER), "back": site_frame.back(), f"docs/{name.upper()}.md": page(text),
         "foot": site_frame.foot(site_frame.OTHER)})
 
 
@@ -324,7 +326,8 @@ def filled(name: str | Path, parts: dict[str, str]) -> str:
 
 def main() -> int:
     wrong, asked = 0, sys.argv[1:]
-    pages = [(WEB / "js" / "generated.js", content()), (WEB / "privacy.html", privacy()), (WEB / "index.html", front())]
+    pages = [(WEB / "js" / "generated.js", content()), (WEB / "privacy.html", legal("privacy")),
+             (WEB / "terms.html", legal("terms")), (WEB / "index.html", front())]
     if "--portfolio" in asked:
         place = Path(asked[asked.index("--portfolio") + 1]).resolve()
         pages = [(place, portfolio(place))]

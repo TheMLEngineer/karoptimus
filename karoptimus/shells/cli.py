@@ -42,7 +42,7 @@ from karoptimus.probe import capabilities
 from karoptimus.probe.drivers import server_oob
 from karoptimus.registry import load as registry
 from karoptimus.registry.help import installed_help, installed_reasons
-from karoptimus.registry.models import installed_companions, installed_models
+from karoptimus.registry.models import installed_companions, installed_models, license_page
 from karoptimus.report import html
 from karoptimus.runtime import assets as downloader
 from karoptimus.runtime import atomic, cancel, fleet
@@ -119,10 +119,7 @@ def demo(arguments: argparse.Namespace) -> int:
 
 
 def replay(arguments: argparse.Namespace) -> int:
-    path = Path(arguments.bundle)
-    if path.stat().st_size > bundle.MAX_BYTES:
-        raise bundle.BundleError("larger than 200 MB")
-    result = bundle.replay(path.read_bytes())
+    result = bundle.opened(Path(arguments.bundle), _own_id)
     own_catalog = result.catalog == registry.installed_bytes()
     lines = ["IDENTICAL" if result.difference is None else f"DIFFERENT: {result.difference}",
              f"verdict SHA-256 {result.sha256}", *_verdict(result.report)]
@@ -323,12 +320,13 @@ def _write(out: Path | None, data: bytes) -> None:
         atomic.write(out, data)
 
 
+def _own_id() -> str:
+    return History().machine_id
+
+
 def _opened(name: str) -> bundle.Replay:
     """A bundle that was checked first. Nothing is built on one that doesn't replay."""
-    path = Path(name)
-    if path.stat().st_size > bundle.MAX_BYTES:
-        raise bundle.BundleError("larger than 200 MB")
-    result = bundle.replay(path.read_bytes())
+    result = bundle.opened(Path(name), _own_id)
     if result.difference is not None:
         raise bundle.BundleError(f"this bundle doesn't replay, so nothing is built on it: {result.difference}")
     return result
@@ -362,7 +360,8 @@ def guide(arguments: argparse.Namespace) -> int:
         raise ValueError(f"no guide for {arguments.model}. There is one for:\n{known}")
     steps = [f"{number}. {step}" for number, step in enumerate(kinds.steps(entry), 1)]
     files = [f"     {file['url']}\n       SHA-256 {file['sha256']}" for file in entry["files"]]
-    text = [f"{entry['name']}: {kinds.COMPANION}. License: {entry['license']}", f"  {steps[0]}\n     {entry['guide']}",
+    text = [f"{entry['name']}: {kinds.COMPANION}. License: {entry['license']}, {license_page(entry)}",
+            f"  {steps[0]}\n     {entry['guide']}",
             f"  {steps[1]}", *files, f"  {steps[2]}\n     {entry['start']}"]
     _say(arguments, "\n".join(text), entry)
     return 0
@@ -391,6 +390,7 @@ def fetch(arguments: argparse.Namespace) -> int:
                          f"karoptimus guide {model['id']}")
     files = manager.parts(model)
     if not all(part.here for part in files) or not manager.ready(model):
+        _to_stderr(f"License: {model['license']}, {license_page(model)}")
         _got(manager.get(model, say=_download_teller(arguments, model["id"]), metered=_line(arguments)))
     _say(arguments, f"{model['id']} is here, {sum(part.order.size for part in files) / 1e9:.1f} GB",
          {"model": model["id"], "file": files[0].target.name})

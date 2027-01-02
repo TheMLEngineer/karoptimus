@@ -19,9 +19,11 @@ import pytest
 
 from karoptimus.engine import gpu_lease
 from karoptimus.engine.gpu_lease import GPULeaseArbiter, born, evict
+from karoptimus.karo import voice
 from karoptimus.karo.worker import Worker, WorkerDied, WorkerError
-from karoptimus.registry.models import installed_companions, installed_models
-from karoptimus.runtimes import manager, recipes, session
+from karoptimus.registry.models import installed_companions, installed_models, license_page
+from karoptimus.runtime import assets as downloader
+from karoptimus.runtimes import dictation, manager, recipes, session
 from karoptimus.runtimes.manager import BUILDS, EARS, SD, WHISPER, Build, NotHere
 from karoptimus.runtimes.worker import EngineWorker
 
@@ -166,6 +168,24 @@ def test_only_models_with_an_engine_of_ours_can_be_opened():
     assert not opened & {"kokoro-82m", "ace-step-v1-3.5b", "ltx-video-2b-v0.9.5"}
     assert manager.modality_of(EYES) == "vision" and manager.modality_of(SDXL) == "image"
     assert manager.modality_of(NOMIC) == "embed" and NOMIC["family"] in recipes.FINDERS
+
+
+def test_no_model_comes_as_a_file_that_can_run_something():
+    """`.pth`, `.pt` and `.ckpt` are pickles, and opening one may start any program."""
+    for entry in [*ENTRIES.values(), *dictation.ENTRIES.values(), voice.ENTRY]:
+        for part in manager.parts(entry):
+            name = downloader.file_name(part.order.url)
+            plain = name.startswith("ggml-") or "/voices/" in part.order.url      # whisper.cpp, and rows of numbers
+            assert name.endswith((".gguf", ".safetensors", ".onnx")) or name.endswith(".bin") and plain, name
+    for name in ("model.pth", "a.PT", "x.ckpt", "b.pkl", "pytorch_model.bin", "pytorch_model-00001-of-2.bin", "c.npz"):
+        with pytest.raises(ValueError, match="could carry a program"):
+            downloader.file_name(f"https://huggingface.co/a/b/resolve/c/{name}")
+
+
+def test_each_license_can_be_read_before_the_download():
+    entries = [*ENTRIES.values(), *dictation.ENTRIES.values(), voice.ENTRY]
+    assert all(re.match(r"https://[\w./+-]+$", license_page(entry)) for entry in entries)
+    assert license_page({"license": "Your own file"}) == ""
 
 
 def test_every_release_is_pinned_to_one_file_of_its_makers():

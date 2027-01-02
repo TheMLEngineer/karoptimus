@@ -106,6 +106,13 @@ def soft(text: str, size: int = 13, **more) -> ft.Text:
     return ft.Text(text, size=size, color=SOFT, **more)
 
 
+def licensed(before: str, name: str, page: str, size: int = 12) -> ft.Text:
+    """Under which license a model comes, with the way to its text. It stands beside every button that fetches one."""
+    told = ft.TextStyle(decoration=ft.TextDecoration.UNDERLINE if page else None)
+    return soft(before, size, spans=[ft.TextSpan(name, style=told, url=page or None,
+                                                 semantics_label=f"License: {name}")])
+
+
 # ---- Drawings out of karoptimus/report. The page of a report shows the same ones ----
 
 def glow(color: str, soft_color: str, corner: ft.Alignment) -> ft.Container:
