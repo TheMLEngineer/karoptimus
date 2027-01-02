@@ -81,6 +81,12 @@ def test_a_manifest_with_a_surprise(old, new, told):
     assert len(wrong) == 1 and told in wrong[0]
 
 
+def test_encryption_has_to_be_asked_for_in_words():
+    line = "A: http://schemas.android.com/apk/res/android:usesCleartextTraffic(0x010104ec)="
+    assert tool.check_encryption(f"{line}false\n") == []
+    assert len(tool.check_encryption(f"{line}true\n")) == len(tool.check_encryption("")) == 1
+
+
 def test_the_project_file_agrees_with_the_checker():
     flet = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["flet"]
     android = flet["android"]
@@ -88,6 +94,7 @@ def test_the_project_file_agrees_with_the_checker():
         tool.PACKAGE, tool.LEAST_SDK, tool.TARGET_SDK)
     assert {name for name, wanted in android["permission"].items() if wanted} == tool.PERMISSIONS
     assert set(android["target_arch"]) == set(tool.CHIPS)
+    assert android["manifest_application"] == {"allowBackup": "false", "usesCleartextTraffic": "false"}
     assert not any("screenOrientation" in key or "resizeable" in key for key in android["manifest_application"])
 
 

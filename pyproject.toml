@@ -96,6 +96,7 @@ dependencies = ["flet==1.2.0", "flet-notifications==1.2.0", "pyjnius>=1.7", "lla
 
 [tool.flet.android.manifest_application]
 allowBackup = "false"       # reports and history stay on the phone
+usesCleartextTraffic = "false"      # Android itself refuses every connection without encryption
 
 # Since Android 11 an app has to say that it wants to ask the phone's own voice.
 [[tool.flet.android.queries.intent]]
