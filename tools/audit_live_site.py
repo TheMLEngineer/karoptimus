@@ -41,7 +41,7 @@ from karoptimus.registry.load import human_name, installed  # noqa: E402
 from karoptimus.registry.models import installed_companions  # noqa: E402
 
 LIVE = "https://karoptimus.com"
-OURS = ("/", "/privacy.html", "/sample-report.html", "/portfolio/")
+OURS = ("/", "/privacy.html", "/terms.html", "/sample-report.html", "/portfolio/")
 MOVED = {"/check/": "/", "/check/index.html": "/", "/check/privacy.html": "/privacy.html",
          "/check/sample-report.html": "/sample-report.html"}
 PAGES = (*OURS, *MOVED)
@@ -240,11 +240,13 @@ def words(home: str, pages: dict[str, Page], seen: dict[str, dict], report: Repo
     addresses = {link for kind, link in front.links if kind == "a href"}
     look({REPOSITORY, SHARE_HARDWARE} <= addresses, "/", "no way to star the project or to share a report")
     look("privacy@karoptimus.com" in pages[f"{home}/privacy.html"].text, "/privacy.html", "no address to write to")
+    look("at your own risk" in pages[f"{home}/terms.html"].text, "/terms.html", "nothing about tests under load")
     portfolio = re.sub(r"\s+", " ", pages[f"{home}/portfolio/"].text)
     look(NOTICE in portfolio, "/portfolio/", "the notice about a personal project is missing")
     old = re.findall(r"AutoVal|PCIe link test|Ship log|spare time", portfolio, re.IGNORECASE)
     look(not old and "KarOptimus" in portfolio, "/portfolio/", f"another project than KarOptimus: {old}")
     frame = {"/": site_frame.bar(site_frame.FRONT), "/privacy.html": site_frame.bar(site_frame.OTHER),
+             "/terms.html": site_frame.bar(site_frame.OTHER),
              "/sample-report.html": site_frame.bar(site_frame.SAMPLE, sign=site_frame.sign()),
              "/portfolio/": site_frame.bar(site_frame.PORTFOLIO, "../")}
     for name, bar in frame.items():
@@ -274,7 +276,7 @@ def words(home: str, pages: dict[str, Page], seen: dict[str, dict], report: Repo
     look(not private, "/sample-report.html", f"names of programs or folders: {sorted(set(private))}")
     fixed = [link for kind, link in front.links if kind == "a href" and link.startswith((LIVE, "/"))]
     look(not fixed, "/", f"links inside the site that aren't relative: {fixed[:3]}")
-    for name in ("/", "/privacy.html", "/portfolio/"):
+    for name in ("/", "/privacy.html", "/terms.html", "/portfolio/"):
         page, metas = pages[f"{home}{name}"], pages[f"{home}{name}"].metas
         card = metas.get("og:image", "")
         look(card == f"{LIVE}/og-card.png" == metas.get("twitter:image"), name, f"the preview picture is {card}")
@@ -396,7 +398,7 @@ class Visitor:
         saved = self.folder / "saved"
         saved.mkdir()
         self.browser.save_into(saved)
-        for page in ("/privacy.html", "/sample-report.html", "/portfolio/", "/"):
+        for page in ("/privacy.html", "/terms.html", "/sample-report.html", "/portfolio/", "/"):
             self.browser.open(self.home + page)
             self.fits(page)
         for old, new in MOVED.items():
