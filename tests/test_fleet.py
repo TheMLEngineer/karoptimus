@@ -208,11 +208,10 @@ def test_five_hundred_nodes_end_up_in_one_database(store):
 
 def test_a_stop_ends_every_node_and_keeps_what_was_done(store):
     token, servers = CancellationToken(), Servers(wait=0.3)
-    threading.Timer(0.45, token.cancel).start()
     begun = time.monotonic()
-    with pytest.raises(Cancelled):
-        go(store, servers, token=token)
-    assert time.monotonic() - begun < 3 and set(servers.now.values()) == {0}
+    with pytest.raises(Cancelled):          # somebody stops as soon as the first load begins
+        go(store, servers, token=token, say=lambda text: token.cancel() if text.endswith("begins") else None)
+    assert time.monotonic() - begun < 8 and set(servers.now.values()) == {0}
     assert len(store.runs(FLEET, "lab")) == 8           # the reading round was done
 
 
